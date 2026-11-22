@@ -1,0 +1,103 @@
+AURENZA IMAGE ASSETS — filenames, alt text, and dimensions
+Note: the tryon-overlay-* images are WebP reference crops with a visible checkerboard background, NOT transparent production overlays.
+
+aurenza-hero-necklace-pearls.webp
+  Alt: Gold pearl necklace and matching earrings styled on ivory satin
+  Size: 1000 x 765 px; 46.0 KB
+
+category-earrings-gold-pearl.webp
+  Alt: Gold hoop and pearl drop earrings styled on an ivory backdrop
+  Size: 1000 x 898 px; 36.9 KB
+
+category-necklaces-pendant.webp
+  Alt: Gold pendant necklace arranged on warm beige fabric
+  Size: 1000 x 898 px; 55.4 KB
+
+category-bracelets-gold-bangles.webp
+  Alt: Layered gold bangles on a soft neutral background
+  Size: 1000 x 845 px; 59.3 KB
+
+category-jewellery-sets-celebration.webp
+  Alt: Coordinated gold jewellery set for a special occasion
+  Size: 1000 x 842 px; 61.3 KB
+
+pearl-drop-earrings.webp
+  Alt: Pair of gold and pearl drop earrings photographed on an ivory background
+  Size: 1000 x 838 px; 31.7 KB
+
+solstice-pendant-necklace.webp
+  Alt: Solstice gold pendant necklace photographed on beige silk
+  Size: 1000 x 734 px; 52.0 KB
+
+golden-hour-bangles.webp
+  Alt: Three sculptural gold bangles photographed on a warm neutral surface
+  Size: 1000 x 717 px; 49.4 KB
+
+celebration-jewellery-set.webp
+  Alt: Matching gold necklace and earrings celebration set
+  Size: 1000 x 816 px; 52.9 KB
+
+occasion-eid-jewellery.webp
+  Alt: Elegant gold jewellery styled for Eid celebrations
+  Size: 1000 x 788 px; 46.5 KB
+
+occasion-mehndi-jewellery.webp
+  Alt: Festive gold jewellery set styled for a Mehndi celebration
+  Size: 1000 x 784 px; 72.4 KB
+
+occasion-nikkah-jewellery.webp
+  Alt: Timeless gold jewellery styled for a Nikkah ceremony
+  Size: 1000 x 762 px; 51.8 KB
+
+occasion-wedding-guest-jewellery.webp
+  Alt: Statement gold jewellery for a wedding guest outfit
+  Size: 1000 x 655 px; 39.5 KB
+
+tryon-overlay-pearl-drop-earrings.webp
+  Alt: Jewellery overlay reference for pearl drop earrings; background still needs transparency
+  Size: 1000 x 688 px; 23.5 KB
+
+tryon-overlay-solstice-pendant.webp
+  Alt: Jewellery overlay reference for the Solstice pendant necklace; background still needs transparency
+  Size: 1000 x 705 px; 24.8 KB
+
+tryon-overlay-golden-hour-bangles.webp
+  Alt: Jewellery overlay reference for Golden Hour gold bangles; background still needs transparency
+  Size: 1000 x 705 px; 48.7 KB
+
+tryon-overlay-celebration-set.webp
+  Alt: Jewellery overlay reference for the Celebration set; background still needs transparency
+  Size: 1000 x 711 px; 30.9 KB
+
+aurenza-editorial-jewellery-styling.webp
+  Alt: Gold pendant and pearl earrings styled as a premium jewellery editorial
+  Size: 1000 x 690 px; 43.1 KB
+
+category-earrings-banner.webp
+  Alt: Category banner for earrings with elegant jewellery styling
+  Size: 1000 x 649 px; 28.4 KB
+
+category-necklaces-banner.webp
+  Alt: Category banner for necklaces with elegant jewellery styling
+  Size: 1000 x 655 px; 36.8 KB
+
+category-bracelets-banner.webp
+  Alt: Category banner for bracelets with elegant jewellery styling
+  Size: 1000 x 658 px; 39.5 KB
+
+category-sets-banner.webp
+  Alt: Category banner for jewellery sets with elegant jewellery styling
+  Size: 1000 x 655 px; 38.4 KB
+
+tryon-feature-banner.webp
+  Alt: Try-on feature banner with model and live preview
+  Size: 1000 x 849 px; 34.5 KB
+
+bundle-feature-banner.webp
+  Alt: Make your own bundle feature with jewellery and gift box
+  Size: 1000 x 772 px; 28.6 KB
+
+background-texture.webp
+  Alt: Soft beige background with natural leaf shadow for elegant look
+  Size: 1000 x 907 px; 16.9 KB
+

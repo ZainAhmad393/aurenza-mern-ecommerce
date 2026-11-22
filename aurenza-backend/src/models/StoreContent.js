@@ -1,0 +1,2 @@
+const mongoose=require('mongoose');
+const schema=new mongoose.Schema({key:{type:String,required:true,unique:true},title:String,body:String,image:String,links:[{label:String,url:String}],isPublished:{type:Boolean,default:false},sortOrder:{type:Number,default:0},seoTitle:String,seoDescription:String,updatedBy:{type:mongoose.Schema.Types.ObjectId,ref:'User'}},{timestamps:true}); module.exports=mongoose.model('StoreContent',schema);

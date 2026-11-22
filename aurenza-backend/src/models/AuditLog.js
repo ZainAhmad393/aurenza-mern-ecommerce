@@ -1,0 +1,2 @@
+const mongoose=require('mongoose');
+const schema=new mongoose.Schema({actor:{type:mongoose.Schema.Types.ObjectId,ref:'User'},actorRole:String,action:{type:String,required:true},resourceType:{type:String,required:true},resourceId:String,summary:{type:String,maxlength:1000},ip:String,metadata:mongoose.Schema.Types.Mixed},{timestamps:true}); schema.index({createdAt:-1}); module.exports=mongoose.model('AuditLog',schema);

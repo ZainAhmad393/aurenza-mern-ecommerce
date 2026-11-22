@@ -1,0 +1,11 @@
+const express=require('express');const r=express.Router();const {protect}=require('../middleware/auth');const admin=require('../middleware/admin');const c=require('../controllers/adminOpsController');
+r.use(protect);
+r.get('/payments/pending',admin.require('orders.read'),c.pendingPayments);r.post('/orders/:id/verify-payment',admin.require('orders.write'),c.verifyPayment);
+r.get('/coupons',admin.require('products.read'),c.listCoupons);r.post('/coupons',admin.require('products.write'),c.createCoupon);r.put('/coupons/:id',admin.require('products.write'),c.updateCoupon);r.delete('/coupons/:id',admin.require('products.write'),c.deleteCoupon);
+r.get('/reviews',admin.require('reviews.moderate'),c.listReviews);r.put('/reviews/:id/moderate',admin.require('reviews.moderate'),c.moderateReview);
+r.get('/tickets',admin.require('support.manage'),c.listTickets);r.put('/tickets/:id',admin.require('support.manage'),c.updateTicket);
+r.get('/customizations',admin.require('support.manage'),c.listCustomizations);r.put('/customizations/:id',admin.require('support.manage'),c.updateCustomization);
+r.get('/content',admin.require('content.manage'),c.getContent);r.put('/content',admin.require('content.manage'),c.saveContent);r.get('/settings',admin.require('content.manage'),c.getSettings);r.put('/settings',admin.require('content.manage'),c.saveSetting);
+r.get('/inventory/movements',admin.require('inventory.read'),c.inventoryHistory);r.get('/analytics',admin.require('reports.read'),c.analytics);r.get('/reports/orders.csv',admin.require('reports.read'),c.exportOrders);
+r.get('/staff',admin,c.listStaff);r.post('/staff',admin,c.createStaff);r.put('/staff/:id',admin,c.updateStaff);r.get('/audit-logs',admin,c.auditLogs);r.get('/notifications',admin.require('orders.read'),c.adminNotifications);
+module.exports=r;

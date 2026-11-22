@@ -1,0 +1,2 @@
+const mongoose=require('mongoose');
+const schema=new mongoose.Schema({user:{type:mongoose.Schema.Types.ObjectId,ref:'User',index:true},audience:{type:String,enum:['customer','admin','all'],default:'customer'},title:{type:String,required:true,maxlength:160},message:{type:String,required:true,maxlength:2000},type:{type:String,enum:['order','account','promotion','support','system'],default:'system'},link:String,readAt:Date},{timestamps:true}); schema.index({user:1,createdAt:-1}); module.exports=mongoose.model('Notification',schema);

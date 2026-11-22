@@ -1,0 +1,31 @@
+const express = require('express');
+const router = express.Router();
+const {
+  createOrder,
+  createGuestOrder,
+  getMyOrders,
+  getOrderById,
+  getAllOrders,
+  updateOrderStatus,
+  trackOrder,
+  processRefund,
+  requestReturn,
+} = require('../controllers/orderController');
+const { protect } = require('../middleware/auth');
+const admin = require('../middleware/admin');
+
+// Public routes
+router.post('/guest', createGuestOrder);
+router.post('/track', trackOrder);
+
+// Protected routes
+router.use(protect);
+router.post('/', createOrder);
+router.get('/mine', getMyOrders);
+router.get('/all', admin.require('orders.read'), getAllOrders);
+router.get('/:id', getOrderById);
+router.post('/:id/return', requestReturn);
+router.put('/:id/status', admin.require('orders.write'), updateOrderStatus);
+router.post('/:id/refund', admin.require('orders.write'), processRefund);
+
+module.exports = router;

@@ -1,0 +1,1 @@
+const express=require('express');const router=express.Router();const c=require('../controllers/adminOpsController');const {optionalAuth}=require('../middleware/auth');router.post('/validate',optionalAuth,c.validateCoupon);module.exports=router;

@@ -1,0 +1,10 @@
+const express=require('express');const router=express.Router();const {protect}=require('../middleware/auth');const c=require('../controllers/customerController');
+router.use(protect);
+router.put('/password',c.changePassword);
+router.get('/orders',c.listOrders);router.get('/orders/:id',c.orderDetail);router.post('/orders/:id/cancel',c.requestCancellation);
+router.get('/wishlist',c.getWishlist);router.post('/wishlist',c.updateWishlist);router.delete('/wishlist',c.updateWishlist);
+router.get('/reviews',c.myReviews);router.post('/reviews',c.createReview);
+router.get('/customizations',c.listCustomizations);router.post('/customizations',c.createCustomization);
+router.get('/tickets',c.listTickets);router.post('/tickets',c.createTicket);router.get('/tickets/:id',c.getTicket);router.post('/tickets/:id/replies',c.replyTicket);
+router.get('/notifications',c.listNotifications);router.put('/notifications/:id/read',c.readNotification);
+module.exports=router;

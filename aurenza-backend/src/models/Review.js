@@ -1,0 +1,3 @@
+const mongoose=require('mongoose');
+const schema=new mongoose.Schema({user:{type:mongoose.Schema.Types.ObjectId,ref:'User',required:true,index:true},product:{type:mongoose.Schema.Types.ObjectId,ref:'Product',required:true,index:true},order:{type:mongoose.Schema.Types.ObjectId,ref:'Order'},rating:{type:Number,required:true,min:1,max:5},title:{type:String,maxlength:120},body:{type:String,required:true,maxlength:3000},status:{type:String,enum:['pending','approved','rejected','hidden'],default:'pending'},moderatedBy:{type:mongoose.Schema.Types.ObjectId,ref:'User'},moderatedAt:Date},{timestamps:true});
+schema.index({user:1,product:1},{unique:true}); module.exports=mongoose.model('Review',schema);
