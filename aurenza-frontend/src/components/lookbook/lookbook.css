@@ -3,7 +3,7 @@
   --ease: cubic-bezier(.16, 1, .3, 1);
   --spring: cubic-bezier(.34, 1.56, .64, 1);
   --morph: cubic-bezier(.7, 0, .15, 1);
-  --top: 88px; /* Navbar height: 88px desktop, 64px mobile */
+  --top: var(--nav-h, 88px);
   --slip-w: 348px;
   --slip-r: 28px;
   --slip-room: calc(var(--slip-w) + var(--slip-r) + 24px);
@@ -13,6 +13,7 @@
   --muted: var(--text-muted);
   --accent: var(--champagne-gold, #d4af37);
   position: relative;
+  padding-top: var(--nav-h, 88px);
   height: 100svh;
   min-height: 640px;
   overflow: clip;
@@ -455,6 +456,33 @@
     0 4px 14px -3px rgba(0, 0, 0, 0.12);
 }
 
+.lb-model.is-active .lb-pic.is-card,
+.lb-model.is-active .lb-fig-inner {
+  border: 1px solid var(--champagne-gold);
+  border-radius: 14px;
+  box-shadow: var(--gold-glow);
+}
+
+.lb-stage::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 50% 68%, color-mix(in srgb, var(--champagne-gold) 10%, transparent) 0, transparent 28%),
+    radial-gradient(circle at 50% 45%, color-mix(in srgb, var(--bg-secondary) 70%, var(--champagne-gold) 30%) 0, transparent 62%);
+  opacity: 0.9;
+}
+
+.lb-stage::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.03;
+  background-image: repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.16) 0, rgba(255, 255, 255, 0.16) 1px, transparent 1px, transparent 3px);
+}
+
 .lb-hit {
   position: absolute;
   inset: 0;
@@ -729,13 +757,49 @@
 }
 
 .lb-auto {
-  width: 24px;
-  height: 24px;
+  position: relative;
+  width: 36px;
+  height: 36px;
   display: grid;
   place-items: center;
   border: 1px dashed currentColor !important;
   border-radius: 50%;
   transition: background-color .3s, color .3s;
+}
+
+.lb-progress-ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+  pointer-events: none;
+}
+
+.lb-progress-track,
+.lb-progress-value {
+  fill: none;
+  stroke-width: 2;
+}
+
+.lb-progress-track {
+  stroke: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.lb-progress-value {
+  stroke: var(--accent);
+  stroke-dasharray: 100.53;
+  stroke-dashoffset: 100.53;
+  animation: lb-ring-count var(--hero-ms, 5000ms) linear forwards;
+  animation-play-state: running;
+}
+
+.lb-progress-value.is-paused {
+  animation-play-state: paused;
+}
+
+@keyframes lb-ring-count {
+  to { stroke-dashoffset: 0; }
 }
 
 .lb-auto:hover {
@@ -745,6 +809,7 @@
 }
 
 .lb-name {
+  position: relative;
   margin: 0;
   font-size: 28px;
   line-height: 32px;
@@ -1321,6 +1386,27 @@
   white-space: nowrap;
 }
 
+.lb-name-progress {
+  position: absolute;
+  left: 0;
+  bottom: -5px;
+  width: 100%;
+  height: 2px;
+  background: var(--accent);
+  transform: scaleX(0);
+  transform-origin: left;
+  animation: lb-line-count var(--hero-ms, 5000ms) linear forwards;
+  animation-play-state: running;
+}
+
+.lb-name-progress.is-paused {
+  animation-play-state: paused;
+}
+
+@keyframes lb-line-count {
+  to { transform: scaleX(1); }
+}
+
 .lb-pair-price {
   margin: 2px 0 0;
   font-size: 11px;
@@ -1477,7 +1563,6 @@
 
 @media (max-width: 809px) {
   .lb {
-    --top: 64px;
     min-height: 560px;
   }
 
@@ -1617,6 +1702,10 @@
 
 /* ---------- reduced motion (§22) ---------- */
 @media (prefers-reduced-motion: reduce) {
+  .lb-progress-ring,
+  .lb-name-progress {
+    display: none;
+  }
   .lb *,
   .lb *::before,
   .lb *::after {

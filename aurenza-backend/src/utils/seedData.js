@@ -5,6 +5,7 @@ const User = require('../models/User');
 const Category = require('../models/Category');
 const Product = require('../models/Product');
 const Combo = require('../models/Combo');
+const StoreSettings = require('../models/StoreSettings');
 
 const run = async () => {
   await connectDB();
@@ -38,10 +39,17 @@ const run = async () => {
   ];
 
   const catMap = {};
-  for (const def of categoryDefs) {
+  for (let index = 0; index < categoryDefs.length; index++) {
+    const def = categoryDefs[index];
     let cat = await Category.findOne({ slug: def.slug });
     if (!cat) {
       cat = await Category.create(def);
+    }
+    if (index < 4) {
+      cat.showInHero = true;
+      cat.heroOrder = index;
+      cat.heroImage = cat.heroImage || cat.image || '';
+      await cat.save();
     }
     catMap[def.slug] = cat._id;
   }
@@ -236,12 +244,18 @@ const run = async () => {
   ];
 
   const prodMap = {};
-  for (const def of productDefs) {
+  for (let index = 0; index < productDefs.length; index++) {
+    const def = productDefs[index];
     let prod = await Product.findOne({ slug: def.slug });
     if (!prod) {
       prod = await Product.create(def);
     } else {
       Object.assign(prod, def);
+      await prod.save();
+    }
+    if (index < 7) {
+      prod.showInHero = true;
+      prod.heroOrder = index;
       await prod.save();
     }
     prodMap[def.slug] = prod;
@@ -439,6 +453,8 @@ const run = async () => {
   }
   console.log(`Combos seeded successfully: ${comboDefs.length} combos.`);
 
+  await StoreSettings.setHeroSettings({ mode: 'products', autoplayMs: 5000, maxItems: 9 });
+  console.log('Hero settings set to 7 products and a 5000ms timer.');
   console.log('Seed complete.');
   await mongoose.connection.close();
 };

@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
@@ -32,6 +33,7 @@ import AdminCustomers from './pages/admin/AdminCustomers';
 import AdminInventory from './pages/admin/AdminInventory';
 import AdminOperations from './pages/admin/AdminOperations';
 import AdminCategories from './pages/admin/AdminCategories';
+const AdminHero = lazy(() => import('./pages/admin/AdminHero'));
 
 function App() {
   const location = useLocation();
@@ -64,6 +66,7 @@ function App() {
           <Route path="dashboard" element={<AdminDashboard />} />
           <Route path="products" element={<AdminProducts />} />
           <Route path="categories" element={<AdminCategories />} />
+          <Route path="hero" element={<Suspense fallback={<div className="p-8">Loading hero...</div>}><AdminHero /></Suspense>} />
           <Route path="orders" element={<AdminOrders />} />
           <Route path="customers" element={<AdminCustomers />} />
           <Route path="inventory" element={<AdminInventory />} />

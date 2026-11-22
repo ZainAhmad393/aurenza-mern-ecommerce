@@ -107,6 +107,7 @@ export function ringPlace(i, pos, N, m, g) {
   const isFarthest3 = dist >= (maxDist - 1.5);
   const blur = isFarthest3 ? Math.min(1.5, Math.max(0, (1 - depth) * 1.5)) : 0;
   const brightness = 0.82 + 0.18 * depth;
+  const opacity = 1 - (1 - depth) * 0.45;
 
   return {
     x: g.cx + g.rx * Math.sin(a),
@@ -114,6 +115,7 @@ export function ringPlace(i, pos, N, m, g) {
     s,
     blur,
     brightness,
+    opacity: near >= 0.999 ? 1 : opacity,
     z: Math.round(depth * 1000) + 10,
     depth,
   };

@@ -30,7 +30,7 @@ export default {
         },
       },
       fontFamily: {
-        display: ['Cinzel', 'serif'],
+        display: ['Cormorant Garamond', 'serif'],
         body: ['Outfit', 'sans-serif'],
       },
       boxShadow: {

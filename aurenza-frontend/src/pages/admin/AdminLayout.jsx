@@ -1,11 +1,12 @@
 import { NavLink, Outlet } from 'react-router-dom';
-import { FiGrid, FiBox, FiShoppingCart, FiUsers, FiArchive, FiLogOut, FiSettings, FiTag } from 'react-icons/fi';
+import { FiGrid, FiBox, FiShoppingCart, FiUsers, FiArchive, FiLogOut, FiSettings, FiTag, FiStar } from 'react-icons/fi';
 import { useAuth } from '../../context/AuthContext';
 
 const navItems = [
   { to: '/admin/dashboard', label: 'Dashboard', icon: FiGrid },
   { to: '/admin/products', label: 'Products', icon: FiBox },
   { to: '/admin/categories', label: 'Categories', icon: FiTag },
+  { to: '/admin/hero', label: 'Hero', icon: FiStar },
   { to: '/admin/orders', label: 'Orders', icon: FiShoppingCart },
   { to: '/admin/customers', label: 'Customers', icon: FiUsers },
   { to: '/admin/inventory', label: 'Inventory', icon: FiArchive },

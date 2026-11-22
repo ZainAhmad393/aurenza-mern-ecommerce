@@ -20,6 +20,9 @@ export const emptyForm = {
   eventTags: '',
   isFeatured: false,
   isActive: true,
+  showInHero: false,
+  heroOrder: 0,
+  cutoutImage: '',
 };
 
 export default function ProductForm({
@@ -314,6 +317,27 @@ export default function ProductForm({
               className="w-4 h-4 rounded border-gray-700 text-[#a17a43] focus:ring-yellow-500 bg-gray-900"
             />
             <span className="text-sm font-medium text-[#655c51]">Active (Visible in Store)</span>
+          </label>
+          <label className="flex items-center gap-3 cursor-pointer">
+            <input
+              type="checkbox"
+              name="showInHero"
+              checked={formData.showInHero}
+              onChange={handleChange}
+              className="w-4 h-4 rounded border-gray-700 text-[#a17a43] focus:ring-yellow-500 bg-gray-900"
+            />
+            <span className="text-sm font-medium text-[#655c51]">Show in homepage hero</span>
+          </label>
+          <label className="flex items-center gap-3">
+            <span className="text-sm font-medium text-[#655c51]">Hero order</span>
+            <input
+              type="number"
+              name="heroOrder"
+              min="0"
+              value={formData.heroOrder}
+              onChange={handleChange}
+              className="w-20 rounded-lg border px-3 py-2"
+            />
           </label>
         </div>
 

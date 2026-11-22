@@ -21,8 +21,24 @@ const Navbar = () => {
 
   useEffect(() => setMobileOpen(false), [pathname]);
 
+  useEffect(() => {
+    const nav = document.querySelector('[data-site-nav]');
+    if (!nav) return undefined;
+    const publish = () => {
+      document.documentElement.style.setProperty('--nav-h', `${Math.ceil(nav.getBoundingClientRect().height)}px`);
+    };
+    publish();
+    const observer = new ResizeObserver(publish);
+    observer.observe(nav);
+    window.addEventListener('resize', publish);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', publish);
+    };
+  }, [mobileOpen]);
+
   return (
-    <header className="az-header">
+    <header className="az-header" data-site-nav>
       <a href="#main" className="skip-link">Skip to content</a>
       <Link to="/build-your-bundle" className="az-promo">
         A little extra to love · Build a bundle and save up to 15% · Cash on Delivery &amp; bank transfer

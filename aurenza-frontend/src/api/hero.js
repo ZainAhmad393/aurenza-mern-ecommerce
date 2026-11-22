@@ -10,7 +10,7 @@ heroApi.interceptors.response.use((response) => response, (error) => {
   return Promise.reject(error);
 });
 
-export const getHero = () => heroApi.get('/api/hero');
+export const getHero = (config = {}) => heroApi.get('/api/hero', config);
 export const getAdminHero = () => heroApi.get('/api/admin/hero');
 export const updateHeroSettings = (payload) => heroApi.patch('/api/admin/hero/settings', payload);
 export const setHeroOrder = (type, ids) => heroApi.put('/api/admin/hero/order', { type, ids });

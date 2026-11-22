@@ -133,6 +133,25 @@ const toComboItem = (c) => {
   };
 };
 
+const toHeroItem = (item) => ({
+  id: String(item.id),
+  name: item.name,
+  slug: item.slug || item.id,
+  price: Number(item.price || 0),
+  compareAt: item.compareAt ? Number(item.compareAt) : null,
+  category: item.subtitle || (item.type === 'collection' ? 'COLLECTION' : item.type === 'combo' ? 'CURATED SET' : 'Jewellery'),
+  metal: '',
+  image: normalizeImage(item.cutout || item.image),
+  cutoutImage: item.cutout || '',
+  isCutout: Boolean(item.cutout),
+  inStock: item.inStock !== false,
+  href: item.href,
+  type: item.type,
+  foot: 0.05,
+  product: item.type === 'product' ? { _id: item.id, name: item.name, price: item.price, images: [item.image], stock: item.inStock === false ? 0 : 1 } : null,
+  items: [],
+});
+
 const inverseTransform = (src, dst) =>
   `translate(${src.left - dst.left}px,${src.bottom - dst.bottom}px) scale(${src.height / dst.height})`;
 
@@ -155,7 +174,7 @@ const PlayIcon = () => (
   </svg>
 );
 
-export default function LookbookHero({ source = 'products', fallback = null }) {
+export default function LookbookHero({ source = 'api', previewItems = null, fallback = null }) {
   const { addToCart } = useCart();
   const { user } = useAuth();
 
@@ -167,11 +186,21 @@ export default function LookbookHero({ source = 'products', fallback = null }) {
   const [focus, setFocus] = useState(false);
   const [closing, setClosing] = useState(false);
   const [drawer, setDrawer] = useState(false);
-  const [auto, setAutoState] = useState(() => !reduced());
+  const [auto, setAutoState] = useState(() => {
+    if (reduced()) return false;
+    try {
+      const saved = sessionStorage.getItem('az_lookbook_paused');
+      return saved ? saved !== '1' : true;
+    } catch {
+      return true;
+    }
+  });
+  const [autoplayMs, setAutoplayMs] = useState(5000);
   const [addedIds, setAddedIds] = useState([]);
   const [wishlistIds, setWishlistIds] = useState(() => user?.wishlistIds || []);
   const [wishlistBusy, setWishlistBusy] = useState(false);
   const [loadError, setLoadError] = useState(false);
+  const [collectionProducts, setCollectionProducts] = useState([]);
 
   // First-visit hint state (persisted via sessionStorage)
   const [showHint, setShowHint] = useState(() => {
@@ -265,116 +294,79 @@ export default function LookbookHero({ source = 'products', fallback = null }) {
     }
   }, [showHint]);
 
-  /* ---------- Fetch Data (Products / Combos) ---------- */
+  /* ---------- Fetch Data (/api/hero) ---------- */
   const loadData = useCallback(() => {
-    const controller = new AbortController();
     setLoadError(false);
-
-    if (source === 'products') {
-      if (cachedProductsList && cachedCombosList) {
-        setItems(cachedProductsList);
-        setCombos(cachedCombosList);
-        S.current.N = cachedProductsList.length;
-        return () => {};
-      }
-
-      Promise.all([
-        api.get('/products?featured=true', { signal: controller.signal }).catch(() => ({ data: [] })),
-        api.get('/products', { signal: controller.signal }).catch(() => ({ data: [] })),
-        api.get('/combos', { signal: controller.signal }).catch(() => ({ data: [] })),
-      ])
-        .then(([featRes, allRes, comboRes]) => {
-          if (controller.signal.aborted) return;
-          const featured = toList(featRes.data);
-          const all = toList(allRes.data);
-          const combosData = toList(comboRes.data);
-          setCombos(combosData);
-          cachedCombosList = combosData;
-
-          // Merge featured first, then all, de-duplicated
-          const seen = new Set();
-          const combined = [];
-          for (const p of [...featured, ...all]) {
-            const id = String(p._id || p.id || p.slug);
-            if (id && !seen.has(id)) {
-              seen.add(id);
-              combined.push(p);
-            }
-          }
-
-          const withImg = combined.filter((p) => p.cutoutImage || p.images?.length > 0 || p.image);
-          const mapped = withImg.map(toProductItem).slice(0, 9);
-
-          setCombosDebug({
-            total: combined.length,
-            withProducts: withImg.length,
-            withImage: withImg.length,
-            rawList: combined,
-          });
-
-          if (mapped.length === 0) {
-            setLoadError(true);
-            setItems([]);
-          } else {
-            setLoadError(false);
-            cachedProductsList = mapped;
-            S.current.N = mapped.length;
-            setItems(mapped);
-          }
-        })
-        .catch((err) => {
-          if (!controller.signal.aborted) {
-            console.error('Failed to load products for Lookbook:', err);
-            setLoadError(true);
-            setItems([]);
-          }
-        });
-    } else {
-      // Combos mode
-      if (cachedCombosList) {
-        const mapped = cachedCombosList.map(toComboItem).filter((l) => l.items.length > 0).slice(0, 9);
-        setItems(mapped);
-        S.current.N = mapped.length;
-        return () => {};
-      }
-
-      api
-        .get('/combos', { signal: controller.signal })
-        .then((res) => {
-          if (controller.signal.aborted) return;
-          const raw = toList(res.data);
-          cachedCombosList = raw;
-          const mapped = raw.map(toComboItem).filter((l) => l.items.length > 0).slice(0, 9);
-          setCombosDebug({
-            total: raw.length,
-            withProducts: raw.filter((c) => (c.products || []).length > 0).length,
-            withImage: raw.filter((c) => c.cutoutImage || c.image).length,
-            rawList: raw,
-          });
-          if (mapped.length === 0) {
-            setLoadError(true);
-            setItems([]);
-          } else {
-            setLoadError(false);
-            S.current.N = mapped.length;
-            setItems(mapped);
-          }
-        })
-        .catch((err) => {
-          if (!controller.signal.aborted) {
-            setLoadError(true);
-            setItems([]);
-          }
-        });
+    if (source === 'static') {
+      const mapped = (previewItems || []).map(toHeroItem).filter((item) => item.image);
+      setItems(mapped);
+      setAutoplayMs(5000);
+      S.current.N = mapped.length;
+      return () => {};
     }
 
+    const controller = new AbortController();
+    if (cachedHero) {
+      const mapped = cachedHero.items.map(toHeroItem).filter((item) => item.image);
+      setItems(mapped);
+      setAutoplayMs(cachedHero.autoplayMs || 5000);
+      S.current.N = mapped.length;
+      return () => controller.abort();
+    }
+
+    getHero({ signal: controller.signal })
+      .then((res) => {
+        if (controller.signal.aborted) return;
+        const payload = res.data || {};
+        cachedHero = payload;
+        const mapped = (payload.items || []).map(toHeroItem).filter((item) => item.image);
+        setItems(mapped);
+        setAutoplayMs(payload.autoplayMs || 5000);
+        S.current.N = mapped.length;
+        if (mapped.length === 0) setLoadError(false);
+      })
+      .catch((err) => {
+        if (!controller.signal.aborted) {
+          console.error('Failed to load hero:', err);
+          setLoadError(true);
+          setItems([]);
+        }
+      });
     return () => controller.abort();
-  }, [source]);
+  }, [source, previewItems]);
 
   useEffect(() => {
     const cancel = loadData();
     return () => cancel?.();
   }, [loadData]);
+
+  useEffect(() => {
+    const activeItem = items?.[active];
+    if (!activeItem || activeItem.type !== 'collection') {
+      setCollectionProducts([]);
+      return undefined;
+    }
+    const controller = new AbortController();
+    api.get(`/products?category=${encodeURIComponent(activeItem.id)}&limit=4`, { signal: controller.signal })
+      .then((response) => {
+        const raw = toList(response.data);
+        setCollectionProducts(raw.slice(0, 4).map(toProductItem));
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) setCollectionProducts([]);
+      });
+    return () => controller.abort();
+  }, [items, active]);
+
+  useEffect(() => {
+    if (!items?.length) return undefined;
+    items.slice(active + 1, active + 3).concat(items.slice(0, Math.max(0, active + 3 - items.length)))
+      .forEach((item) => {
+        if (!item.image) return;
+        const image = new Image();
+        image.src = getOptimizedImageUrl(item.image, 720);
+      });
+  }, [items, active]);
 
   /* ---------- Fine Pointer Detection for Follow Cursor ---------- */
   useEffect(() => {
@@ -535,13 +527,10 @@ export default function LookbookHero({ source = 'products', fallback = null }) {
       if (el) {
         const half = (m.modelH * FIG_RATIO * p.s) / 2;
         const off = p.x + half < -4 || p.x - half > m.W + 4;
-        el.style.opacity = off ? '0' : '1';
+        el.style.opacity = off ? '0' : String(p.opacity);
         el.style.visibility = off ? 'hidden' : 'visible';
         el.style.transform = `translate3d(${p.x.toFixed(1)}px,${(p.y - m.H).toFixed(1)}px,0) translateX(-50%) scale(${p.s.toFixed(4)})`;
-        el.style.filter =
-          p.blur > 0.05
-            ? `blur(${p.blur.toFixed(1)}px) brightness(${p.brightness.toFixed(2)})`
-            : `brightness(${p.brightness.toFixed(2)})`;
+        el.style.filter = p.blur > 0.05 ? `blur(${p.blur.toFixed(1)}px)` : 'none';
         el.style.zIndex = p.z;
       }
 
@@ -636,6 +625,21 @@ export default function LookbookHero({ source = 'products', fallback = null }) {
       el.style.setProperty('--model-h', `${m.modelH}px`);
       s.dirty = true;
       kick();
+      if (import.meta.env.DEV) {
+        requestAnimationFrame(() => {
+          const navBottom = document.querySelector('[data-site-nav]')?.getBoundingClientRect().bottom
+            || parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--nav-h'))
+            || 88;
+          figEls.current.forEach((figure) => {
+            if (figure) {
+              const top = figure.getBoundingClientRect().top;
+              if (top < navBottom + 12) {
+                console.error('[LookbookHero] Figure overlaps navbar', { top, navBottom, minTop: navBottom + 12 });
+              }
+            }
+          });
+        });
+      }
     };
 
     runMeasure();
@@ -703,12 +707,15 @@ export default function LookbookHero({ source = 'products', fallback = null }) {
     const on = !S.current.auto;
     S.current.auto = on;
     setAutoState(on);
+    try {
+      sessionStorage.setItem('az_lookbook_paused', on ? '0' : '1');
+    } catch {}
   };
 
-  // Autoplay advances every 5s unless user is interacting
+  // Autoplay is re-armed whenever the active item changes.
   useEffect(() => {
     if (!auto || !items?.length) return undefined;
-    const id = setInterval(() => {
+    const id = setTimeout(() => {
       const s = S.current;
       if (
         document.hidden ||
@@ -721,16 +728,15 @@ export default function LookbookHero({ source = 'products', fallback = null }) {
       )
         return;
       next();
-    }, 5000);
-    return () => clearInterval(id);
-  }, [auto, items, next]);
+    }, autoplayMs);
+    return () => clearTimeout(id);
+  }, [auto, items, active, autoplayMs, next]);
 
   /* ---------- Grid morph view ---------- */
   const setGrid = (on) => {
     dismissHint();
     const s = S.current;
     if (on === s.grid || s.focus) return;
-    stopAuto();
     const crowd = crowdRef.current;
     for (let i = 0; i < s.N; i++) {
       const ringDist = Math.round(
@@ -758,7 +764,6 @@ export default function LookbookHero({ source = 'products', fallback = null }) {
     dismissHint();
     const s = S.current;
     if (s.focus) return;
-    stopAuto();
     setDrawer(false);
     setClosing(false);
     setFocus(true);
@@ -846,7 +851,6 @@ export default function LookbookHero({ source = 'products', fallback = null }) {
         s.drag = true;
         stageRef.current?.classList.add('is-dragging');
         stageRef.current?.setPointerCapture?.(e.pointerId);
-        stopAuto();
       } else {
         return;
       }
@@ -917,7 +921,6 @@ export default function LookbookHero({ source = 'products', fallback = null }) {
     if (d === 0) {
       openFocus();
     } else {
-      stopAuto();
       goTo(Math.round(s.goal) + d);
     }
   };
@@ -929,12 +932,10 @@ export default function LookbookHero({ source = 'products', fallback = null }) {
     const k = e.key;
     if (k === 'ArrowRight' || k === 'ArrowLeft') {
       e.preventDefault();
-      stopAuto();
       if (s.grid) jumpTo(s.active + (k === 'ArrowRight' ? 1 : -1));
       else (k === 'ArrowRight' ? next : prev)();
     } else if (s.grid && (k === 'ArrowDown' || k === 'ArrowUp')) {
       e.preventDefault();
-      stopAuto();
       jumpTo(s.active + (k === 'ArrowDown' ? 3 : -3));
     } else if (k === 'Enter' && e.target === e.currentTarget) {
       e.preventDefault();
@@ -958,7 +959,6 @@ export default function LookbookHero({ source = 'products', fallback = null }) {
       if (performance.now() < s.wheelLock) return;
       s.wheelSum += e.deltaX;
       if (Math.abs(s.wheelSum) > 45) {
-        stopAuto();
         if (s.wheelSum > 0) next();
         else prev();
         s.wheelSum = 0;
@@ -1062,7 +1062,14 @@ export default function LookbookHero({ source = 'products', fallback = null }) {
   let relatedPairs = [];
   let relatedCombo = null;
 
-  if (source === 'products') {
+  if (activeItem.type === 'collection') {
+    relatedPairs = collectionProducts.map((product) => ({
+      id: product.id,
+      product: product.product,
+      name: product.name,
+      price: product.price,
+    }));
+  } else if (source === 'products' || activeItem.type === 'product') {
     // Find first combo containing this product
     relatedCombo = combos.find((c) =>
       (c.products || []).some(
@@ -1201,7 +1208,7 @@ export default function LookbookHero({ source = 'products', fallback = null }) {
               ref={(el) => {
                 modelEls.current[i] = el;
               }}
-              className="lb-model"
+              className={`lb-model${i === active ? ' is-active' : ''}`}
               style={{ '--foot': it.isCutout ? it.foot : 0 }}
             >
               <div
@@ -1291,11 +1298,25 @@ export default function LookbookHero({ source = 'products', fallback = null }) {
               aria-pressed={auto}
               onClick={toggleAuto}
             >
+              <svg className="lb-progress-ring" viewBox="0 0 36 36" aria-hidden="true">
+                <circle className="lb-progress-track" cx="18" cy="18" r="16" />
+                <circle
+                  key={active}
+                  className={['lb-progress-value', auto ? 'is-running' : 'is-paused'].join(' ')}
+                  cx="18"
+                  cy="18"
+                  r="16"
+                />
+              </svg>
               {auto ? <PauseIcon /> : <PlayIcon />}
             </button>
           </div>
           <p key={active} className="lb-name font-display">
             {activeItem.name}
+            <span
+              key={`progress-${active}`}
+              className={['lb-name-progress', auto ? 'is-running' : 'is-paused'].join(' ')}
+            />
           </p>
         </div>
 
@@ -1353,7 +1374,6 @@ export default function LookbookHero({ source = 'products', fallback = null }) {
         onClick={() => {
           dismissHint();
           if (!drawer) {
-            stopAuto();
             if (S.current.focus) closeFocus();
           }
           setDrawer(!drawer);
@@ -1390,7 +1410,6 @@ export default function LookbookHero({ source = 'products', fallback = null }) {
             active={active}
             onClose={() => setDrawer(false)}
             onSelect={(i) => {
-              stopAuto();
               jumpTo(i);
               setDrawer(false);
             }}

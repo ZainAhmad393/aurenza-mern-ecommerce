@@ -1,5 +1,7 @@
-import { useState, useMemo } from 'react';
-import { FiEdit2, FiTrash2, FiEye, FiCheckCircle, FiXCircle, FiChevronLeft, FiChevronRight } from 'react-icons/fi';
+import { useState, useMemo, useEffect } from 'react';
+import { FiEdit2, FiTrash2, FiEye, FiCheckCircle, FiXCircle, FiChevronLeft, FiChevronRight, FiStar } from 'react-icons/fi';
+import toast from 'react-hot-toast';
+import { toggleHeroItem } from '../../../api/hero';
 import { formatPKR } from '../../../utils/format';
 
 export default function ProductTable({
@@ -12,6 +14,31 @@ export default function ProductTable({
   onBulkSetActive,
 }) {
   const [selectedIds, setSelectedIds] = useState([]);
+  const [heroIds, setHeroIds] = useState(() => new Set(products.filter((product) => product.showInHero).map((product) => product._id)));
+
+  useEffect(() => {
+    setHeroIds(new Set(products.filter((product) => product.showInHero).map((product) => product._id)));
+  }, [products]);
+
+  const quickToggleHero = async (product) => {
+    const previous = heroIds.has(product._id);
+    setHeroIds((current) => {
+      const next = new Set(current);
+      previous ? next.delete(product._id) : next.add(product._id);
+      return next;
+    });
+    try {
+      await toggleHeroItem('products', product._id);
+      toast.success(previous ? 'Removed from hero.' : 'Added to hero.');
+    } catch (error) {
+      setHeroIds((current) => {
+        const next = new Set(current);
+        previous ? next.add(product._id) : next.delete(product._id);
+        return next;
+      });
+      toast.error(error.userMessage || 'Could not update hero.');
+    }
+  };
 
   const isAllSelected = useMemo(() => {
     if (products.length === 0) return false;
@@ -82,13 +109,14 @@ export default function ProductTable({
               <th className="py-4 px-4">Stock</th>
               <th className="py-4 px-4">Try-On</th>
               <th className="py-4 px-4">Status</th>
+              <th className="py-4 px-4">Hero</th>
               <th className="py-4 px-4 text-right">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-800 text-sm">
             {loading ? (
               <tr>
-                <td colSpan="8" className="py-12 text-center text-gray-400">
+                <td colSpan="9" className="py-12 text-center text-gray-400">
                   <div className="flex flex-col items-center justify-center gap-2">
                     <div className="w-8 h-8 border-2 border-yellow-500 border-t-transparent rounded-full animate-spin"></div>
                     <span className="text-xs">Loading products...</span>
@@ -97,7 +125,7 @@ export default function ProductTable({
               </tr>
             ) : products.length === 0 ? (
               <tr>
-                <td colSpan="8" className="py-12 text-center text-gray-400">
+                <td colSpan="9" className="py-12 text-center text-gray-400">
                   No products found.
                 </td>
               </tr>
@@ -189,6 +217,19 @@ export default function ProductTable({
                           <span className="w-1.5 h-1.5 rounded-full bg-gray-500"></span> Inactive
                         </span>
                       )}
+                    </td>
+                    <td className="py-3 px-4">
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs"
+                        style={{ borderColor: heroIds.has(product._id) ? 'var(--champagne-gold)' : 'var(--border-subtle)', color: heroIds.has(product._id) ? 'var(--text-gold)' : 'var(--text-muted)' }}
+                        aria-pressed={heroIds.has(product._id)}
+                        onClick={() => quickToggleHero(product)}
+                        title={heroIds.has(product._id) ? 'Remove from hero' : 'Add to hero'}
+                      >
+                        <FiStar fill={heroIds.has(product._id) ? 'currentColor' : 'none'} size={14} />
+                        Hero
+                      </button>
                     </td>
                     <td className="py-3 px-4 text-right">
                       <div className="flex items-center justify-end gap-2">
