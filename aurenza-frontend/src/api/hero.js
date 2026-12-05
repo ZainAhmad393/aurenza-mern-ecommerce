@@ -17,3 +17,4 @@ export const setHeroOrder = (type, ids) => heroApi.put('/api/admin/hero/order', 
 export const toggleHeroItem = (type, id) => heroApi.patch(`/api/admin/${type === 'products' ? 'products' : type === 'categories' ? 'categories' : 'combos'}/${id}/hero`);
 
 export default { getHero, getAdminHero, updateHeroSettings, setHeroOrder, toggleHeroItem };
+  
