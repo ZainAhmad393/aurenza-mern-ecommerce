@@ -7,6 +7,7 @@ const {
   createProduct,
   updateProduct,
   deleteProduct,
+  requestRestockAlert,
 } = require('../controllers/productController');
 const { protect } = require('../middleware/auth');
 const admin = require('../middleware/admin');
@@ -15,6 +16,7 @@ const admin = require('../middleware/admin');
 router.get('/', getProducts);
 router.get('/slug/:slug', getProductBySlug);
 router.get('/:id', getProductById);
+router.post('/:id/restock-alert', requestRestockAlert);
 
 // Admin routes
 router.post('/', protect, admin.require('products.write'), createProduct);

@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import toast from 'react-hot-toast';
 import api from '../api/axios';
+import { useCurrency } from '../context/CurrencyContext';
 import { Page, PageHeader } from '../components/ui/Primitives';
 
 const STEPS = ['pending', 'confirmed', 'processing', 'shipped', 'delivered'];
 
 export default function TrackOrder() {
+  const { formatPrice } = useCurrency();
   const [orderNumber, setOrderNumber] = useState('');
   const [email, setEmail] = useState('');
   const [order, setOrder] = useState(null);
@@ -116,7 +118,7 @@ export default function TrackOrder() {
             <div className="text-right">
               <span className="text-xs ink-muted">Total</span>
               <p className="text-2xl font-display ink-brass">
-                Rs. {Number(order.totalPrice || 0).toLocaleString('en-PK')}
+                {formatPrice(order.totalPrice)}
               </p>
             </div>
           </div>
@@ -176,12 +178,43 @@ export default function TrackOrder() {
                     </div>
                   </div>
                   <span className="font-medium">
-                    Rs. {Number(item.price * item.quantity).toLocaleString('en-PK')}
+                    {formatPrice(Number(item.price || 0) * item.quantity)}
                   </span>
                 </div>
               ))}
             </div>
           </div>
+
+          {(order.courier || order.trackingNumber || order.giftPackaging === 'cedar_box') && (
+            <div className="pt-4 border-t hairline-rule grid sm:grid-cols-2 gap-4 text-xs">
+              {(order.courier || order.trackingNumber) && (
+                <div className="paper-box p-4">
+                  <p className="label-caps mb-1">Courier Dispatch</p>
+                  <p className="text-sm font-medium">{order.courier || 'Partner Courier'}</p>
+                  {order.trackingNumber && (
+                    <p className="mt-0.5 ink-soft">Waybill #{order.trackingNumber}</p>
+                  )}
+                  {order.shippedAt && (
+                    <p className="mt-0.5 ink-muted">
+                      Handed over {new Date(order.shippedAt).toLocaleDateString()}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              <div className="paper-box p-4">
+                <p className="label-caps mb-1">Parcel Presentation</p>
+                <p className="text-sm font-medium">
+                  {order.giftPackaging === 'cedar_box'
+                    ? 'Lahore Cedar Gift Box'
+                    : 'Unbleached Cotton Pouch'}
+                </p>
+                {order.hideGiftPrice && (
+                  <p className="mt-0.5 ink-muted">Gift slip printed without pricing</p>
+                )}
+              </div>
+            </div>
+          )}
 
           {order.shippingAddress && (
             <div className="pt-4 border-t hairline-rule text-xs ink-muted">

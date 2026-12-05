@@ -5,7 +5,7 @@
   "main": "src/server.js",
   "type": "commonjs",
   "scripts": {
-    "dev": "nodemon src/server.js",
+    "dev": "nodemon src/devServer.js",
     "start": "node src/server.js",
     "seed": "node src/utils/seedData.js",
     "check": "node --check src/server.js && node --check src/controllers/orderController.js && node --check src/controllers/authController.js && node --check src/controllers/customerController.js && node --check src/controllers/adminOpsController.js",

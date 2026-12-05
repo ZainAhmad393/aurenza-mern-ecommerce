@@ -8,6 +8,7 @@ import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { STORE_IMAGES } from '../utils/productImages';
 import { normalizeApiList } from '../utils/normalizeApiList';
+import { cachedFetch, getCachedSync } from '../utils/apiCache';
 import { ATELIER_EASE } from '../utils/motionPresets';
 
 const OCCASION_LINKS = [
@@ -31,7 +32,11 @@ const Navbar = () => {
   const [megaOpen, setMegaOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
-  const [categories, setCategories] = useState(FALLBACK_CATEGORIES);
+  const [categories, setCategories] = useState(() => {
+    const cached = getCachedSync('categories:active');
+    const list = cached ? normalizeApiList(cached) : [];
+    return list.length ? list : FALLBACK_CATEGORIES;
+  });
 
   const { user, logout, wishlistIds } = useAuth();
   const { cartCount, openDrawer } = useCart();
@@ -70,10 +75,9 @@ const Navbar = () => {
   }, [mobileOpen]);
 
   useEffect(() => {
-    api
-      .get('/categories')
-      .then((res) => {
-        const list = normalizeApiList(res.data);
+    cachedFetch('categories:active', () => api.get('/categories').then((res) => res.data))
+      .then((data) => {
+        const list = normalizeApiList(data);
         if (list.length) setCategories(list);
       })
       .catch(() => {});
@@ -486,8 +490,9 @@ const Navbar = () => {
               </Link>
             )}
 
-            <div className="pt-6 mt-auto flex items-center justify-between">
+            <div className="pt-6 mt-auto flex flex-wrap items-center justify-between gap-3">
               <span className="label-caps">Lahore Bench · Paper Archive</span>
+              <span className="label-caps ink-brass">PKR (Rs.) Only</span>
             </div>
           </motion.nav>
         )}

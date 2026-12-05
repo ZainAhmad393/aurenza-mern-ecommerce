@@ -4,18 +4,19 @@ import { motion, MotionConfig } from 'framer-motion';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import WhatsAppButton from './components/WhatsAppButton';
-import AIAssistant from './components/AIAssistant';
 import ProtectedRoute from './components/ProtectedRoute';
 import AdminRoute from './components/AdminRoute';
 
 import Home from './pages/Home';
-import Collections from './pages/Collections';
 import ProductDetail from './pages/ProductDetail';
-import Cart from './pages/Cart';
-import Checkout from './pages/Checkout';
-import Login from './pages/Login';
-import Signup from './pages/Signup';
-import ResetPassword from './pages/ResetPassword';
+
+const AIAssistant = lazy(() => import('./components/AIAssistant'));
+const Collections = lazy(() => import('./pages/Collections'));
+const Cart = lazy(() => import('./pages/Cart'));
+const Checkout = lazy(() => import('./pages/Checkout'));
+const Login = lazy(() => import('./pages/Login'));
+const Signup = lazy(() => import('./pages/Signup'));
+const ResetPassword = lazy(() => import('./pages/ResetPassword'));
 
 const BuildYourBundle = lazy(() => import('./pages/BuildYourBundle'));
 const Combos = lazy(() => import('./pages/Combos'));
@@ -58,43 +59,47 @@ function App() {
           transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
         >
           <Routes>
-          <Route path="/" element={<Home />} />
-          <Route path="/lookbook" element={<LookbookHero />} />
-          <Route path="/collections" element={<Collections />} />
-          <Route path="/product/:slug" element={<ProductDetail />} />
-          <Route path="/build-your-bundle" element={<BuildYourBundle />} />
-          <Route path="/combos" element={<Combos />} />
-          <Route path="/try-on" element={<VirtualTryOn />} />
-          <Route path="/login" element={<Login />} />
-          <Route path="/signup" element={<Signup />} />
-          <Route path="/reset-password" element={<ResetPassword />} />
-          <Route path="/cart" element={<Cart />} />
-          <Route path="/checkout" element={<Checkout />} />
-          <Route path="/track-order" element={<TrackOrder />} />
-          <Route path="/wishlist" element={<Wishlist />} />
-          <Route path="/orders" element={<ProtectedRoute><OrderHistory /></ProtectedRoute>} />
-          <Route path="/account" element={<ProtectedRoute><CustomerDashboard /></ProtectedRoute>} />
+            <Route path="/" element={<Home />} />
+            <Route path="/lookbook" element={<LookbookHero />} />
+            <Route path="/collections" element={<Collections />} />
+            <Route path="/product/:slug" element={<ProductDetail />} />
+            <Route path="/build-your-bundle" element={<BuildYourBundle />} />
+            <Route path="/combos" element={<Combos />} />
+            <Route path="/try-on" element={<VirtualTryOn />} />
+            <Route path="/login" element={<Login />} />
+            <Route path="/signup" element={<Signup />} />
+            <Route path="/reset-password" element={<ResetPassword />} />
+            <Route path="/cart" element={<Cart />} />
+            <Route path="/checkout" element={<Checkout />} />
+            <Route path="/track-order" element={<TrackOrder />} />
+            <Route path="/wishlist" element={<Wishlist />} />
+            <Route path="/orders" element={<ProtectedRoute><OrderHistory /></ProtectedRoute>} />
+            <Route path="/account" element={<ProtectedRoute><CustomerDashboard /></ProtectedRoute>} />
 
-          <Route path="/admin/login" element={<AdminLogin />} />
-          <Route path="/admin" element={<AdminRoute><AdminLayout /></AdminRoute>}>
-            <Route index element={<Navigate to="dashboard" replace />} />
-            <Route path="dashboard" element={<AdminDashboard />} />
-            <Route path="products" element={<AdminProducts />} />
-            <Route path="categories" element={<AdminCategories />} />
-            <Route path="hero" element={<AdminHero />} />
-            <Route path="orders" element={<AdminOrders />} />
-            <Route path="customers" element={<AdminCustomers />} />
-            <Route path="inventory" element={<AdminInventory />} />
-            <Route path="operations" element={<AdminOperations />} />
-          </Route>
+            <Route path="/admin/login" element={<AdminLogin />} />
+            <Route path="/admin" element={<AdminRoute><AdminLayout /></AdminRoute>}>
+              <Route index element={<Navigate to="dashboard" replace />} />
+              <Route path="dashboard" element={<AdminDashboard />} />
+              <Route path="products" element={<AdminProducts />} />
+              <Route path="categories" element={<AdminCategories />} />
+              <Route path="hero" element={<AdminHero />} />
+              <Route path="orders" element={<AdminOrders />} />
+              <Route path="customers" element={<AdminCustomers />} />
+              <Route path="inventory" element={<AdminInventory />} />
+              <Route path="operations" element={<AdminOperations />} />
+            </Route>
 
-          <Route path="*" element={<Navigate to="/" replace />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </motion.div>
       </Suspense>
       {!isAdminRoute && <Footer />}
       {!isAdminRoute && <WhatsAppButton />}
-      {!isAdminRoute && <AIAssistant />}
+      {!isAdminRoute && (
+        <Suspense fallback={null}>
+          <AIAssistant />
+        </Suspense>
+      )}
     </MotionConfig>
   );
 }

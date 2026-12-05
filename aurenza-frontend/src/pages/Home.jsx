@@ -11,6 +11,7 @@ import {
   getProductCategoryKey,
 } from '../utils/cataloguePlates';
 import { normalizeApiList } from '../utils/normalizeApiList';
+import { cachedFetch, getCachedSync } from '../utils/apiCache';
 import {
   ATELIER_EASE,
   VIEWPORT_ONCE,
@@ -53,59 +54,71 @@ const BENCH_SCRAPBOOK = [
   },
 ];
 
+const orderFeaturedFirst = (list) => {
+  const featured = [];
+  const rest = [];
+  list.forEach((p) => {
+    if (p?.isFeatured) featured.push(p);
+    else rest.push(p);
+  });
+  return [...featured, ...rest];
+};
+
 const Home = () => {
-  const [products, setProducts] = useState([]);
-  const [status, setStatus] = useState('loading');
+  const initialProducts = getCachedSync('products:all');
+  const initialContent = getCachedSync('content:public');
+
+  const [products, setProducts] = useState(() =>
+    initialProducts ? orderFeaturedFirst(normalizeApiList(initialProducts)) : []
+  );
+  const [status, setStatus] = useState(() => (initialProducts ? 'ready' : 'loading'));
   const [attempt, setAttempt] = useState(0);
   const [activeIndex, setActiveIndex] = useState('all');
-  const [storeContent, setStoreContent] = useState([]);
+  const [storeContent, setStoreContent] = useState(() =>
+    initialContent ? normalizeApiList(initialContent) : []
+  );
 
   useEffect(() => {
     document.title = 'AURENZA — The Atelier Catalogue';
   }, []);
 
   useEffect(() => {
-    api
-      .get('/content')
-      .then((r) => setStoreContent(normalizeApiList(r.data)))
+    cachedFetch('content:public', () => api.get('/content').then((r) => r.data))
+      .then((data) => setStoreContent(normalizeApiList(data)))
       .catch(() => setStoreContent([]));
   }, []);
 
   useEffect(() => {
-    const controller = new AbortController();
     let active = true;
-    setStatus('loading');
+    const cached = getCachedSync('products:all');
+    if (cached && attempt === 0) {
+      setProducts(orderFeaturedFirst(normalizeApiList(cached)));
+      setStatus('ready');
+    } else {
+      setStatus('loading');
+    }
 
     const load = async () => {
       try {
-        const [featuredResult, allResult] = await Promise.all([
-          api.get('/products?featured=true', { signal: controller.signal }).catch(() => null),
-          api.get('/products', { signal: controller.signal }),
-        ]);
+        const data = await cachedFetch(
+          'products:all',
+          () => api.get('/products').then((r) => r.data),
+          { force: attempt > 0 }
+        );
 
-        if (!active || controller.signal.aborted) return;
-
-        const featured = normalizeApiList(featuredResult?.data);
-        const all = normalizeApiList(allResult?.data);
-        const ids = new Set(featured.map((p) => p?._id || p?.id));
-        const rest = all.filter((p) => {
-          const id = p?._id || p?.id;
-          return !id || !ids.has(id);
-        });
-
-        setProducts([...featured, ...rest]);
+        if (!active) return;
+        setProducts(orderFeaturedFirst(normalizeApiList(data)));
         setStatus('ready');
       } catch (err) {
-        if (!active || controller.signal.aborted) return;
+        if (!active) return;
         console.error('Unable to load catalogue plates:', err);
-        setStatus('error');
+        if (!getCachedSync('products:all')) setStatus('error');
       }
     };
 
     load();
     return () => {
       active = false;
-      controller.abort();
     };
   }, [attempt]);
 

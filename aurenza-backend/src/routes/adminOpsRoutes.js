@@ -6,6 +6,6 @@ r.get('/reviews',admin.require('reviews.moderate'),c.listReviews);r.put('/review
 r.get('/tickets',admin.require('support.manage'),c.listTickets);r.put('/tickets/:id',admin.require('support.manage'),c.updateTicket);
 r.get('/customizations',admin.require('support.manage'),c.listCustomizations);r.put('/customizations/:id',admin.require('support.manage'),c.updateCustomization);
 r.get('/content',admin.require('content.manage'),c.getContent);r.put('/content',admin.require('content.manage'),c.saveContent);r.get('/settings',admin.require('content.manage'),c.getSettings);r.put('/settings',admin.require('content.manage'),c.saveSetting);
-r.get('/inventory/movements',admin.require('inventory.read'),c.inventoryHistory);r.get('/analytics',admin.require('reports.read'),c.analytics);r.get('/reports/orders.csv',admin.require('reports.read'),c.exportOrders);
+r.get('/inventory/movements',admin.require('inventory.read'),c.inventoryHistory);r.get('/restock-alerts',admin.require('inventory.read'),c.listRestockAlerts);r.put('/restock-alerts/:id',admin.require('inventory.write'),c.updateRestockAlert);r.get('/analytics',admin.require('reports.read'),c.analytics);r.get('/reports/orders.csv',admin.require('reports.read'),c.exportOrders);
 r.get('/staff',admin,c.listStaff);r.post('/staff',admin,c.createStaff);r.put('/staff/:id',admin,c.updateStaff);r.get('/audit-logs',admin,c.auditLogs);r.get('/notifications',admin.require('orders.read'),c.adminNotifications);
 module.exports=r;

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import api from '../../api/axios';
 import toast from 'react-hot-toast';
+import ConfirmDialog from '../../components/admin/products/ConfirmDialog';
 
 const empty = { name: '', slug: '', description: '', image: '', heroImage: '', heroOrder: 0, showInHero: false, tryOnType: 'none', isActive: true };
 
@@ -10,6 +11,7 @@ export default function AdminCategories() {
   const [editing, setEditing] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [archiveTarget, setArchiveTarget] = useState(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -55,14 +57,16 @@ export default function AdminCategories() {
     });
   };
 
-  const archive = async (category) => {
-    if (!confirm(`Archive or delete category "${category.name}"?`)) return;
+  const confirmArchive = async () => {
+    if (!archiveTarget) return;
     try {
-      await api.delete(`/categories/${category._id}`);
+      await api.delete(`/categories/${archiveTarget._id}`);
       toast.success('Category updated.');
+      setArchiveTarget(null);
       load();
     } catch (deleteError) {
       toast.error(deleteError.userMessage || 'Could not delete category.');
+      setArchiveTarget(null);
     }
   };
 
@@ -172,13 +176,23 @@ export default function AdminCategories() {
             </div>
             <div className="flex gap-2">
               <button type="button" className="btn-outline" onClick={() => edit(category)}>Edit</button>
-              <button type="button" className="btn-outline" onClick={() => archive(category)}>
+              <button type="button" className="btn-outline" onClick={() => setArchiveTarget(category)}>
                 {category.isActive ? 'Archive' : 'Delete'}
               </button>
             </div>
           </div>
         ))}
       </div>
+
+      <ConfirmDialog
+        open={Boolean(archiveTarget)}
+        title={`${archiveTarget?.isActive ? 'Archive' : 'Delete'} "${archiveTarget?.name || ''}"?`}
+        message="This updates category visibility in the storefront catalogue."
+        confirmLabel={archiveTarget?.isActive ? 'Archive' : 'Delete'}
+        danger={!archiveTarget?.isActive}
+        onCancel={() => setArchiveTarget(null)}
+        onConfirm={confirmArchive}
+      />
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import api from '../../api/axios';
+import ConfirmDialog from '../../components/admin/products/ConfirmDialog';
 
 export default function AdminCustomers() {
   const [customers, setCustomers] = useState([]);
@@ -10,6 +11,8 @@ export default function AdminCustomers() {
   const [pages, setPages] = useState(1);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [toggleTarget, setToggleTarget] = useState(null);
+  const [confirmBroadcastOpen, setConfirmBroadcastOpen] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -28,26 +31,33 @@ export default function AdminCustomers() {
 
   useEffect(() => { load(); }, [load]);
 
-  const toggleStatus = async (c) => {
-    if (!confirm(`${c.isActive ? 'Deactivate' : 'Reactivate'} ${c.name}'s account?`)) return;
+  const confirmToggleStatus = async () => {
+    if (!toggleTarget) return;
     try {
-      await api.put(`/admin/customers/${c._id}/toggle`);
+      await api.put(`/admin/customers/${toggleTarget._id}/toggle`);
       toast.success('Customer status updated.');
+      setToggleTarget(null);
       load();
     } catch (e) {
       toast.error(e.userMessage || 'Could not update customer.');
+      setToggleTarget(null);
     }
   };
 
-  const sendBroadcast = async (e) => {
+  const handleBroadcastSubmit = (e) => {
     e.preventDefault();
-    if (!confirm('Send this offer email to all subscribed customers?')) return;
+    setConfirmBroadcastOpen(true);
+  };
+
+  const executeBroadcast = async () => {
     try {
       const { data } = await api.post('/admin/broadcast', broadcast);
       toast.success(data.message);
       setBroadcast({ subject: '', message: '' });
+      setConfirmBroadcastOpen(false);
     } catch (err) {
       toast.error(err.userMessage || 'Broadcast failed. Check email configuration.');
+      setConfirmBroadcastOpen(false);
     }
   };
 
@@ -58,7 +68,7 @@ export default function AdminCustomers() {
         <button type="button" onClick={load} className="btn-outline">Refresh</button>
       </div>
 
-      <form onSubmit={sendBroadcast} className="paper-box mb-8 p-6">
+      <form onSubmit={handleBroadcastSubmit} className="paper-box mb-8 p-6">
         <p className="mb-4 font-display text-xl">Send offer email to subscribed customers</p>
         <input
           maxLength={160}
@@ -106,7 +116,7 @@ export default function AdminCustomers() {
                 {c.isActive ? 'Active' : 'Deactivated'} · Joined {new Date(c.createdAt).toLocaleDateString()}
               </p>
             </div>
-            <button type="button" onClick={() => toggleStatus(c)} className="btn-outline">
+            <button type="button" onClick={() => setToggleTarget(c)} className="btn-outline">
               {c.isActive ? 'Deactivate' : 'Activate'}
             </button>
           </div>
@@ -127,6 +137,29 @@ export default function AdminCustomers() {
           Next
         </button>
       </div>
+
+      <ConfirmDialog
+        open={Boolean(toggleTarget)}
+        title={`${toggleTarget?.isActive ? 'Deactivate' : 'Reactivate'} ${toggleTarget?.name || ''}?`}
+        message={
+          toggleTarget?.isActive
+            ? 'This customer will not be able to sign in while their account is deactivated.'
+            : 'This will restore sign-in access for the customer account.'
+        }
+        confirmLabel={toggleTarget?.isActive ? 'Deactivate' : 'Reactivate'}
+        danger={Boolean(toggleTarget?.isActive)}
+        onCancel={() => setToggleTarget(null)}
+        onConfirm={confirmToggleStatus}
+      />
+
+      <ConfirmDialog
+        open={confirmBroadcastOpen}
+        title="Send email broadcast?"
+        message={`Send “${broadcast.subject}” to all subscribed customers now?`}
+        confirmLabel="Send broadcast"
+        onCancel={() => setConfirmBroadcastOpen(false)}
+        onConfirm={executeBroadcast}
+      />
     </div>
   );
 }

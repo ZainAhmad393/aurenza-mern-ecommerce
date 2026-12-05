@@ -524,6 +524,9 @@ const offlineOrders = new Map([
       orderStatus: 'processing',
       paymentStatus: 'pending',
       paymentMethod: 'cod',
+      giftPackaging: 'cotton_pouch',
+      courier: 'TCS Express',
+      trackingNumber: 'TCS-PK-774019',
       items: [
         {
           product: '65b000000000000000000001',
@@ -548,6 +551,8 @@ const offlineOrders = new Map([
     },
   ],
 ]);
+
+const offlineRestockAlerts = [];
 
 function getOfflineHeroPayload() {
   const heroProducts = PRODUCTS.filter((p) => p.showInHero).sort((a, b) => a.heroOrder - b.heroOrder);
@@ -644,7 +649,18 @@ function validateOfflineCoupon(code, items = []) {
   };
 }
 
-function createOfflineGuestOrder({ items: requestedItems, shippingAddress, paymentMethod, guestName, guestEmail, guestPhone, couponCode }) {
+function createOfflineGuestOrder({
+  items: requestedItems,
+  shippingAddress,
+  paymentMethod,
+  guestName,
+  guestEmail,
+  guestPhone,
+  couponCode,
+  giftPackaging,
+  giftNote,
+  hideGiftPrice,
+}) {
   const resolved = [];
   for (const reqItem of requestedItems) {
     const p = prodById.get(String(reqItem.productId));
@@ -676,6 +692,8 @@ function createOfflineGuestOrder({ items: requestedItems, shippingAddress, payme
     }
   }
 
+  const packaging = giftPackaging === 'cedar_box' ? 'cedar_box' : 'cotton_pouch';
+  const packagingFee = packaging === 'cedar_box' ? 450 : 0;
   const shippingPrice = itemsPrice - discountAmount >= 5000 ? 0 : 250;
   const orderNumber = `AUR-${Date.now().toString().slice(-6)}-${uuidv4().slice(0, 4).toUpperCase()}`;
   const order = {
@@ -690,13 +708,16 @@ function createOfflineGuestOrder({ items: requestedItems, shippingAddress, payme
     orderStatus: 'confirmed',
     paymentStatus: 'pending',
     paymentMethod,
+    giftPackaging: packaging,
+    giftNote: typeof giftNote === 'string' ? giftNote.trim().slice(0, 300) : '',
+    hideGiftPrice: Boolean(hideGiftPrice),
     couponCode: validCode,
     discountAmount,
     items: resolved,
     shippingAddress,
     itemsPrice,
     shippingPrice,
-    totalPrice: Math.max(0, itemsPrice - discountAmount + shippingPrice),
+    totalPrice: Math.max(0, itemsPrice - discountAmount + shippingPrice + packagingFee),
     createdAt: new Date().toISOString(),
   };
 
@@ -713,6 +734,7 @@ module.exports = {
   prodById,
   prodBySlug,
   offlineOrders,
+  offlineRestockAlerts,
   getOfflineHeroPayload,
   queryOfflineProducts,
   validateOfflineCoupon,

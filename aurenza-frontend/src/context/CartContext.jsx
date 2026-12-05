@@ -5,6 +5,14 @@ import { useAuth } from './AuthContext';
 
 const CartContext = createContext();
 const GUEST_CART_KEY = 'aurenza_guest_cart';
+const GIFT_OPTIONS_KEY = 'aurenza_gift_options';
+export const CEDAR_BOX_FEE = 450;
+
+const DEFAULT_GIFT_OPTIONS = {
+  packaging: 'cotton_pouch',
+  note: '',
+  hidePrice: false,
+};
 
 const readGuestCart = () => {
   try {
@@ -15,14 +23,55 @@ const readGuestCart = () => {
 };
 const writeGuestCart = (items) => localStorage.setItem(GUEST_CART_KEY, JSON.stringify(items));
 
+const readGiftOptions = () => {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(GIFT_OPTIONS_KEY));
+    if (!parsed || typeof parsed !== 'object') return DEFAULT_GIFT_OPTIONS;
+    return {
+      packaging: parsed.packaging === 'cedar_box' ? 'cedar_box' : 'cotton_pouch',
+      note: typeof parsed.note === 'string' ? parsed.note.slice(0, 280) : '',
+      hidePrice: Boolean(parsed.hidePrice),
+    };
+  } catch {
+    return DEFAULT_GIFT_OPTIONS;
+  }
+};
+
 export const CartProvider = ({ children }) => {
   const { user } = useAuth();
   const [cart, setCart] = useState({ items: [] });
   const [loading, setLoading] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [giftOptions, setGiftOptionsState] = useState(readGiftOptions);
 
   const openDrawer = () => setDrawerOpen(true);
   const closeDrawer = () => setDrawerOpen(false);
+
+  const setGiftOptions = (updater) => {
+    setGiftOptionsState((prev) => {
+      const next = typeof updater === 'function' ? updater(prev) : { ...prev, ...updater };
+      const sanitized = {
+        packaging: next.packaging === 'cedar_box' ? 'cedar_box' : 'cotton_pouch',
+        note: typeof next.note === 'string' ? next.note.slice(0, 280) : '',
+        hidePrice: Boolean(next.hidePrice),
+      };
+      try {
+        localStorage.setItem(GIFT_OPTIONS_KEY, JSON.stringify(sanitized));
+      } catch {
+        // ignore storage errors
+      }
+      return sanitized;
+    });
+  };
+
+  const resetGiftOptions = () => {
+    setGiftOptionsState(DEFAULT_GIFT_OPTIONS);
+    try {
+      localStorage.removeItem(GIFT_OPTIONS_KEY);
+    } catch {
+      // ignore
+    }
+  };
 
   const fetchServerCart = async () => {
     setLoading(true);
@@ -180,6 +229,7 @@ export const CartProvider = ({ children }) => {
 
   const cartCount = cart.items?.reduce((sum, i) => sum + i.quantity, 0) || 0;
   const cartTotal = cart.items?.reduce((sum, i) => sum + i.quantity * i.price, 0) || 0;
+  const packagingFee = cartCount > 0 && giftOptions.packaging === 'cedar_box' ? CEDAR_BOX_FEE : 0;
 
   return (
     <CartContext.Provider
@@ -196,6 +246,10 @@ export const CartProvider = ({ children }) => {
         fetchCart: user ? fetchServerCart : loadGuestCart,
         cartCount,
         cartTotal,
+        packagingFee,
+        giftOptions,
+        setGiftOptions,
+        resetGiftOptions,
         isGuestCart: !user,
       }}
     >

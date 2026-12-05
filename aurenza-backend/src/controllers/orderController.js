@@ -75,7 +75,7 @@ const generateOrderNumber = () => `AUR-${Date.now().toString().slice(-6)}-${uuid
 const allowedPayments = ['bank_transfer', 'cod'];
 
 const createOrder = asyncHandler(async (req, res) => {
-  const { shippingAddress, paymentMethod, couponCode } = req.body || {};
+  const { shippingAddress, paymentMethod, couponCode, giftPackaging, giftNote, hideGiftPrice } = req.body || {};
   const idempotencyKey = String(req.get('Idempotency-Key') || req.body?.requestId || '').slice(0, 120);
   if (idempotencyKey) {
     const existing = await Order.findOne({ user: req.user._id, idempotencyKey });
@@ -151,6 +151,8 @@ const createOrder = asyncHandler(async (req, res) => {
     const coupon = await calculateCoupon(couponCode, itemsPrice, req.user._id, items);
     const shipping = await getShippingConfig();
     const shippingPrice = itemsPrice - coupon.discount >= shipping.threshold ? 0 : shipping.fee;
+    const packaging = giftPackaging === 'cedar_box' ? 'cedar_box' : 'cotton_pouch';
+    const packagingFee = packaging === 'cedar_box' ? 450 : 0;
 
     order = await Order.create({
       user: req.user._id,
@@ -160,11 +162,14 @@ const createOrder = asyncHandler(async (req, res) => {
       shippingAddress,
       paymentMethod,
       paymentStatus: 'pending',
+      giftPackaging: packaging,
+      giftNote: typeof giftNote === 'string' ? giftNote.trim().slice(0, 300) : '',
+      hideGiftPrice: Boolean(hideGiftPrice),
       couponCode: coupon.code,
       discountAmount: coupon.discount,
       itemsPrice,
       shippingPrice,
-      totalPrice: Math.max(0, itemsPrice - coupon.discount + shippingPrice),
+      totalPrice: Math.max(0, itemsPrice - coupon.discount + shippingPrice + packagingFee),
     });
 
     if (coupon.coupon) {
@@ -244,7 +249,18 @@ const createOrder = asyncHandler(async (req, res) => {
 });
 
 const createGuestOrder = asyncHandler(async (req, res) => {
-  const { items: requestedItems, shippingAddress, paymentMethod, guestName, guestEmail, guestPhone, couponCode } = req.body || {};
+  const {
+    items: requestedItems,
+    shippingAddress,
+    paymentMethod,
+    guestName,
+    guestEmail,
+    guestPhone,
+    couponCode,
+    giftPackaging,
+    giftNote,
+    hideGiftPrice,
+  } = req.body || {};
   const idempotencyKey = String(req.get('Idempotency-Key') || req.body?.requestId || '').slice(0, 120);
   if (idempotencyKey) {
     const existing = await Order.findOne({
@@ -282,6 +298,9 @@ const createGuestOrder = asyncHandler(async (req, res) => {
       guestEmail,
       guestPhone,
       couponCode,
+      giftPackaging,
+      giftNote,
+      hideGiftPrice,
     });
     return res.status(201).json(order);
   }
@@ -342,6 +361,8 @@ const createGuestOrder = asyncHandler(async (req, res) => {
     const coupon = await calculateCoupon(couponCode, itemsPrice, null, items);
     const shipping = await getShippingConfig();
     const shippingPrice = itemsPrice - coupon.discount >= shipping.threshold ? 0 : shipping.fee;
+    const packaging = giftPackaging === 'cedar_box' ? 'cedar_box' : 'cotton_pouch';
+    const packagingFee = packaging === 'cedar_box' ? 450 : 0;
 
     order = await Order.create({
       isGuestOrder: true,
@@ -356,11 +377,14 @@ const createGuestOrder = asyncHandler(async (req, res) => {
       shippingAddress,
       paymentMethod,
       paymentStatus: 'pending',
+      giftPackaging: packaging,
+      giftNote: typeof giftNote === 'string' ? giftNote.trim().slice(0, 300) : '',
+      hideGiftPrice: Boolean(hideGiftPrice),
       couponCode: coupon.code,
       discountAmount: coupon.discount,
       itemsPrice,
       shippingPrice,
-      totalPrice: Math.max(0, itemsPrice - coupon.discount + shippingPrice),
+      totalPrice: Math.max(0, itemsPrice - coupon.discount + shippingPrice + packagingFee),
     });
 
     if (coupon.coupon) {
@@ -488,6 +512,13 @@ const updateOrderStatus = asyncHandler(async (req, res) => {
 
   const oldStatus = order.orderStatus;
   if (nextStatus) order.orderStatus = nextStatus;
+  if (typeof req.body?.courier === 'string') {
+    order.courier = req.body.courier.trim().slice(0, 80);
+  }
+  if (typeof req.body?.trackingNumber === 'string') {
+    order.trackingNumber = req.body.trackingNumber.trim().slice(0, 100);
+  }
+  if (order.orderStatus === 'shipped' && !order.shippedAt) order.shippedAt = new Date();
   if (order.orderStatus === 'delivered' && !order.deliveredAt) order.deliveredAt = new Date();
   if (order.orderStatus === 'returned' && !order.returnedAt) order.returnedAt = new Date();
   await order.save();
@@ -597,7 +628,7 @@ const trackOrder = asyncHandler(async (req, res) => {
   };
 
   const order = await Order.findOne(query)
-    .select('orderNumber orderStatus paymentStatus paymentMethod items shippingAddress itemsPrice shippingPrice discountAmount totalPrice createdAt deliveredAt returnRequested returnedAt refundedAt')
+    .select('orderNumber orderStatus paymentStatus paymentMethod items shippingAddress itemsPrice shippingPrice discountAmount totalPrice giftPackaging hideGiftPrice courier trackingNumber shippedAt createdAt deliveredAt returnRequested returnedAt refundedAt')
     .lean();
 
   if (!order) {

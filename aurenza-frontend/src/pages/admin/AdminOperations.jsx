@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import api from '../../api/axios';
 import toast from 'react-hot-toast';
+import ConfirmDialog from '../../components/admin/products/ConfirmDialog';
 
 const SECTIONS = [
   ['coupons', 'Coupons'],
   ['payments', 'Payment verification'],
   ['inventory/movements', 'Stock movement history'],
+  ['restock-alerts', 'Restock alerts'],
   ['reviews', 'Reviews'],
   ['tickets', 'Support'],
   ['customizations', 'Personalized requests'],
@@ -57,6 +59,9 @@ export default function AdminOperations() {
     password: '',
     permissions: ['products.read'],
   });
+  const [deleteCouponTarget, setDeleteCouponTarget] = useState(null);
+  const [verifyTarget, setVerifyTarget] = useState(null);
+  const [verifyReference, setVerifyReference] = useState('');
 
   const load = async () => {
     setLoading(true);
@@ -164,6 +169,49 @@ export default function AdminOperations() {
       URL.revokeObjectURL(url);
     } catch (e) {
       toast.error(e.userMessage || 'Export failed.');
+    }
+  };
+
+  const confirmDeleteCoupon = async () => {
+    if (!deleteCouponTarget) return;
+    try {
+      await api.delete(`/admin/ops/coupons/${deleteCouponTarget._id}`);
+      toast.success(`Coupon ${deleteCouponTarget.code} deleted.`);
+      setDeleteCouponTarget(null);
+      load();
+    } catch (e) {
+      toast.error(e.userMessage || 'Delete failed');
+      setDeleteCouponTarget(null);
+    }
+  };
+
+  const submitVerifyPayment = async (e) => {
+    e.preventDefault();
+    if (!verifyTarget) return;
+    if (verifyTarget.paymentMethod === 'bank_transfer' && !verifyReference.trim()) {
+      toast.error('Please enter the verified bank transfer reference.');
+      return;
+    }
+    try {
+      await api.post(`/admin/ops/orders/${verifyTarget._id}/verify-payment`, {
+        reference: verifyReference.trim(),
+      });
+      toast.success('Payment verified.');
+      setVerifyTarget(null);
+      setVerifyReference('');
+      load();
+    } catch (e2) {
+      toast.error(e2.userMessage || 'Could not verify payment.');
+    }
+  };
+
+  const markRestockNotified = async (alertId) => {
+    try {
+      await api.put(`/admin/ops/restock-alerts/${alertId}`, { status: 'notified' });
+      toast.success('Waitlist entry marked notified.');
+      load();
+    } catch (e) {
+      toast.error(e.userMessage || 'Could not update restock alert.');
     }
   };
 
@@ -281,15 +329,7 @@ export default function AdminOperations() {
                     <button
                       type="button"
                       className="text-xs uppercase tracking-[0.14em] ink-oxblood underline"
-                      onClick={async () => {
-                        if (!confirm(`Delete coupon ${c.code}?`)) return;
-                        try {
-                          await api.delete(`/admin/ops/coupons/${c._id}`);
-                          load();
-                        } catch (e) {
-                          toast.error(e.userMessage || 'Delete failed');
-                        }
-                      }}
+                      onClick={() => setDeleteCouponTarget(c)}
                     >
                       Delete
                     </button>
@@ -321,25 +361,13 @@ export default function AdminOperations() {
                 <button
                   type="button"
                   className="btn-outline"
-                  onClick={async () => {
+                  onClick={() => {
                     if (o.paymentMethod === 'cod' && o.orderStatus !== 'delivered') {
                       toast.error('COD can only be verified after delivery.');
                       return;
                     }
-                    const reference =
-                      o.paymentMethod === 'bank_transfer'
-                        ? prompt('Enter the verified bank transfer reference:')
-                        : '';
-                    if (o.paymentMethod === 'bank_transfer' && !reference) return;
-                    if (!confirm(`Mark payment for ${o.orderNumber} as received? Only do this after verifying receipt.`))
-                      return;
-                    try {
-                      await api.post(`/admin/ops/orders/${o._id}/verify-payment`, { reference });
-                      toast.success('Payment verified.');
-                      load();
-                    } catch (e) {
-                      toast.error(e.userMessage || 'Could not verify payment.');
-                    }
+                    setVerifyTarget(o);
+                    setVerifyReference('');
                   }}
                 >
                   Verify received payment
@@ -383,6 +411,44 @@ export default function AdminOperations() {
             ))
           ) : (
             !loading && <p className="text-sm ink-muted">No stock movements recorded yet.</p>
+          )}
+        </div>
+      )}
+
+      {tab === 'restock-alerts' && (
+        <div className="paper-box p-5">
+          <h2 className="mb-3 font-display text-2xl">Kiln batch restock waitlist</h2>
+          {data.length ? (
+            data.map((a) => (
+              <div key={a._id} className="flex flex-wrap items-center justify-between gap-3 border-t hairline-rule py-3 text-sm">
+                <div>
+                  <strong>{a.product?.name || a.productName || 'Plate'}</strong>
+                  {a.variantSku && <span className="text-xs ink-muted ml-2">({a.variantSku})</span>}
+                  <p className="ink-soft mt-0.5">
+                    {a.channel === 'whatsapp' ? 'WhatsApp' : 'Email'}: {a.contact}
+                  </p>
+                  <p className="text-xs ink-muted">
+                    Requested {new Date(a.createdAt).toLocaleString()}
+                  </p>
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className={a.status === 'notified' ? 'catalogue-badge-green' : 'catalogue-badge-brass'}>
+                    {a.status}
+                  </span>
+                  {a.status !== 'notified' && (
+                    <button
+                      type="button"
+                      onClick={() => markRestockNotified(a._id)}
+                      className="btn-outline px-3 py-1.5 min-h-[34px]"
+                    >
+                      Mark notified
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))
+          ) : (
+            !loading && <p className="text-sm ink-muted">No restock waitlist requests recorded.</p>
           )}
         </div>
       )}
@@ -740,6 +806,60 @@ export default function AdminOperations() {
           ) : (
             !loading && <p className="text-sm ink-muted">No notifications.</p>
           )}
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={Boolean(deleteCouponTarget)}
+        title={`Delete coupon ${deleteCouponTarget?.code || ''}?`}
+        message="This promotion code will be permanently removed."
+        confirmLabel="Delete coupon"
+        danger
+        onCancel={() => setDeleteCouponTarget(null)}
+        onConfirm={confirmDeleteCoupon}
+      />
+
+      {verifyTarget && (
+        <div className="admin-modal-backdrop" role="dialog" aria-modal="true" aria-label="Verify received payment">
+          <form onSubmit={submitVerifyPayment} className="admin-modal max-w-md p-6 space-y-4">
+            <div className="flex items-center justify-between border-b hairline-rule pb-3">
+              <h2 className="font-display text-2xl">Verify {verifyTarget.orderNumber}</h2>
+              <button
+                type="button"
+                onClick={() => setVerifyTarget(null)}
+                className="atelier-action-btn"
+              >
+                Close
+              </button>
+            </div>
+            <p className="text-sm ink-soft">
+              Confirm receipt of Rs. {Number(verifyTarget.totalPrice || 0).toLocaleString()} via{' '}
+              <span className="capitalize">{String(verifyTarget.paymentMethod || '').replace('_', ' ')}</span>.
+            </p>
+            {verifyTarget.paymentMethod === 'bank_transfer' && (
+              <div>
+                <label htmlFor="verify-ref-input" className="block label-caps mb-1.5">
+                  Verified Bank Transfer Reference *
+                </label>
+                <input
+                  id="verify-ref-input"
+                  required
+                  value={verifyReference}
+                  onChange={(e) => setVerifyReference(e.target.value)}
+                  placeholder="e.g. IBFT-908214"
+                  className="w-full px-3 py-2 text-sm"
+                />
+              </div>
+            )}
+            <div className="flex justify-end gap-3 pt-2">
+              <button type="button" onClick={() => setVerifyTarget(null)} className="btn-outline">
+                Cancel
+              </button>
+              <button type="submit" className="btn-primary">
+                Confirm receipt
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>

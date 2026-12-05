@@ -78,6 +78,14 @@ const getMe = asyncHandler(async (req, res) => {
   const wishlistIds = (wishlist?.products || []).map((id) => String(id));
   res.json({ ...publicUser(req.user), wishlistIds });
 });
+const getSession = asyncHandler(async (req, res) => {
+  if (!req.user) {
+    return res.json({ authenticated: false, user: null });
+  }
+  const wishlist = await Wishlist.findOne({ user: req.user._id });
+  const wishlistIds = (wishlist?.products || []).map((id) => String(id));
+  return res.json({ authenticated: true, user: { ...publicUser(req.user), wishlistIds } });
+});
 const updateProfile = asyncHandler(async (req, res) => {
   const user = await User.findById(req.user._id);
   if (!user) return res.status(404).json({ success: false, message: 'User not found.' });
@@ -94,4 +102,4 @@ const updateProfile = asyncHandler(async (req, res) => {
   await user.save();
   res.json(publicUser(user));
 });
-module.exports = { registerUser, loginUser, logoutUser, getMe, updateProfile, requestPasswordReset, resetPassword };
+module.exports = { registerUser, loginUser, logoutUser, getMe, getSession, updateProfile, requestPasswordReset, resetPassword };

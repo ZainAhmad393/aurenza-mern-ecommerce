@@ -3,6 +3,7 @@ import { Reorder } from 'framer-motion';
 import toast from 'react-hot-toast';
 import { getAdminHero, setHeroOrder, updateHeroSettings } from '../../api/hero';
 import LookbookHero from '../../components/lookbook/LookbookHero';
+import ConfirmDialog from '../../components/admin/products/ConfirmDialog';
 
 const modeMap = { products: 'products', collections: 'collections', combos: 'combos' };
 
@@ -16,6 +17,7 @@ export default function AdminHero() {
   const [drawer, setDrawer] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [pendingMode, setPendingMode] = useState('');
 
   useEffect(() => {
     getAdminHero()
@@ -64,11 +66,16 @@ export default function AdminHero() {
 
   const changeMode = (next) => {
     if (next === mode) return;
-    if (!window.confirm(`Switch the public hero to ${next}?`)) return;
-    setMode(next);
-    const candidatesForMode = data?.[next === 'collections' ? 'collections' : next] || [];
+    setPendingMode(next);
+  };
+
+  const confirmModeChange = () => {
+    if (!pendingMode) return;
+    setMode(pendingMode);
+    const candidatesForMode = data?.[pendingMode === 'collections' ? 'collections' : pendingMode] || [];
     setSelected(candidatesForMode.filter((item) => item.showInHero).sort((a, b) => a.heroOrder - b.heroOrder));
     setDirty(true);
+    setPendingMode('');
   };
 
   const toggleItem = (item) => {
@@ -239,6 +246,15 @@ export default function AdminHero() {
           {saving ? 'Saving…' : 'Save changes'}
         </button>
       </div>
+
+      <ConfirmDialog
+        open={Boolean(pendingMode)}
+        title={`Switch hero mode to ${pendingMode}?`}
+        message="The curated item list will update to match the selected mode until you save."
+        confirmLabel="Switch mode"
+        onCancel={() => setPendingMode('')}
+        onConfirm={confirmModeChange}
+      />
     </div>
   );
 }

@@ -1393,6 +1393,8 @@ select option {
   margin: 0 auto;
   padding: 18px 36px 28px;
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
   gap: 16px;
   font-size: 12px;
@@ -1493,6 +1495,15 @@ select option {
   display: grid;
   grid-template-columns: 1fr 1fr;
   position: relative;
+}
+
+.catalogue-modal--single {
+  width: min(680px, 100%);
+  grid-template-columns: 1fr;
+}
+
+.bg-paper-warm {
+  background-color: color-mix(in srgb, var(--green) 6%, var(--paper));
 }
 
 .catalogue-modal-media {
@@ -1943,7 +1954,30 @@ select option {
 }
 
 .lightstage-frame:hover .lightstage-img {
-  transform: scale(1.5);
+  transform: scale(1.45);
+}
+
+.lightstage-frame.is-loupe {
+  cursor: zoom-out;
+}
+
+.lightstage-frame.is-loupe .lightstage-img,
+.lightstage-frame.is-loupe:hover .lightstage-img {
+  transform: scale(2);
+}
+
+.lightstage-loupe-tag {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  padding: 4px 9px;
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  background-color: var(--paper);
+  color: var(--ink);
+  border: 1px solid color-mix(in srgb, var(--ink) 32%, transparent);
+  pointer-events: none;
 }
 
 .lightstage-img[data-mode='day'] {
@@ -1982,6 +2016,23 @@ select option {
 
 .lightstage-mode-btn[aria-checked='true'] {
   background-color: var(--green);
+  color: var(--paper);
+}
+
+.lightstage-loupe-btn {
+  padding: 8px 14px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  border: 1px solid color-mix(in srgb, var(--ink) 32%, transparent);
+  background-color: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.lightstage-loupe-btn.is-active {
+  background-color: var(--green);
+  border-color: var(--brass);
   color: var(--paper);
 }
 
@@ -2091,6 +2142,43 @@ select option {
   background-color: var(--green);
   color: var(--paper);
   border-right: 1px solid var(--brass);
+}
+
+.hairline-rule-light {
+  border-color: color-mix(in srgb, var(--paper) 22%, transparent);
+}
+
+.admin-mobile-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  background-color: var(--green);
+  color: var(--paper);
+  border-bottom: 1px solid var(--brass);
+}
+
+.admin-mobile-toggle {
+  padding: 6px 12px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  background: transparent;
+  color: var(--paper);
+  border: 1px solid var(--brass);
+  cursor: pointer;
+}
+
+.admin-mobile-drawer {
+  position: fixed;
+  inset: 0;
+  z-index: 96;
+  padding: 20px;
+  background-color: var(--green);
+  color: var(--paper);
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
 }
 
 .admin-nav-link {
@@ -2526,5 +2614,23 @@ select option {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+
+  .admin-modal-backdrop {
+    position: static;
+    padding: 0;
+    background: transparent;
+  }
+
+  .print-packing-slip {
+    border: 0;
+    max-height: none;
+    overflow: visible;
   }
 }

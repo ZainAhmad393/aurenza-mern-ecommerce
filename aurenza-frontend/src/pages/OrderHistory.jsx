@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import api from '../api/axios';
+import { useCurrency } from '../context/CurrencyContext';
 import { Page, PageHeader } from '../components/ui/Primitives';
 
 const statusClass = {
@@ -13,6 +14,7 @@ const statusClass = {
 
 const OrderHistory = () => {
   const [orders, setOrders] = useState([]);
+  const { formatPrice } = useCurrency();
 
   useEffect(() => {
     api.get('/orders/mine').then((res) => setOrders(Array.isArray(res.data) ? res.data : (res.data.items || []))).catch(() => {});
@@ -35,11 +37,17 @@ const OrderHistory = () => {
                 <p className="font-display text-xl">{o.orderNumber}</p>
                 <p className="text-sm ink-soft">
                   {new Date(o.createdAt).toLocaleDateString()} · {o.items?.length || 0} item(s)
+                  {o.giftPackaging === 'cedar_box' ? ' · Cedar Box' : ''}
                 </p>
+                {o.trackingNumber && (
+                  <p className="text-xs ink-muted mt-1">
+                    Courier: {o.courier || 'Dispatch'} · Waybill #{o.trackingNumber}
+                  </p>
+                )}
               </div>
               <div className="text-right">
                 <p className="font-medium ink-brass">
-                  Rs. {Number(o.totalPrice || 0).toLocaleString('en-PK')}
+                  {formatPrice(o.totalPrice)}
                 </p>
                 <p className={`text-xs font-medium capitalize ${statusClass[o.orderStatus] || 'ink-muted'}`}>
                   {o.orderStatus}

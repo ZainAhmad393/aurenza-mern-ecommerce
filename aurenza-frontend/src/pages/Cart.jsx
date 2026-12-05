@@ -1,14 +1,17 @@
 import { Link } from 'react-router-dom';
 import { useCart } from '../context/CartContext';
+import { useCurrency } from '../context/CurrencyContext';
 import { getProductImageSrc } from '../utils/productImages';
 import { Page, PageHeader, EmptyState } from '../components/ui/Primitives';
 
 const FREE_SHIPPING_THRESHOLD = 5000;
 
 const Cart = () => {
-  const { cart, updateItem, removeItem, cartTotal, cartCount } = useCart();
+  const { cart, updateItem, removeItem, cartTotal, cartCount, packagingFee, giftOptions } = useCart();
+  const { formatPrice } = useCurrency();
   const items = cart?.items || [];
   const remaining = Math.max(0, FREE_SHIPPING_THRESHOLD - cartTotal);
+  const estimatedTotal = cartTotal + packagingFee;
 
   if (items.length === 0) {
     return (
@@ -31,7 +34,7 @@ const Cart = () => {
         text={
           remaining === 0
             ? 'Your order qualifies for complimentary cotton pouch packing and parcel post.'
-            : `Add Rs. ${remaining.toLocaleString('en-PK')} more for complimentary delivery across Pakistan.`
+            : `Add ${formatPrice(remaining)} more for complimentary delivery across Pakistan.`
         }
       />
 
@@ -63,7 +66,7 @@ const Cart = () => {
                     </p>
                   )}
                   <p className="text-sm font-medium mt-1 ink-brass">
-                    Rs. {Number(item.price || 0).toLocaleString('en-PK')}
+                    {formatPrice(item.price)}
                   </p>
                 </div>
 
@@ -105,7 +108,15 @@ const Cart = () => {
           <div className="space-y-2.5 text-sm pb-4 border-b hairline-rule">
             <div className="flex justify-between">
               <span className="ink-soft">Subtotal</span>
-              <span className="font-medium">Rs. {cartTotal.toLocaleString('en-PK')}</span>
+              <span className="font-medium">{formatPrice(cartTotal)}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="ink-soft">Presentation</span>
+              <span>
+                {giftOptions.packaging === 'cedar_box'
+                  ? `Cedar Gift Box (+${formatPrice(packagingFee)})`
+                  : 'Cotton Pouch (Free)'}
+              </span>
             </div>
             <div className="flex justify-between">
               <span className="ink-soft">Delivery</span>
@@ -118,7 +129,7 @@ const Cart = () => {
               Estimated Total
             </span>
             <span className="font-display text-3xl">
-              Rs. {cartTotal.toLocaleString('en-PK')}
+              {formatPrice(estimatedTotal)}
             </span>
           </div>
 

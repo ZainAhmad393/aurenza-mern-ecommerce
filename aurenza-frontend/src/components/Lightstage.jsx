@@ -10,6 +10,7 @@ const MODES = [
 
 const LightStage = ({ src, alt }) => {
   const [mode, setMode] = useState('day');
+  const [loupe, setLoupe] = useState(false);
   const frameRef = useRef(null);
 
   const move = (e) => {
@@ -26,7 +27,9 @@ const LightStage = ({ src, alt }) => {
     <div>
       <div
         ref={frameRef}
-        className="lightstage-frame"
+        className={`lightstage-frame${loupe ? ' is-loupe' : ''}`}
+        data-loupe={loupe}
+        onClick={() => setLoupe((prev) => !prev)}
         onPointerMove={move}
         onPointerLeave={() => {
           frameRef.current?.style.setProperty('--lx', '50%');
@@ -39,6 +42,7 @@ const LightStage = ({ src, alt }) => {
             src={src}
             alt={alt}
             data-mode={mode}
+            data-loupe={loupe}
             initial={{ opacity: 0, scale: 1.03 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0 }}
@@ -50,9 +54,12 @@ const LightStage = ({ src, alt }) => {
             draggable={false}
           />
         </AnimatePresence>
+        <span className="lightstage-loupe-tag" aria-hidden="true">
+          {loupe ? '2× Loupe Active' : 'Click or hover to inspect'}
+        </span>
       </div>
 
-      <div className="flex items-center justify-between gap-4 flex-wrap mb-2">
+      <div className="flex items-center justify-between gap-3 flex-wrap mb-2">
         <div
           role="radiogroup"
           aria-label="Lighting preview"
@@ -75,9 +82,14 @@ const LightStage = ({ src, alt }) => {
           })}
         </div>
 
-        <p className="text-xs tracking-wide ink-muted">
-          Move cursor across plate to inspect finish
-        </p>
+        <button
+          type="button"
+          onClick={() => setLoupe((prev) => !prev)}
+          aria-pressed={loupe}
+          className={`lightstage-loupe-btn${loupe ? ' is-active' : ''}`}
+        >
+          {loupe ? 'Exit Zoom (2×)' : 'Zoom 2× Loupe'}
+        </button>
       </div>
     </div>
   );

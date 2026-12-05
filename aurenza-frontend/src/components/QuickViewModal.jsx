@@ -4,20 +4,22 @@ import { AnimatePresence, motion } from 'framer-motion';
 import toast from 'react-hot-toast';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
+import { useCurrency } from '../context/CurrencyContext';
+import SizeGuideModal from './SizeGuideModal';
 import { getPlateSpecimen } from '../utils/cataloguePlates';
 import { getProductGalleryImages } from '../utils/productImages';
 import { ATELIER_EASE, modalRevealTransition } from '../utils/motionPresets';
 
-const money = (n) => `Rs. ${Number(n || 0).toLocaleString('en-PK')}`;
-
 const QuickViewModal = ({ product, specimen: passedSpecimen, open, onClose }) => {
   const { addToCart } = useCart();
   const { isWished, toggleWishlist } = useAuth();
+  const { formatPrice } = useCurrency();
   const [activePhoto, setActivePhoto] = useState(0);
   const [qty, setQty] = useState(1);
   const [selectedSku, setSelectedSku] = useState('');
   const [busy, setBusy] = useState(false);
   const [added, setAdded] = useState(false);
+  const [sizeGuideOpen, setSizeGuideOpen] = useState(false);
 
   const activeVariants = (product?.variants || []).filter((v) => v.isActive !== false);
 
@@ -149,10 +151,10 @@ const QuickViewModal = ({ product, specimen: passedSpecimen, open, onClose }) =>
               <h2 className="font-display text-3xl leading-tight mb-2">{specimen.title}</h2>
 
               <div className="flex items-baseline gap-3 mb-4">
-                <span className="text-lg font-medium">{money(price)}</span>
+                <span className="text-lg font-medium">{formatPrice(price)}</span>
                 {compareAt > price && (
                   <span className="text-sm line-through ink-muted">
-                    {money(compareAt)}
+                    {formatPrice(compareAt)}
                   </span>
                 )}
               </div>
@@ -170,9 +172,18 @@ const QuickViewModal = ({ product, specimen: passedSpecimen, open, onClose }) =>
                 <dd>{specimen.size}</dd>
               </dl>
 
-              <p className="font-hand text-xl mb-5">
-                “{specimen.benchNote}”
-              </p>
+              <div className="flex items-center justify-between gap-2 mb-5">
+                <p className="font-hand text-xl">
+                  “{specimen.benchNote}”
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setSizeGuideOpen(true)}
+                  className="plate-link-btn shrink-0"
+                >
+                  Size &amp; fit guide
+                </button>
+              </div>
 
               {activeVariants.length > 0 && (
                 <div className="mb-5">
@@ -268,6 +279,11 @@ const QuickViewModal = ({ product, specimen: passedSpecimen, open, onClose }) =>
           </motion.div>
         </motion.div>
       )}
+      <SizeGuideModal
+        open={sizeGuideOpen}
+        onClose={() => setSizeGuideOpen(false)}
+        initialCategory={specimen?.categoryLabel}
+      />
     </AnimatePresence>
   );
 };

@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import api from '../api/axios';
 import ProductCard from '../components/ProductCard';
 import { normalizeApiList } from '../utils/normalizeApiList';
+import { cachedFetch, getCachedSync } from '../utils/apiCache';
 import { Page, PageHeader, ProductGridSkeleton, EmptyState } from '../components/ui/Primitives';
 
 const SORTS = [
@@ -12,9 +13,15 @@ const SORTS = [
 ];
 
 const Collections = () => {
-  const [products, setProducts] = useState([]);
-  const [categories, setCategories] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [products, setProducts] = useState(() => {
+    const cached = getCachedSync('products:all');
+    return cached ? normalizeApiList(cached) : [];
+  });
+  const [categories, setCategories] = useState(() => {
+    const cached = getCachedSync('categories:active');
+    return cached ? normalizeApiList(cached) : [];
+  });
+  const [loading, setLoading] = useState(() => !getCachedSync('products:all'));
   const [searchParams, setSearchParams] = useSearchParams();
   const searchRef = useRef(null);
 
@@ -35,17 +42,25 @@ const Collections = () => {
   }, [searchParams]);
 
   useEffect(() => {
-    api.get('/categories').then((res) => setCategories(normalizeApiList(res.data))).catch(() => {});
+    cachedFetch('categories:active', () => api.get('/categories').then((res) => res.data))
+      .then((data) => setCategories(normalizeApiList(data)))
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
+    const cacheKey = activeCategory ? `products:cat:${activeCategory}` : 'products:all';
+    const cached = getCachedSync(cacheKey);
+    if (cached) {
+      setProducts(normalizeApiList(cached));
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     const q = activeCategory ? `?category=${encodeURIComponent(activeCategory)}` : '';
-    api
-      .get(`/products${q}`)
-      .then((res) => !cancelled && setProducts(normalizeApiList(res.data)))
-      .catch(() => !cancelled && setProducts([]))
+    cachedFetch(cacheKey, () => api.get(`/products${q}`).then((res) => res.data))
+      .then((data) => !cancelled && setProducts(normalizeApiList(data)))
+      .catch(() => !cancelled && !cached && setProducts([]))
       .finally(() => !cancelled && setLoading(false));
     return () => {
       cancelled = true;

@@ -50,6 +50,12 @@ if (process.env.NODE_ENV !== 'production' && process.env.NODE_ENV !== 'test') ap
 
 app.get('/health', (req, res) => res.json({ status: 'ok' }));
 app.use('/api/v1', apiLimiter);
+app.use('/api/v1', (req, res, next) => {
+  if (req.method === 'GET' && /^\/(products|categories|content|combos)(\/|$)/.test(req.path)) {
+    res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+  }
+  next();
+});
 app.use('/api/v1/auth', require('./routes/authRoutes'));
 app.use('/api/v1/categories', require('./routes/categoryRoutes'));
 app.use('/api/v1/products', require('./routes/productRoutes'));
@@ -98,7 +104,11 @@ app.use((err, req, res, next) => {
     if (req.method === 'GET') {
       return res.json(req.path.endsWith('s') || req.path.endsWith('s/') ? [] : {});
     }
-    return res.status(503).json({ error: 'Service temporarily unavailable (database offline)' });
+    return res.status(503).json({
+      success: false,
+      error: 'Service temporarily unavailable (database offline)',
+      message: 'Database is offline. Configure MONGODB_URI in aurenza-backend/.env for account and live DB actions.',
+    });
   }
   return next(err);
 });
@@ -108,13 +118,19 @@ app.use(errorHandler);
 const { validateEnv } = require('./config/validateEnv');
 validateEnv();
 
-const PORT = Number(process.env.PORT) || 3000;
-if (require.main === module) {
-  connectDB().then(() => {
-    app.listen(PORT, '0.0.0.0', () =>
-      console.log(`Aurenza server listening on http://0.0.0.0:${PORT} (${process.env.NODE_ENV || 'development'})`)
-    );
+function startServer(portOverride) {
+  const port = Number(portOverride || process.env.PORT) || 3000;
+  const server = app.listen(port, '0.0.0.0', () => {
+    console.log(`Aurenza server listening on http://0.0.0.0:${port} (${process.env.NODE_ENV || 'development'})`);
   });
+  connectDB();
+  return server;
+}
+
+app.startServer = startServer;
+
+if (require.main === module) {
+  startServer();
 }
 module.exports = app;
 

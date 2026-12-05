@@ -2,14 +2,26 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import api from '../api/axios';
-import { useCart } from '../context/CartContext';
+import { CEDAR_BOX_FEE, useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
+import { useCurrency } from '../context/CurrencyContext';
 import { getProductImageSrc } from '../utils/productImages';
 import { Page, PageHeader, EmptyState } from '../components/ui/Primitives';
 
 const Checkout = () => {
-  const { cart, cartTotal, fetchCart, clearGuestCart, isGuestCart } = useCart();
+  const {
+    cart,
+    cartTotal,
+    packagingFee,
+    giftOptions,
+    setGiftOptions,
+    resetGiftOptions,
+    fetchCart,
+    clearGuestCart,
+    isGuestCart,
+  } = useCart();
   const { user } = useAuth();
+  const { formatPrice } = useCurrency();
   const navigate = useNavigate();
 
   const [form, setForm] = useState({
@@ -106,10 +118,15 @@ const Checkout = () => {
     setPlacing(true);
     try {
       let order;
+      const giftPayload = {
+        giftPackaging: giftOptions.packaging,
+        giftNote: giftOptions.note.trim(),
+        hideGiftPrice: giftOptions.hidePrice,
+      };
       if (user) {
         const { data } = await api.post(
           '/orders',
-          { shippingAddress: form, paymentMethod, couponCode: couponResult?.code },
+          { shippingAddress: form, paymentMethod, couponCode: couponResult?.code, ...giftPayload },
           { headers: { 'Idempotency-Key': checkoutKey } }
         );
         order = data;
@@ -129,12 +146,14 @@ const Checkout = () => {
             guestEmail: guest.email,
             guestPhone: guest.phone,
             couponCode: couponResult?.code,
+            ...giftPayload,
           },
           { headers: { 'Idempotency-Key': checkoutKey } }
         );
         order = data;
         clearGuestCart();
       }
+      resetGiftOptions();
       toast.success(`Order ${order.orderNumber} placed!`);
       navigate(user ? '/orders' : '/track-order');
     } catch (err) {
@@ -145,7 +164,7 @@ const Checkout = () => {
   };
 
   const discount = Number(couponResult?.discount || 0);
-  const estimatedTotal = Math.max(0, cartTotal - discount);
+  const estimatedTotal = Math.max(0, cartTotal + packagingFee - discount);
 
   return (
     <Page>
@@ -274,6 +293,10 @@ const Checkout = () => {
               ))}
             </div>
 
+            <p className="text-xs ink-muted mt-3">
+              All payments are processed strictly in PKR (Pakistani Rupees).
+            </p>
+
             {paymentMethod === 'bank_transfer' && bankDetails && (
               <div className="mt-4 p-4 text-sm space-y-2 paper-box ink-soft">
                 {bankDetails.banks?.map((b) => (
@@ -284,6 +307,56 @@ const Checkout = () => {
                 <p className="text-xs">{bankDetails.instructions}</p>
               </div>
             )}
+          </section>
+
+          <section className="card-surface p-6 space-y-4">
+            <h2 className="font-display text-2xl">Gift Wrapping &amp; Note</h2>
+            <div className="grid sm:grid-cols-2 gap-3">
+              <button
+                type="button"
+                aria-selected={giftOptions.packaging === 'cotton_pouch'}
+                onClick={() => setGiftOptions({ packaging: 'cotton_pouch' })}
+                className="chip text-left px-4 py-3"
+              >
+                <span className="block text-sm font-medium">Unbleached Cotton Pouch</span>
+                <span className="block text-xs opacity-80">Complimentary with every plate</span>
+              </button>
+              <button
+                type="button"
+                aria-selected={giftOptions.packaging === 'cedar_box'}
+                onClick={() => setGiftOptions({ packaging: 'cedar_box' })}
+                className="chip text-left px-4 py-3"
+              >
+                <span className="block text-sm font-medium">Lahore Cedar Gift Box</span>
+                <span className="block text-xs opacity-80">
+                  Linen insert + wax seal (+{formatPrice(CEDAR_BOX_FEE)})
+                </span>
+              </button>
+            </div>
+
+            <div>
+              <label htmlFor="checkout-gift-note" className="block label-caps mb-1.5">
+                Handwritten Card Note (Optional)
+              </label>
+              <textarea
+                id="checkout-gift-note"
+                rows={2}
+                maxLength={280}
+                value={giftOptions.note}
+                onChange={(e) => setGiftOptions({ note: e.target.value })}
+                placeholder="Write a personal dedication for the enclosed card…"
+                className="w-full px-4 py-3 text-sm"
+              />
+            </div>
+
+            <label className="flex items-center gap-2.5 text-sm ink-soft cursor-pointer">
+              <input
+                type="checkbox"
+                checked={giftOptions.hidePrice}
+                onChange={(e) => setGiftOptions({ hidePrice: e.target.checked })}
+              />
+              <span>Hide prices on the printed parcel packing slip (gifting)</span>
+            </label>
           </section>
         </div>
 
@@ -305,7 +378,7 @@ const Checkout = () => {
                   </p>
                 </div>
                 <span className="font-medium">
-                  Rs. {(Number(item.price || 0) * item.quantity).toLocaleString('en-PK')}
+                  {formatPrice(Number(item.price || 0) * item.quantity)}
                 </span>
               </div>
             ))}
@@ -334,7 +407,7 @@ const Checkout = () => {
             </div>
             {couponResult && (
               <p className="mt-2 text-xs ink-green">
-                {couponResult.code} applied (−Rs. {discount.toLocaleString('en-PK')})
+                {couponResult.code} applied (−{formatPrice(discount)})
               </p>
             )}
           </div>
@@ -342,12 +415,18 @@ const Checkout = () => {
           <div className="space-y-2 text-sm pt-4 border-t hairline-rule">
             <div className="flex justify-between">
               <span className="ink-soft">Subtotal</span>
-              <span>Rs. {cartTotal.toLocaleString('en-PK')}</span>
+              <span>{formatPrice(cartTotal)}</span>
             </div>
+            {packagingFee > 0 && (
+              <div className="flex justify-between">
+                <span className="ink-soft">Cedar gift box</span>
+                <span>+{formatPrice(packagingFee)}</span>
+              </div>
+            )}
             {discount > 0 && (
               <div className="flex justify-between ink-green">
                 <span>Discount</span>
-                <span>−Rs. {discount.toLocaleString('en-PK')}</span>
+                <span>−{formatPrice(discount)}</span>
               </div>
             )}
             <div className="flex justify-between items-baseline pt-2 border-t hairline-rule">
@@ -355,9 +434,12 @@ const Checkout = () => {
                 Estimated Total
               </span>
               <span className="font-display text-3xl">
-                Rs. {estimatedTotal.toLocaleString('en-PK')}
+                {formatPrice(estimatedTotal)}
               </span>
             </div>
+            <p className="text-xs ink-muted pt-1">
+              Total payable strictly in Pakistani Rupees (PKR).
+            </p>
           </div>
 
           <button

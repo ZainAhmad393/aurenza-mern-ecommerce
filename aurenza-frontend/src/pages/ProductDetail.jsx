@@ -5,11 +5,14 @@ import toast from 'react-hot-toast';
 import api from '../api/axios';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
+import { useCurrency } from '../context/CurrencyContext';
 import ProductCard from '../components/ProductCard';
 import { Page, EASE } from '../components/ui/Primitives';
 import LightStage from '../components/Lightstage';
+import SizeGuideModal from '../components/SizeGuideModal';
 import { getProductGalleryImages } from '../utils/productImages';
 import { normalizeApiList } from '../utils/normalizeApiList';
+import { cachedFetch, getCachedSync } from '../utils/apiCache';
 
 const RECENT_KEY = 'aurenza_recent_products';
 
@@ -60,21 +63,37 @@ const ProductDetail = () => {
   const [submittingReview, setSubmittingReview] = useState(false);
   const [recentItems, setRecentItems] = useState([]);
   const [relatedItems, setRelatedItems] = useState([]);
+  const [sizeGuideOpen, setSizeGuideOpen] = useState(false);
+  const [restockChannel, setRestockChannel] = useState('email');
+  const [restockContact, setRestockContact] = useState('');
+  const [restockBusy, setRestockBusy] = useState(false);
+  const [restockSaved, setRestockSaved] = useState(false);
 
   const { user, isWished, toggleWishlist } = useAuth();
   const { addToCart } = useCart();
+  const { formatPrice } = useCurrency();
 
   useEffect(() => {
-    setProduct(null);
+    let active = true;
+    const slugKey = `product:slug:${slug}`;
+    const cachedProduct = getCachedSync(slugKey);
+    if (cachedProduct) {
+      setProduct(cachedProduct);
+      const firstAvailable = cachedProduct.variants?.find((v) => v.isActive && v.stock > 0);
+      setSelectedVariantSku(firstAvailable ? firstAvailable.sku : '');
+    } else {
+      setProduct(null);
+      setSelectedVariantSku('');
+    }
     setError(false);
     setActiveImg(0);
     setQty(1);
-    setSelectedVariantSku('');
+    setRestockSaved(false);
+    setRestockContact('');
 
-    api
-      .get(`/products/slug/${slug}`)
-      .then((res) => {
-        const loaded = res.data;
+    cachedFetch(slugKey, () => api.get(`/products/slug/${slug}`).then((res) => res.data))
+      .then((loaded) => {
+        if (!active) return;
         setProduct(loaded);
         const firstAvailable = loaded.variants?.find((v) => v.isActive && v.stock > 0);
         if (firstAvailable) setSelectedVariantSku(firstAvailable.sku);
@@ -99,7 +118,11 @@ const ProductDetail = () => {
           setRecentItems([]);
         }
       })
-      .catch(() => setError(true));
+      .catch(() => active && !cachedProduct && setError(true));
+
+    return () => {
+      active = false;
+    };
   }, [slug]);
 
   useEffect(() => {
@@ -111,10 +134,10 @@ const ProductDetail = () => {
 
     const categoryId = product.category?._id || (typeof product.category === 'string' ? product.category : '');
     const req = categoryId ? `/products?category=${encodeURIComponent(categoryId)}` : '/products';
-    api
-      .get(req)
-      .then((res) => {
-        const list = normalizeApiList(res.data).filter((item) => item._id !== product._id);
+    const relKey = categoryId ? `products:cat:${categoryId}` : 'products:all';
+    cachedFetch(relKey, () => api.get(req).then((res) => res.data))
+      .then((data) => {
+        const list = normalizeApiList(data).filter((item) => item._id !== product._id);
         setRelatedItems(list.slice(0, 4));
       })
       .catch(() => setRelatedItems([]));
@@ -264,6 +287,33 @@ const ProductDetail = () => {
     }
   };
 
+  const handleRestockSubmit = async (e) => {
+    e.preventDefault();
+    const cleaned = restockContact.trim();
+    if (!cleaned) {
+      toast.error(
+        restockChannel === 'email'
+          ? 'Please enter your email address.'
+          : 'Please enter your WhatsApp number.'
+      );
+      return;
+    }
+    setRestockBusy(true);
+    try {
+      const { data } = await api.post(`/products/${product._id}/restock-alert`, {
+        contact: cleaned,
+        channel: restockChannel,
+        variantSku: selectedVariantSku || '',
+      });
+      setRestockSaved(true);
+      toast.success(data.message || 'You are on the bench waitlist.');
+    } catch (err) {
+      toast.error(err.userMessage || err.response?.data?.message || 'Could not save waitlist request.');
+    } finally {
+      setRestockBusy(false);
+    }
+  };
+
   return (
     <Page className="pb-32 md:pb-24">
       <nav className="text-xs uppercase tracking-[0.16em] mb-8 ink-soft" aria-label="Breadcrumb">
@@ -320,11 +370,11 @@ const ProductDetail = () => {
           <h1 className="text-4xl md:text-5xl mb-3 leading-tight">{product.name}</h1>
 
           <div className="flex items-baseline gap-3 mb-6">
-            <p className="text-2xl font-medium">Rs. {displayPrice.toLocaleString('en-PK')}</p>
+            <p className="text-2xl font-medium">{formatPrice(displayPrice)}</p>
             {compareAt > displayPrice && (
               <>
                 <span className="text-base line-through ink-muted">
-                  Rs. {compareAt.toLocaleString('en-PK')}
+                  {formatPrice(compareAt)}
                 </span>
                 <span className="specimen-stamp">
                   Save {Math.round(((compareAt - displayPrice) / compareAt) * 100)}%
@@ -335,7 +385,16 @@ const ProductDetail = () => {
 
           {hasActiveVariants && (
             <div className="mb-6">
-              <p className="label-caps mb-2.5">Select option</p>
+              <div className="flex items-center justify-between gap-2 mb-2.5">
+                <p className="label-caps">Select option</p>
+                <button
+                  type="button"
+                  onClick={() => setSizeGuideOpen(true)}
+                  className="plate-link-btn"
+                >
+                  Size &amp; fit guide
+                </button>
+              </div>
               <div className="flex flex-wrap gap-2">
                 {activeVariants.map((v) => {
                   const selected = v.sku === selectedVariantSku;
@@ -357,18 +416,85 @@ const ProductDetail = () => {
                   );
                 })}
               </div>
-              {selectedVariant && selectedVariant.stock > 0 && selectedVariant.stock <= 4 && (
+              {selectedVariant && selectedVariant.stock > 0 && selectedVariant.stock <= 5 && (
                 <p className="text-xs mt-2 ink-oxblood">
-                  Only {selectedVariant.stock} left in this option
+                  Kiln batch scarcity · Only {selectedVariant.stock} remaining in this fit
                 </p>
               )}
             </div>
           )}
 
+          {!hasActiveVariants && (
+            <div className="flex items-center justify-between gap-3 mb-5 pb-3 border-b hairline-rule">
+              <span className="text-xs uppercase tracking-[0.14em] ink-muted">
+                {displayStock > 0 && displayStock <= 5
+                  ? `Kiln batch scarcity · Only ${displayStock} left`
+                  : displayStock > 5
+                  ? 'Ready on the Lahore bench'
+                  : 'Kiln batch exhausted'}
+              </span>
+              <button
+                type="button"
+                onClick={() => setSizeGuideOpen(true)}
+                className="plate-link-btn"
+              >
+                Size &amp; fit guide
+              </button>
+            </div>
+          )}
+
           {displayStock <= 0 && (
-            <p className="mb-4 text-sm font-medium ink-oxblood">
-              Currently out of stock
-            </p>
+            <div className="mb-6 p-4 paper-box space-y-3">
+              <p className="text-sm font-medium ink-oxblood">
+                Currently out of stock on the bench
+              </p>
+              {restockSaved ? (
+                <p className="text-xs ink-green">
+                  Recorded. We will message you when the next batch is weighed and photographed.
+                </p>
+              ) : (
+                <form onSubmit={handleRestockSubmit} className="space-y-2.5">
+                  <p className="text-xs ink-soft">
+                    Notify me when the next kiln batch opens:
+                  </p>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setRestockChannel('email')}
+                      className="chip"
+                      aria-selected={restockChannel === 'email'}
+                    >
+                      Email
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRestockChannel('whatsapp')}
+                      className="chip"
+                      aria-selected={restockChannel === 'whatsapp'}
+                    >
+                      WhatsApp
+                    </button>
+                  </div>
+                  <div className="flex gap-2">
+                    <input
+                      type={restockChannel === 'email' ? 'email' : 'tel'}
+                      value={restockContact}
+                      onChange={(e) => setRestockContact(e.target.value)}
+                      placeholder={restockChannel === 'email' ? 'you@example.com' : '+92 300 1234567'}
+                      className="flex-1 px-3 py-2 text-sm"
+                      required
+                    />
+                    <button
+                      type="submit"
+                      disabled={restockBusy}
+                      className="btn-primary px-4"
+                    >
+                      {restockBusy ? 'Saving…' : 'Notify me'}
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
           )}
 
           <p className="mb-8 leading-relaxed text-sm md:text-base ink-soft">
@@ -555,7 +681,7 @@ const ProductDetail = () => {
       <div className="md:hidden detail-mobile-bar">
         <div>
           <p className="text-xs font-medium ink-soft">Total</p>
-          <p className="text-base font-medium">Rs. {(displayPrice * qty).toLocaleString('en-PK')}</p>
+          <p className="text-base font-medium">{formatPrice(displayPrice * qty)}</p>
         </div>
         <button
           type="button"
@@ -566,6 +692,12 @@ const ProductDetail = () => {
           {added ? 'Added ✓' : displayStock < 1 ? 'Sold out' : 'Add to bag'}
         </button>
       </div>
+
+      <SizeGuideModal
+        open={sizeGuideOpen}
+        onClose={() => setSizeGuideOpen(false)}
+        initialCategory={product?.category?.name}
+      />
     </Page>
   );
 };

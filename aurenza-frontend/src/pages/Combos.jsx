@@ -6,6 +6,7 @@ import api from '../api/axios';
 import { useCart } from '../context/CartContext';
 import { Page, PageHeader, ProductGridSkeleton, EmptyState, EASE, pct } from '../components/ui/Primitives';
 import { STORE_IMAGES, normalizeImage } from '../utils/productImages';
+import { cachedFetch, getCachedSync } from '../utils/apiCache';
 
 const COMBO_FALLBACKS = { eid: STORE_IMAGES.eid, mehndi: STORE_IMAGES.mehndi, nikkah: STORE_IMAGES.nikkah, wedding: STORE_IMAGES.wedding };
 
@@ -18,20 +19,28 @@ const EVENTS = [
 ];
 
 const Combos = () => {
-  const [combos, setCombos] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [addedId, setAddedId] = useState(null);
   const [searchParams, setSearchParams] = useSearchParams();
   const eventTag = searchParams.get('event') || '';
+  const initialCombos = getCachedSync(`combos:${eventTag || 'all'}`);
+  const [combos, setCombos] = useState(() => (Array.isArray(initialCombos) ? initialCombos : []));
+  const [loading, setLoading] = useState(() => !initialCombos);
+  const [addedId, setAddedId] = useState(null);
   const { addToCart } = useCart();
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
+    const cacheKey = `combos:${eventTag || 'all'}`;
+    const cached = getCachedSync(cacheKey);
+    if (cached) {
+      setCombos(Array.isArray(cached) ? cached : []);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     const q = eventTag ? `?eventTag=${eventTag}` : '';
-    api.get(`/combos${q}`)
-      .then((res) => !cancelled && setCombos(Array.isArray(res.data) ? res.data : []))
-      .catch(() => !cancelled && setCombos([]))
+    cachedFetch(cacheKey, () => api.get(`/combos${q}`).then((res) => res.data))
+      .then((data) => !cancelled && setCombos(Array.isArray(data) ? data : []))
+      .catch(() => !cancelled && !cached && setCombos([]))
       .finally(() => !cancelled && setLoading(false));
     return () => { cancelled = true; };
   }, [eventTag]);

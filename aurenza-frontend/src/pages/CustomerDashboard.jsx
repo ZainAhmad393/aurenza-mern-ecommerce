@@ -4,6 +4,7 @@ import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
 import toast from 'react-hot-toast';
 import { getProductImageSrc } from '../utils/productImages';
+import ConfirmDialog from '../components/admin/products/ConfirmDialog';
 
 const panel = 'paper-box p-6';
 
@@ -33,6 +34,9 @@ export default function CustomerDashboard() {
   const [ticket, setTicket] = useState({ subject: '', category: 'other', message: '' });
   const [ticketReplies, setTicketReplies] = useState({});
   const [custom, setCustom] = useState({ kind: 'jewelry', description: '', budget: '' });
+  const [cancelOrderId, setCancelOrderId] = useState('');
+  const [returnOrderId, setReturnOrderId] = useState('');
+  const [returnReason, setReturnReason] = useState('');
 
   const load = async () => {
     setBusy(true);
@@ -113,26 +117,31 @@ export default function CustomerDashboard() {
     }
   };
 
-  const cancelOrder = async (id) => {
-    if (!confirm('Request cancellation for this order?')) return;
+  const confirmCancelOrder = async () => {
+    if (!cancelOrderId) return;
     try {
-      await api.post(`/customer/orders/${id}/cancel`);
+      await api.post(`/customer/orders/${cancelOrderId}/cancel`);
       toast.success('Order cancelled.');
+      setCancelOrderId('');
       load();
     } catch (err) {
       toast.error(err.userMessage || 'This order cannot be cancelled.');
+      setCancelOrderId('');
     }
   };
 
-  const requestReturn = async (id) => {
-    const reason = prompt('Please describe the reason for your return request:');
-    if (!reason || reason.trim().length < 5) {
+  const submitReturnRequest = async (e) => {
+    e.preventDefault();
+    if (!returnOrderId) return;
+    if (returnReason.trim().length < 5) {
       toast.error('Return reason must be at least 5 characters.');
       return;
     }
     try {
-      await api.post(`/orders/${id}/return`, { reason: reason.trim() });
+      await api.post(`/orders/${returnOrderId}/return`, { reason: returnReason.trim() });
       toast.success('Return request submitted.');
+      setReturnOrderId('');
+      setReturnReason('');
       load();
     } catch (err) {
       toast.error(err.userMessage || 'Could not submit return request.');
@@ -505,12 +514,19 @@ export default function CustomerDashboard() {
                     </div>
 
                     {['pending', 'confirmed'].includes(o.orderStatus) && (
-                      <button type="button" onClick={() => cancelOrder(o._id)} className="btn-outline mt-3">
+                      <button type="button" onClick={() => setCancelOrderId(o._id)} className="btn-outline mt-3">
                         Cancel order
                       </button>
                     )}
                     {o.orderStatus === 'delivered' && !o.returnRequested && (
-                      <button type="button" onClick={() => requestReturn(o._id)} className="btn-outline mt-3 ml-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setReturnOrderId(o._id);
+                          setReturnReason('');
+                        }}
+                        className="btn-outline mt-3 ml-2"
+                      >
                         Request return
                       </button>
                     )}
@@ -786,6 +802,56 @@ export default function CustomerDashboard() {
           )}
         </section>
       </div>
+
+      <ConfirmDialog
+        open={Boolean(cancelOrderId)}
+        title="Cancel this order?"
+        message="This will request immediate cancellation before dispatch."
+        confirmLabel="Cancel order"
+        danger
+        onCancel={() => setCancelOrderId('')}
+        onConfirm={confirmCancelOrder}
+      />
+
+      {returnOrderId && (
+        <div className="admin-modal-backdrop" role="dialog" aria-modal="true" aria-label="Request return">
+          <form onSubmit={submitReturnRequest} className="admin-modal max-w-md p-6 space-y-4">
+            <div className="flex items-center justify-between border-b hairline-rule pb-3">
+              <h2 className="font-display text-2xl">Request return</h2>
+              <button
+                type="button"
+                onClick={() => setReturnOrderId('')}
+                className="atelier-action-btn"
+              >
+                Close
+              </button>
+            </div>
+            <div>
+              <label htmlFor="customer-return-reason" className="block label-caps mb-1.5">
+                Reason for return *
+              </label>
+              <textarea
+                id="customer-return-reason"
+                rows={3}
+                minLength={5}
+                required
+                value={returnReason}
+                onChange={(e) => setReturnReason(e.target.value)}
+                placeholder="Describe sizing issue, finish concern, or transit damage…"
+                className="w-full px-3 py-2 text-sm"
+              />
+            </div>
+            <div className="flex justify-end gap-3 pt-2">
+              <button type="button" onClick={() => setReturnOrderId('')} className="btn-outline">
+                Cancel
+              </button>
+              <button type="submit" className="btn-primary">
+                Submit return request
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </main>
   );
 }

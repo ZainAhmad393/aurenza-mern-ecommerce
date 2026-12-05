@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import toast from 'react-hot-toast';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
+import { useCurrency } from '../context/CurrencyContext';
 import QuickViewModal from './QuickViewModal';
 import { getPlateSpecimen } from '../utils/cataloguePlates';
 import { getProductImageSrc, getSecondaryHoverImage } from '../utils/productImages';
@@ -20,6 +21,7 @@ const optimizeImg = (url, width = 760) => {
 const ProductCard = ({ product, index = 0, uniform = false }) => {
   const { addToCart } = useCart();
   const { isWished, toggleWishlist } = useAuth();
+  const { formatPrice } = useCurrency();
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
@@ -121,8 +123,12 @@ const ProductCard = ({ product, index = 0, uniform = false }) => {
         <div className="plate-label">
           <div className="plate-label-top">
             <span className="specimen-stamp">{specimen.plateNo}</span>
-            <span className="text-[11px] uppercase tracking-[0.16em] ink-muted">
-              {soldOut ? 'Out of stock' : specimen.categoryLabel}
+            <span className={`text-[11px] uppercase tracking-[0.16em] ${soldOut ? 'ink-oxblood' : stock !== null && stock <= 4 ? 'ink-brass' : 'ink-muted'}`}>
+              {soldOut
+                ? 'Out of stock'
+                : stock !== null && stock <= 4
+                ? `Only ${stock} left`
+                : specimen.categoryLabel}
             </span>
           </div>
 
@@ -142,11 +148,11 @@ const ProductCard = ({ product, index = 0, uniform = false }) => {
           <div className="plate-foot">
             <div>
               <span className="plate-price">
-                Rs. {specimen.price.toLocaleString('en-PK')}
+                {formatPrice(specimen.price)}
               </span>
               {specimen.compareAtPrice > specimen.price && (
                 <span className="plate-compare">
-                  Rs. {specimen.compareAtPrice.toLocaleString('en-PK')}
+                  {formatPrice(specimen.compareAtPrice)}
                 </span>
               )}
             </div>

@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import toast from 'react-hot-toast';
 import api from '../api/axios';
+import { cachedFetch, invalidateApiCache } from '../utils/apiCache';
 
 const AuthContext = createContext();
 const GUEST_WISHLIST_KEY = 'az_guest_wishlist_ids';
@@ -26,10 +27,14 @@ export const AuthProvider = ({ children }) => {
   const [guestWishlist, setGuestWishlist] = useState(readGuestWishlist);
   const [loading, setLoading] = useState(true);
 
-  const loadUser = useCallback(async () => {
+  const loadUser = useCallback(async ({ force = false } = {}) => {
     try {
-      const { data } = await api.get('/auth/me');
-      setUser(data);
+      const data = await cachedFetch(
+        'auth:session',
+        () => api.get('/auth/session').then((res) => res.data),
+        { ttlMs: 1500, force }
+      );
+      setUser(data?.authenticated ? data.user : null);
     } catch (_) {
       setUser(null);
     } finally {
@@ -44,12 +49,14 @@ export const AuthProvider = ({ children }) => {
 
   const login = async (email, password) => {
     const { data } = await api.post('/auth/login', { email, password });
+    invalidateApiCache('auth:');
     setUser(data);
     return data;
   };
 
   const register = async (payload) => {
     const { data } = await api.post('/auth/register', payload);
+    invalidateApiCache('auth:');
     setUser(data);
     return data;
   };
@@ -58,6 +65,7 @@ export const AuthProvider = ({ children }) => {
     try {
       await api.post('/auth/logout');
     } finally {
+      invalidateApiCache('auth:');
       setUser(null);
     }
   };

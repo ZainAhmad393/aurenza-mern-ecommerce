@@ -147,6 +147,7 @@ const Footer = () => {
 
       <div className="atelier-footer-bottom">
         <p>© {new Date().getFullYear()} Aurenza Atelier · Lahore Workshop</p>
+        <p className="label-caps">Settlement currency: PKR (Rs.)</p>
         <p>Hand-weighed plates · Nationwide Pakistan parcel post</p>
       </div>
     </footer>

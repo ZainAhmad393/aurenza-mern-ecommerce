@@ -1,9 +1,9 @@
 import { forwardRef, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useCurrency } from '../../context/CurrencyContext';
 import { getProductGalleryImages } from '../../utils/productImages';
 
 const pad = (n) => String(n).padStart(2, '0');
-const money = (n) => `Rs. ${Number(n || 0).toLocaleString('en-PK')}`;
 
 const LookbookFocusSlip = forwardRef(function LookbookFocusSlip(
   {
@@ -27,6 +27,7 @@ const LookbookFocusSlip = forwardRef(function LookbookFocusSlip(
   },
   ref
 ) {
+  const { formatPrice } = useCurrency();
   const productData = item.product || item;
   const gallery = getProductGalleryImages({
     ...productData,
@@ -209,9 +210,9 @@ const LookbookFocusSlip = forwardRef(function LookbookFocusSlip(
             <h2 className="lb-showcase-title font-display">{item.name}</h2>
 
             <div className="lb-showcase-price-row">
-              <span className="lb-showcase-price">{money(displayPrice)}</span>
+              <span className="lb-showcase-price">{formatPrice(displayPrice)}</span>
               {compareAt > displayPrice && (
-                <span className="lb-showcase-compare">{money(compareAt)}</span>
+                <span className="lb-showcase-compare">{formatPrice(compareAt)}</span>
               )}
             </div>
 
@@ -266,7 +267,7 @@ const LookbookFocusSlip = forwardRef(function LookbookFocusSlip(
                   ? '✓ Added to Bag'
                   : displayStock < 1
                   ? 'Sold Out'
-                  : `Add to Bag — ${money(displayPrice)}`}
+                  : `Add to Bag — ${formatPrice(displayPrice)}`}
               </button>
 
               <button
@@ -323,7 +324,7 @@ const LookbookFocusSlip = forwardRef(function LookbookFocusSlip(
                         <img src={pair.img || pair.image} alt={pair.name} />
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-xs font-medium">{pair.name}</p>
-                          <p className="text-xs ink-muted">{money(pair.price)}</p>
+                          <p className="text-xs ink-muted">{formatPrice(pair.price)}</p>
                         </div>
                         <button
                           type="button"

@@ -10,7 +10,9 @@ const getPublicIdFromUrl = (url) => {
   const parts = url.split('/upload/'); if (parts.length < 2) return null;
   let path = parts[1].replace(/^v\d+\//, ''); const dot = path.lastIndexOf('.'); if (dot !== -1) path = path.substring(0, dot); return path;
 };
-const { isDbReady, queryOfflineProducts, prodBySlug, prodById } = require('../utils/offlineCatalog');
+const { isDbReady, queryOfflineProducts, prodBySlug, prodById, offlineRestockAlerts } = require('../utils/offlineCatalog');
+const RestockAlert = require('../models/RestockAlert');
+const Notification = require('../models/Notification');
 
 const getProducts = asyncHandler(async (req, res) => {
   const { category, minPrice, maxPrice, search, eventTag, sort, featured, page = '1', limit = '24', inStock } = req.query;
@@ -121,4 +123,59 @@ const deleteProduct = asyncHandler(async (req, res) => {
   for (const url of [...(product.images || []), ...(product.tryOnImage ? [product.tryOnImage] : [])]) { const id = getPublicIdFromUrl(url); if (id) { try { await cloudinary.uploader.destroy(id); } catch (err) { console.warn('[Cloudinary] Image cleanup failed:', err.message); } } }
   await product.deleteOne(); await AuditLog.create({actor:req.user._id,actorRole:req.user.role,action:'product.delete',resourceType:'Product',resourceId:String(product._id),summary:`Deleted product ${product.name}`,ip:req.ip}).catch(()=>{}); res.json({ message: 'Product deleted.' });
 });
-module.exports = { getProducts, getProductBySlug, getProductById, createProduct, updateProduct, deleteProduct, bulkUpdateProducts };
+
+const requestRestockAlert = asyncHandler(async (req, res) => {
+  const rawContact = String(req.body?.contact || '').trim();
+  const channel = req.body?.channel === 'whatsapp' ? 'whatsapp' : 'email';
+  const variantSku = typeof req.body?.variantSku === 'string' ? req.body.variantSku.trim().slice(0, 80) : '';
+
+  if (channel === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawContact)) {
+    return res.status(400).json({ success: false, message: 'Enter a valid email address for restock updates.' });
+  }
+  if (channel === 'whatsapp' && rawContact.replace(/\D/g, '').length < 7) {
+    return res.status(400).json({ success: false, message: 'Enter a valid WhatsApp number for restock updates.' });
+  }
+
+  const contact = channel === 'email' ? rawContact.toLowerCase().slice(0, 140) : rawContact.slice(0, 40);
+
+  if (!isDbReady()) {
+    const product = prodById.get(String(req.params.id)) || prodBySlug.get(String(req.params.id));
+    if (!product) return res.status(404).json({ success: false, message: 'Plate not found.' });
+    const exists = offlineRestockAlerts.find(
+      (a) => String(a.product) === String(product._id) && a.contact === contact && (a.variantSku || '') === variantSku
+    );
+    if (!exists) {
+      offlineRestockAlerts.unshift({
+        _id: `alert-${Date.now()}`,
+        product: product._id,
+        productName: product.name,
+        variantSku,
+        contact,
+        channel,
+        status: 'waiting',
+        createdAt: new Date().toISOString(),
+      });
+    }
+    return res.status(201).json({ success: true, message: 'Restock alert saved for the next kiln batch.' });
+  }
+
+  const product = await Product.findById(req.params.id).select('name');
+  if (!product) return res.status(404).json({ success: false, message: 'Plate not found.' });
+
+  await RestockAlert.findOneAndUpdate(
+    { product: product._id, contact, variantSku },
+    { $setOnInsert: { product: product._id, productName: product.name, variantSku, contact, channel, status: 'waiting' } },
+    { upsert: true, new: true }
+  );
+
+  await Notification.create({
+    audience: 'admin',
+    title: 'Restock waitlist request',
+    message: `${contact} requested ${product.name}${variantSku ? ` (${variantSku})` : ''} restock alert.`,
+    type: 'system',
+  }).catch(() => {});
+
+  res.status(201).json({ success: true, message: 'Restock alert saved for the next kiln batch.' });
+});
+
+module.exports = { getProducts, getProductBySlug, getProductById, createProduct, updateProduct, deleteProduct, bulkUpdateProducts, requestRestockAlert };
