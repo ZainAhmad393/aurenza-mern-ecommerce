@@ -10,6 +10,7 @@ const Notification = require('../models/Notification');
 const AuditLog = require('../models/AuditLog');
 const StoreSettings = require('../models/StoreSettings');
 const User = require('../models/User');
+const { isDbReady, offlineOrders, createOfflineGuestOrder } = require('../utils/offlineCatalog');
 
 async function getShippingConfig() {
   try {
@@ -270,6 +271,19 @@ const createGuestOrder = asyncHandler(async (req, res) => {
   }
   if (!allowedPayments.includes(paymentMethod)) {
     return res.status(400).json({ success: false, message: 'Choose a supported payment method.' });
+  }
+
+  if (!isDbReady()) {
+    const order = createOfflineGuestOrder({
+      items: requestedItems,
+      shippingAddress,
+      paymentMethod,
+      guestName,
+      guestEmail,
+      guestPhone,
+      couponCode,
+    });
+    return res.status(201).json(order);
   }
 
   const reserved = [];
@@ -566,6 +580,14 @@ const trackOrder = asyncHandler(async (req, res) => {
 
   if (!orderNumber || !email) {
     return res.status(400).json({ success: false, message: 'Order number and email are required to track an order.' });
+  }
+
+  if (!isDbReady()) {
+    const offlineOrder = offlineOrders.get(orderNumber);
+    if (!offlineOrder || offlineOrder.guestInfo?.email !== email) {
+      return res.status(404).json({ success: false, message: 'No matching order found for this order number and email address.' });
+    }
+    return res.json({ success: true, order: offlineOrder });
   }
 
   const userAccount = await User.findOne({ email }).select('_id');

@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { motion, MotionConfig } from 'framer-motion';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import WhatsAppButton from './components/WhatsAppButton';
@@ -37,8 +38,8 @@ const AdminCategories = lazy(() => import('./pages/admin/AdminCategories'));
 const AdminHero = lazy(() => import('./pages/admin/AdminHero'));
 
 const RouteLoader = () => (
-  <div className="min-h-[60vh] flex items-center justify-center pt-28 text-xs uppercase tracking-widest" style={{ color: 'var(--text-muted)' }}>
-    Loading…
+  <div className="route-loader">
+    Opening ledger…
   </div>
 );
 
@@ -47,10 +48,16 @@ function App() {
   const isAdminRoute = location.pathname.startsWith('/admin');
 
   return (
-    <>
+    <MotionConfig reducedMotion="user">
       {!isAdminRoute && <Navbar />}
       <Suspense fallback={<RouteLoader />}>
-        <Routes>
+        <motion.div
+          key={location.pathname}
+          initial={{ opacity: 0.01 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+        >
+          <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/lookbook" element={<LookbookHero />} />
           <Route path="/collections" element={<Collections />} />
@@ -64,7 +71,7 @@ function App() {
           <Route path="/cart" element={<Cart />} />
           <Route path="/checkout" element={<Checkout />} />
           <Route path="/track-order" element={<TrackOrder />} />
-          <Route path="/wishlist" element={<ProtectedRoute><Wishlist /></ProtectedRoute>} />
+          <Route path="/wishlist" element={<Wishlist />} />
           <Route path="/orders" element={<ProtectedRoute><OrderHistory /></ProtectedRoute>} />
           <Route path="/account" element={<ProtectedRoute><CustomerDashboard /></ProtectedRoute>} />
 
@@ -82,12 +89,13 @@ function App() {
           </Route>
 
           <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+          </Routes>
+        </motion.div>
       </Suspense>
       {!isAdminRoute && <Footer />}
       {!isAdminRoute && <WhatsAppButton />}
       {!isAdminRoute && <AIAssistant />}
-    </>
+    </MotionConfig>
   );
 }
 

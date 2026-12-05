@@ -10,8 +10,15 @@ const getPublicIdFromUrl = (url) => {
   const parts = url.split('/upload/'); if (parts.length < 2) return null;
   let path = parts[1].replace(/^v\d+\//, ''); const dot = path.lastIndexOf('.'); if (dot !== -1) path = path.substring(0, dot); return path;
 };
+const { isDbReady, queryOfflineProducts, prodBySlug, prodById } = require('../utils/offlineCatalog');
+
 const getProducts = asyncHandler(async (req, res) => {
   const { category, minPrice, maxPrice, search, eventTag, sort, featured, page = '1', limit = '24', inStock } = req.query;
+  const min = minPrice === undefined ? undefined : Number(minPrice); const max = maxPrice === undefined ? undefined : Number(maxPrice);
+  if ((min !== undefined && (!Number.isFinite(min) || min < 0)) || (max !== undefined && (!Number.isFinite(max) || max < 0)) || (min !== undefined && max !== undefined && min > max)) return res.status(400).json({ success: false, message: 'Invalid price filter.' });
+  if (!isDbReady()) {
+    return res.json(queryOfflineProducts(req.query));
+  }
   const pageNum = Math.max(1, Math.min(100000, parseInt(page, 10) || 1));
   const pageSize = Math.max(1, Math.min(100, parseInt(limit, 10) || 24));
   const filter = { isActive: true };
@@ -19,8 +26,6 @@ const getProducts = asyncHandler(async (req, res) => {
   if (eventTag) filter.eventTags = String(eventTag).slice(0, 80);
   if (featured === 'true') filter.isFeatured = true;
   if (inStock === 'true') filter.stock = { $gt: 0 };
-  const min = minPrice === undefined ? undefined : Number(minPrice); const max = maxPrice === undefined ? undefined : Number(maxPrice);
-  if ((min !== undefined && (!Number.isFinite(min) || min < 0)) || (max !== undefined && (!Number.isFinite(max) || max < 0)) || (min !== undefined && max !== undefined && min > max)) return res.status(400).json({ success: false, message: 'Invalid price filter.' });
   if (min !== undefined || max !== undefined) { filter.price = {}; if (min !== undefined) filter.price.$gte = min; if (max !== undefined) filter.price.$lte = max; }
   if (search && String(search).trim()) filter.$text = { $search: String(search).trim().slice(0, 100) };
   const sortBy = sort === 'price_asc' ? { price: 1 } : sort === 'price_desc' ? { price: -1 } : sort === 'popular' ? { numReviews: -1, rating: -1 } : { createdAt: -1 };
@@ -28,11 +33,21 @@ const getProducts = asyncHandler(async (req, res) => {
   res.json({ items: products, total, page: pageNum, limit: pageSize, pages: Math.ceil(total / pageSize) });
 });
 const getProductBySlug = asyncHandler(async (req, res) => {
+  if (!isDbReady()) {
+    const offline = prodBySlug.get(req.params.slug);
+    if (!offline) return res.status(404).json({ success: false, message: 'Product not found.' });
+    return res.json(offline);
+  }
   const product = await Product.findOne({ slug: req.params.slug, isActive: true }).populate('category', 'name slug tryOnType');
   if (!product) return res.status(404).json({ success: false, message: 'Product not found.' });
   res.json(product);
 });
 const getProductById = asyncHandler(async (req, res) => {
+  if (!isDbReady()) {
+    const offline = prodById.get(req.params.id);
+    if (!offline) return res.status(404).json({ success: false, message: 'Product not found.' });
+    return res.json(offline);
+  }
   const product = await Product.findOne({ _id: req.params.id, isActive: true }).populate('category', 'name slug tryOnType');
   if (!product) return res.status(404).json({ success: false, message: 'Product not found.' });
   res.json(product);

@@ -1,5 +1,4 @@
 import { Link } from 'react-router-dom';
-import { FiTrash2, FiPlus, FiMinus, FiArrowRight } from 'react-icons/fi';
 import { useCart } from '../context/CartContext';
 import { getProductImageSrc } from '../utils/productImages';
 import { Page, PageHeader, EmptyState } from '../components/ui/Primitives';
@@ -16,9 +15,9 @@ const Cart = () => {
       <Page>
         <EmptyState
           title="Your shopping bag is empty"
-          text="Explore our handcrafted earrings, necklaces, bangles and occasion sets."
+          text="Browse our numbered plates of earrings, necklaces, bangles, and occasion suites."
           to="/collections"
-          cta="Continue shopping"
+          cta="Browse plates"
         />
       </Page>
     );
@@ -27,25 +26,24 @@ const Cart = () => {
   return (
     <Page narrow>
       <PageHeader
-        eyebrow="Your Selection"
+        eyebrow="Parcel Ledger"
         title={`Shopping Bag (${cartCount})`}
         text={
           remaining === 0
-            ? 'Your order qualifies for complimentary gift packaging and delivery.'
+            ? 'Your order qualifies for complimentary cotton pouch packing and parcel post.'
             : `Add Rs. ${remaining.toLocaleString('en-PK')} more for complimentary delivery across Pakistan.`
         }
       />
 
       <div className="grid lg:grid-cols-[1.5fr_1fr] gap-8 items-start">
-        <div className="divide-y card-surface px-5" style={{ borderColor: 'var(--border-subtle)' }}>
+        <div className="divide-y hairline-rule card-surface px-5">
           {items.map((item) => {
             const product = item.product || {};
             return (
-              <div key={item._id} className="flex items-center gap-4 py-5" style={{ borderColor: 'var(--border-subtle)' }}>
+              <div key={item._id} className="flex items-center gap-4 py-5 hairline-rule">
                 <Link
                   to={`/product/${product.slug || ''}`}
-                  className="w-20 aspect-[4/5] shrink-0 overflow-hidden"
-                  style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border-subtle)' }}
+                  className="w-20 aspect-[4/5] shrink-0 overflow-hidden bag-drawer-thumb"
                 >
                   <img
                     src={getProductImageSrc(product)}
@@ -60,23 +58,23 @@ const Cart = () => {
                     {product.name}
                   </Link>
                   {item.variantSku && (
-                    <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                      Variant: {item.variantSku}
+                    <p className="text-xs mt-0.5 ink-muted">
+                      Fit: {item.variantSku}
                     </p>
                   )}
-                  <p className="text-sm font-medium mt-1" style={{ color: 'var(--text-gold)' }}>
+                  <p className="text-sm font-medium mt-1 ink-brass">
                     Rs. {Number(item.price || 0).toLocaleString('en-PK')}
                   </p>
                 </div>
 
-                <div className="flex items-center" style={{ border: '1px solid var(--border-subtle)' }}>
+                <div className="qty-stepper">
                   <button
                     type="button"
                     onClick={() => updateItem(item._id, Math.max(1, item.quantity - 1))}
                     aria-label="Decrease quantity"
                     className="w-8 h-8 grid place-items-center"
                   >
-                    <FiMinus size={12} />
+                    −
                   </button>
                   <span className="w-8 text-center text-sm">{item.quantity}</span>
                   <button
@@ -85,7 +83,7 @@ const Cart = () => {
                     aria-label="Increase quantity"
                     className="w-8 h-8 grid place-items-center"
                   >
-                    <FiPlus size={12} />
+                    +
                   </button>
                 </div>
 
@@ -93,30 +91,30 @@ const Cart = () => {
                   type="button"
                   onClick={() => removeItem(item._id)}
                   aria-label="Remove item"
-                  className="p-2 opacity-60 hover:opacity-100"
+                  className="text-xs uppercase tracking-[0.12em] ink-oxblood p-2"
                 >
-                  <FiTrash2 size={16} />
+                  Remove
                 </button>
               </div>
             );
           })}
         </div>
 
-        <aside className="card-surface p-6 space-y-5 sticky" style={{ top: 'calc(var(--nav-h, 96px) + 20px)' }}>
+        <aside className="card-surface p-6 space-y-5 sticky-summary">
           <h2 className="font-display text-2xl">Order Summary</h2>
-          <div className="space-y-2.5 text-sm pb-4" style={{ borderBottom: '1px solid var(--border-subtle)' }}>
+          <div className="space-y-2.5 text-sm pb-4 border-b hairline-rule">
             <div className="flex justify-between">
-              <span style={{ color: 'var(--text-secondary)' }}>Subtotal</span>
+              <span className="ink-soft">Subtotal</span>
               <span className="font-medium">Rs. {cartTotal.toLocaleString('en-PK')}</span>
             </div>
             <div className="flex justify-between">
-              <span style={{ color: 'var(--text-secondary)' }}>Delivery</span>
+              <span className="ink-soft">Delivery</span>
               <span>{remaining === 0 ? 'Complimentary' : 'Calculated at checkout'}</span>
             </div>
           </div>
 
           <div className="flex justify-between items-baseline">
-            <span className="text-xs uppercase tracking-widest" style={{ color: 'var(--text-muted)' }}>
+            <span className="text-sm font-medium ink-soft">
               Estimated Total
             </span>
             <span className="font-display text-3xl">
@@ -125,7 +123,7 @@ const Cart = () => {
           </div>
 
           <Link to="/checkout" className="btn-primary w-full">
-            Proceed to Checkout <FiArrowRight size={14} />
+            Proceed to Checkout →
           </Link>
           <Link to="/collections" className="btn-outline w-full">
             Continue Shopping

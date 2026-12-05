@@ -1,20 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { FiUpload, FiDownload, FiShoppingBag, FiRotateCcw } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import api from '../api/axios';
 import { useCart } from '../context/CartContext';
 import { initTryOnModels, getFaceAnchors, getHandAnchors } from '../utils/tryOnEngine';
 import { Page, PageHeader, EASE } from '../components/ui/Primitives';
-import { getProductImageSrc } from '../utils/productImages';
+import { getProductImageSrc, TRYON_MODEL_PORTRAIT } from '../utils/productImages';
 import { normalizeApiList } from '../utils/normalizeApiList';
 
-// Replace with your own studio model shots.
 const DEFAULT_MODELS = [
-  // These are actual face/hand templates required by the landmark detector.
-  { id: 'model-1', label: 'Face & neck', img: 'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=800&q=80' },
-  { id: 'model-2', label: 'Hand', img: 'https://images.unsplash.com/photo-1526397751294-331021109fbd?w=800&q=80' },
+  { id: 'model-1', label: 'Studio Portrait', img: TRYON_MODEL_PORTRAIT },
 ];
 const TYPES = [
   { key: '', label: 'All' },
@@ -62,14 +58,21 @@ const VirtualTryOn = () => {
   }, []);
 
   useEffect(() => {
-    api.get('/products').then((res) => setProducts(normalizeApiList(res.data).filter((p) => p.tryOnType && p.tryOnType !== 'none'))).catch(() => setProducts([]));
+    api
+      .get('/products')
+      .then((res) => setProducts(normalizeApiList(res.data).filter((p) => p.tryOnType && p.tryOnType !== 'none')))
+      .catch(() => setProducts([]));
   }, []);
 
   useEffect(() => {
     if (productId) api.get(`/products/${productId}`).then((res) => setProduct(res.data)).catch(() => {});
   }, [productId]);
 
-  const changeSource = (src) => { setSourceImage(src); setResultReady(false); setShowOriginal(false); };
+  const changeSource = (src) => {
+    setSourceImage(src);
+    setResultReady(false);
+    setShowOriginal(false);
+  };
 
   const handleUpload = (e) => {
     const file = e.target.files[0];
@@ -80,11 +83,14 @@ const VirtualTryOn = () => {
     e.target.value = '';
   };
 
-  const pickProduct = (p) => { setProduct(p); setResultReady(false); };
+  const pickProduct = (p) => {
+    setProduct(p);
+    setResultReady(false);
+  };
 
   const runTryOn = async () => {
-    if (!product) return toast.error('Choose a piece to try on first');
-    if (!modelsReady) return toast.error('Still loading — try again in a moment');
+    if (!product) return toast.error('Choose a piece to try on first.');
+    if (!modelsReady) return toast.error('Still calibrating — try again in a moment.');
 
     setProcessing(true);
     setResultReady(false);
@@ -94,14 +100,25 @@ const VirtualTryOn = () => {
       if (!img) throw new Error('The preview image is not ready. Please try again.');
       if (!img.complete || !img.naturalWidth) {
         await new Promise((resolve, reject) => {
-          const onLoad = () => { cleanup(); resolve(); };
-          const onError = () => { cleanup(); reject(new Error('Could not load the preview photo. Please choose another photo.')); };
-          const cleanup = () => { img.removeEventListener('load', onLoad); img.removeEventListener('error', onError); };
+          const onLoad = () => {
+            cleanup();
+            resolve();
+          };
+          const onError = () => {
+            cleanup();
+            reject(new Error('Could not load the preview photo. Please choose another photo.'));
+          };
+          const cleanup = () => {
+            img.removeEventListener('load', onLoad);
+            img.removeEventListener('error', onError);
+          };
           img.addEventListener('load', onLoad, { once: true });
           img.addEventListener('error', onError, { once: true });
         });
       }
-      if (!img.naturalWidth || !img.naturalHeight) throw new Error('The preview photo is invalid. Please choose another photo.');
+      if (!img.naturalWidth || !img.naturalHeight) {
+        throw new Error('The preview photo is invalid. Please choose another photo.');
+      }
 
       const canvas = canvasRef.current;
       if (!canvas) throw new Error('The preview canvas is not available. Please refresh and try again.');
@@ -118,7 +135,9 @@ const VirtualTryOn = () => {
         const a = getFaceAnchors(img);
         if (!a) throw new Error('No face found. Try a clear, front-facing photo.');
         const size = a.faceWidth * 0.18;
-        [a.leftEar, a.rightEar].forEach((pt) => ctx.drawImage(overlay, pt.x - size / 2, pt.y - size / 4, size, size * 1.4));
+        [a.leftEar, a.rightEar].forEach((pt) =>
+          ctx.drawImage(overlay, pt.x - size / 2, pt.y - size / 4, size, size * 1.4)
+        );
       } else if (product.tryOnType === 'necklace') {
         const a = getFaceAnchors(img);
         if (!a) throw new Error('No face found. Try a clear, front-facing photo.');
@@ -159,22 +178,37 @@ const VirtualTryOn = () => {
 
   return (
     <Page narrow>
-      <PageHeader title="Virtual try-on" text="Use a model photo or upload your own. Your photo stays in your browser and is never uploaded." />
+      <PageHeader
+        eyebrow="Fitting Mirror"
+        title="Virtual try-on"
+        text="Select the studio portrait or upload a clear front-facing photo. Processing runs strictly inside your browser."
+      />
 
       <div className="grid lg:grid-cols-2 gap-10 lg:gap-14">
-        {/* STAGE */}
         <div>
-          <div className="relative aspect-square rounded-2xl overflow-hidden card-surface mb-4">
-            <img ref={imgRef} src={sourceImage} crossOrigin="anonymous" alt="Photo to try jewellery on" className="w-full h-full object-cover" style={{ display: canvasVisible ? 'none' : 'block' }} />
-            <canvas ref={canvasRef} className="w-full h-full object-cover" style={{ display: canvasVisible ? 'block' : 'none' }} />
+          <div className="tryon-frame">
+            <img
+              ref={imgRef}
+              src={sourceImage}
+              crossOrigin="anonymous"
+              alt="Photo to try jewellery on"
+              className={`w-full h-full object-cover ${canvasVisible ? 'hidden' : 'block'}`}
+            />
+            <canvas
+              ref={canvasRef}
+              className={`w-full h-full object-cover ${canvasVisible ? 'block' : 'hidden'}`}
+            />
 
-            {/* scanning beam while processing */}
             <AnimatePresence>
               {processing && (
-                <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 pointer-events-none" style={{ background: 'rgba(0,0,0,.25)' }}>
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  className="tryon-processing"
+                >
                   <motion.div
-                    className="absolute inset-x-0 h-24"
-                    style={{ background: 'linear-gradient(transparent, rgba(212,175,55,.45), transparent)', borderBottom: '1px solid var(--champagne-gold)' }}
+                    className="tryon-scan-band"
                     animate={{ top: ['-10%', '100%'] }}
                     transition={{ duration: 1.4, repeat: Infinity, ease: 'easeInOut' }}
                   />
@@ -182,45 +216,80 @@ const VirtualTryOn = () => {
               )}
             </AnimatePresence>
 
-            {/* before/after */}
             <AnimatePresence>
               {resultReady && (
-                <motion.button initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} onPointerDown={() => setShowOriginal(true)} onPointerUp={() => setShowOriginal(false)} onPointerLeave={() => setShowOriginal(false)} className="absolute bottom-4 left-1/2 -translate-x-1/2 text-xs px-4 py-2 rounded-full backdrop-blur-md select-none" style={{ background: 'rgba(0,0,0,.55)', border: '1px solid var(--border-gold)' }}>
-                  Hold to compare with original
+                <motion.button
+                  type="button"
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0 }}
+                  onPointerDown={() => setShowOriginal(true)}
+                  onPointerUp={() => setShowOriginal(false)}
+                  onPointerLeave={() => setShowOriginal(false)}
+                  className="tryon-compare-btn"
+                >
+                  Hold to compare original
                 </motion.button>
               )}
             </AnimatePresence>
           </div>
 
-          <div className="flex gap-2 flex-wrap items-center">
+          <div className="flex gap-2.5 flex-wrap items-center">
             {DEFAULT_MODELS.map((m) => (
-              <button key={m.id} onClick={() => changeSource(m.img)} className={`text-xs ${sourceImage === m.img ? 'btn-primary' : 'btn-outline'}`}>{m.label}</button>
+              <button
+                type="button"
+                key={m.id}
+                onClick={() => changeSource(m.img)}
+                className={sourceImage === m.img ? 'btn-primary' : 'btn-outline'}
+              >
+                {m.label}
+              </button>
             ))}
-            <label className="btn-outline text-xs cursor-pointer inline-flex items-center gap-2 focus-within:ring-2">
-              <FiUpload /> Upload your photo
+            <label className="btn-outline cursor-pointer inline-flex items-center gap-2">
+              Upload photo
               <input type="file" accept="image/*" onChange={handleUpload} className="sr-only" />
             </label>
           </div>
-          <p className="text-xs mt-3" style={{ color: 'var(--text-muted)' }}>Best results: good light, facing the camera. For rings and bracelets, show your hand and wrist clearly.</p>
+          <p className="text-xs mt-3 ink-muted">
+            Note: Use even front lighting. For rings &amp; bracelets, hold your hand open clearly toward the camera.
+          </p>
         </div>
 
-        {/* CONTROLS */}
         <div>
-          <div className="flex gap-1 flex-wrap mb-5" role="tablist" aria-label="Jewellery type">
+          <div className="flex gap-2 flex-wrap mb-5" role="tablist" aria-label="Jewellery type">
             {TYPES.map((t) => (
-              <button key={t.key || 'all'} role="tab" aria-selected={filter === t.key} onClick={() => setFilter(t.key)} className="relative px-4 py-1.5 text-sm rounded-full" style={{ color: filter === t.key ? 'var(--bg-primary)' : 'var(--text-secondary)' }}>
-                {filter === t.key && <motion.span layoutId="tryon-type" className="absolute inset-0 rounded-full" style={{ background: 'var(--champagne-gold)' }} transition={{ type: 'spring', stiffness: 400, damping: 32 }} />}
-                <span className="relative">{t.label}</span>
+              <button
+                type="button"
+                key={t.key || 'all'}
+                role="tab"
+                aria-selected={filter === t.key}
+                onClick={() => setFilter(t.key)}
+                className="chip"
+              >
+                {t.label}
               </button>
             ))}
           </div>
 
           <div className="grid grid-cols-3 sm:grid-cols-4 gap-3 mb-6 max-h-72 overflow-y-auto pr-1">
-            {shown.length === 0 && <p className="col-span-full text-sm" style={{ color: 'var(--text-muted)' }}>No try-on pieces in this type yet.</p>}
+            {shown.length === 0 && (
+              <p className="col-span-full text-sm ink-muted">
+                No try-on plates in this type yet.
+              </p>
+            )}
             {shown.map((p) => {
               const active = product?._id === p._id;
               return (
-                <motion.button key={p._id} whileHover={{ y: -3 }} whileTap={{ scale: 0.95 }} onClick={() => pickProduct(p)} aria-label={p.name} aria-pressed={active} className="rounded-xl overflow-hidden" style={{ boxShadow: active ? '0 0 0 2px var(--champagne-gold)' : '0 0 0 1px var(--border-subtle)' }}>
+                <motion.button
+                  type="button"
+                  key={p._id}
+                  whileHover={{ y: -2 }}
+                  whileTap={{ scale: 0.96 }}
+                  onClick={() => pickProduct(p)}
+                  aria-label={p.name}
+                  aria-pressed={active}
+                  className={`tryon-swatch ${active ? 'is-active' : ''}`}
+                >
                   <img src={getProductImageSrc(p)} alt="" loading="lazy" className="w-full aspect-square object-cover" />
                 </motion.button>
               );
@@ -228,23 +297,66 @@ const VirtualTryOn = () => {
           </div>
 
           <AnimatePresence mode="wait">
-            <motion.div key={product?._id || 'none'} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.3, ease: EASE }} className="mb-6 min-h-[64px]">
-              <h2 className="font-display text-2xl">{product ? product.name : 'Choose a piece to try on'}</h2>
-              {product && <p style={{ color: 'var(--text-gold)' }}>Rs. {Number(product.price || 0).toLocaleString('en-PK')}</p>}
+            <motion.div
+              key={product?._id || 'none'}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.3, ease: EASE }}
+              className="mb-6 min-h-[64px]"
+            >
+              <h2 className="font-display text-2xl">
+                {product ? product.name : 'Choose a plate to preview'}
+              </h2>
+              {product && (
+                <p className="font-medium ink-brass">
+                  Rs. {Number(product.price || 0).toLocaleString('en-PK')}
+                </p>
+              )}
             </motion.div>
           </AnimatePresence>
 
-          <motion.button whileTap={{ scale: 0.98 }} onClick={runTryOn} disabled={processing || !modelsReady || !product} className="btn-primary w-full disabled:opacity-50">
-            {!modelsReady ? 'Getting ready…' : processing ? 'Placing jewellery…' : resultReady ? 'Try again' : 'Try it on'}
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.98 }}
+            onClick={runTryOn}
+            disabled={processing || !modelsReady || !product}
+            className="btn-primary w-full"
+          >
+            {!modelsReady
+              ? 'Calibrating mirror…'
+              : processing
+              ? 'Placing piece…'
+              : resultReady
+              ? 'Try again'
+              : 'Preview on portrait'}
           </motion.button>
 
           <AnimatePresence>
             {resultReady && product && (
-              <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden">
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 'auto' }}
+                exit={{ opacity: 0, height: 0 }}
+                className="overflow-hidden"
+              >
                 <div className="grid grid-cols-3 gap-3 pt-4">
-                  <button onClick={() => addToCart(product)} className="btn-outline text-sm inline-flex items-center justify-center gap-2 col-span-3 sm:col-span-1"><FiShoppingBag /> Add to bag</button>
-                  <button onClick={download} className="btn-outline text-sm inline-flex items-center justify-center gap-2"><FiDownload /> Save</button>
-                  <button onClick={() => { setResultReady(false); setShowOriginal(false); }} className="btn-outline text-sm inline-flex items-center justify-center gap-2"><FiRotateCcw /> Reset</button>
+                  <button type="button" onClick={() => addToCart(product)} className="btn-outline col-span-3 sm:col-span-1">
+                    Add to bag
+                  </button>
+                  <button type="button" onClick={download} className="btn-outline">
+                    Save
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setResultReady(false);
+                      setShowOriginal(false);
+                    }}
+                    className="btn-outline"
+                  >
+                    Reset
+                  </button>
                 </div>
               </motion.div>
             )}

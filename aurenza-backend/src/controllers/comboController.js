@@ -1,8 +1,14 @@
 const asyncHandler = require('express-async-handler');
 const Combo = require('../models/Combo');
 
+const { isDbReady, COMBOS } = require('../utils/offlineCatalog');
+
 const getCombos = asyncHandler(async (req, res) => {
   const { eventTag } = req.query;
+  if (!isDbReady()) {
+    const filtered = eventTag ? COMBOS.filter((c) => c.eventTag === eventTag) : COMBOS;
+    return res.json(filtered);
+  }
   const filter = { isActive: true };
   if (eventTag) filter.eventTag = eventTag;
   const combos = await Combo.find(filter)
@@ -18,6 +24,14 @@ const getCombos = asyncHandler(async (req, res) => {
 });
 
 const getComboBySlug = asyncHandler(async (req, res) => {
+  if (!isDbReady()) {
+    const combo = COMBOS.find((c) => c.slug === req.params.slug);
+    if (!combo) {
+      res.status(404);
+      throw new Error('Combo not found');
+    }
+    return res.json(combo);
+  }
   const combo = await Combo.findOne({ slug: req.params.slug })
     .populate({
       path: 'products',

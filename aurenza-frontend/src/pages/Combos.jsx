@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import toast from 'react-hot-toast';
 import api from '../api/axios';
@@ -10,11 +10,11 @@ import { STORE_IMAGES, normalizeImage } from '../utils/productImages';
 const COMBO_FALLBACKS = { eid: STORE_IMAGES.eid, mehndi: STORE_IMAGES.mehndi, nikkah: STORE_IMAGES.nikkah, wedding: STORE_IMAGES.wedding };
 
 const EVENTS = [
-  { key: '', label: 'All' },
-  { key: 'eid', label: 'Eid' },
+  { key: '', label: 'All Occasions' },
+  { key: 'eid', label: 'Eid Edit' },
   { key: 'mehndi', label: 'Mehndi' },
   { key: 'nikkah', label: 'Nikkah' },
-  { key: 'wedding', label: 'Wedding' },
+  { key: 'wedding', label: 'Wedding Guest' },
 ];
 
 const Combos = () => {
@@ -30,17 +30,16 @@ const Combos = () => {
     setLoading(true);
     const q = eventTag ? `?eventTag=${eventTag}` : '';
     api.get(`/combos${q}`)
-      .then((res) => !cancelled && setCombos(res.data))
+      .then((res) => !cancelled && setCombos(Array.isArray(res.data) ? res.data : []))
       .catch(() => !cancelled && setCombos([]))
       .finally(() => !cancelled && setLoading(false));
     return () => { cancelled = true; };
   }, [eventTag]);
 
   const handleAddCombo = (combo) => {
-    // Works when the API returns populated products on the combo.
     const items = (combo.products || []).map((p) => p.product || p).filter((p) => p && p._id);
     if (!items.length) {
-      toast('This combo can’t be added in one tap yet. Please add its pieces from the collection.', { icon: '💍' });
+      toast('This suite requires choosing chain or bangle fit on its individual plates.');
       return;
     }
     items.forEach((p) => addToCart(p));
@@ -51,33 +50,41 @@ const Combos = () => {
 
   return (
     <Page>
-      <PageHeader title="Combo deals" text="Jewellery sets chosen for Eid, Mehndi, Nikkah and every celebration in between." />
+      <PageHeader
+        eyebrow="Ceremony suites"
+        title="Occasion sets"
+        text="Jewellery suites weighed and matched for Eid, Mehndi, Nikkah, and evening receptions."
+      />
 
-      <div className="flex gap-1 justify-center flex-wrap mb-14" role="tablist" aria-label="Occasions">
+      <div className="flex gap-2 justify-center flex-wrap mb-12" role="tablist" aria-label="Occasions">
         {EVENTS.map((e) => {
           const active = eventTag === e.key;
           return (
             <button
+              type="button"
               key={e.key || 'all'}
               role="tab"
               aria-selected={active}
               onClick={() => (e.key ? setSearchParams({ event: e.key }) : setSearchParams({}))}
-              className="relative px-6 py-2.5 text-sm rounded-full transition-colors"
-              style={{ color: active ? 'var(--bg-primary)' : 'var(--text-secondary)', border: active ? '1px solid transparent' : '1px solid var(--border-subtle)' }}
+              className="chip"
             >
-              {active && <motion.span layoutId="event-pill" className="absolute inset-0 rounded-full" style={{ background: 'var(--champagne-gold)' }} transition={{ type: 'spring', stiffness: 400, damping: 32 }} />}
-              <span className="relative">{e.label}</span>
+              {e.label}
             </button>
           );
         })}
       </div>
 
       {loading ? (
-        <ProductGridSkeleton count={3} cols="md:grid-cols-3" />
+        <ProductGridSkeleton count={3} cols="grid-cols-1 md:grid-cols-3" />
       ) : combos.length === 0 ? (
-        <EmptyState title="No combos for this occasion yet" text="Check another occasion, or build your own set and still save." to="/build-your-bundle" cta="Build your own bundle" />
+        <EmptyState
+          title="No occasion suites listed here yet"
+          text="Try another ceremony edit, or build your own three-piece box with 15% savings."
+          to="/build-your-bundle"
+          cta="Configure a bundle"
+        />
       ) : (
-        <motion.div layout className="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
+        <motion.div layout className="grid md:grid-cols-2 lg:grid-cols-3 gap-7">
           <AnimatePresence mode="popLayout">
             {combos.map((combo, i) => {
               const off = pct(combo.originalPrice, combo.comboPrice);
@@ -86,41 +93,52 @@ const Combos = () => {
                 <motion.article
                   key={combo._id}
                   layout
-                  initial={{ opacity: 0, y: 32 }}
+                  initial={{ opacity: 0, y: 24 }}
                   animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, scale: 0.95 }}
-                  transition={{ duration: 0.6, ease: EASE, delay: i * 0.07 }}
-                  className="group card-surface rounded-2xl overflow-hidden flex flex-col"
+                  exit={{ opacity: 0, scale: 0.96 }}
+                  transition={{ duration: 0.5, ease: EASE, delay: i * 0.06 }}
+                  className="group card-surface p-3 flex flex-col"
                 >
-                  <div className="relative aspect-[4/3] overflow-hidden" style={{ background: 'var(--bg-tertiary)' }}>
-                    <img src={normalizeImage(combo.image) || COMBO_FALLBACKS[String(combo.eventTag || combo.event || '').toLowerCase()] || STORE_IMAGES.sets} alt={combo.name || 'Aurenza jewellery set'} loading="lazy" decoding="async" className="w-full h-full object-cover transition-transform duration-[900ms] ease-out group-hover:scale-110" />
-                    <div className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-500" style={{ background: 'linear-gradient(transparent 50%, rgba(0,0,0,.45))' }} />
+                  <div className="relative aspect-[4/3] overflow-hidden paper-box">
+                    <img
+                      src={normalizeImage(combo.image) || COMBO_FALLBACKS[String(combo.eventTag || combo.event || '').toLowerCase()] || STORE_IMAGES.sets}
+                      alt={combo.name || 'Aurenza jewellery set'}
+                      loading="lazy"
+                      decoding="async"
+                      className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
+                    />
                     {off > 0 && (
-                      <span className="absolute top-4 left-4 text-xs px-3 py-1 rounded-full font-medium" style={{ background: 'var(--champagne-gold)', color: 'var(--bg-primary)' }}>
+                      <span className="absolute top-3 left-3 catalogue-badge-green">
                         Save {off}%
-                      </span>
-                    )}
-                    {combo.eventTag && (
-                      <span className="absolute top-4 right-4 text-xs px-3 py-1 rounded-full capitalize backdrop-blur-md" style={{ background: 'rgba(0,0,0,.45)', border: '1px solid var(--border-gold)' }}>
-                        {combo.eventTag}
                       </span>
                     )}
                   </div>
 
-                  <div className="p-6 flex flex-col flex-1">
+                  <div className="pt-5 px-1 pb-2 flex flex-col flex-1">
+                    {combo.eventTag && (
+                      <p className="specimen-stamp mb-1">{combo.eventTag}</p>
+                    )}
                     <h3 className="font-display text-2xl mb-2">{combo.name}</h3>
-                    <p className="text-sm mb-5 flex-1" style={{ color: 'var(--text-secondary)' }}>{combo.description}</p>
+                    <p className="text-sm mb-5 flex-1 leading-relaxed ink-soft">
+                      {combo.description}
+                    </p>
                     <div className="flex items-baseline gap-3 mb-5">
-                      <span className="text-xl" style={{ color: 'var(--text-gold)' }}>Rs. {combo.comboPrice.toLocaleString()}</span>
-                      <span className="line-through text-sm" style={{ color: 'var(--text-muted)' }}>Rs. {combo.originalPrice.toLocaleString()}</span>
+                      <span className="text-lg font-medium">
+                        Rs. {Number(combo.comboPrice || 0).toLocaleString('en-PK')}
+                      </span>
+                      {combo.originalPrice > combo.comboPrice && (
+                        <span className="line-through text-sm ink-muted">
+                          Rs. {Number(combo.originalPrice || 0).toLocaleString('en-PK')}
+                        </span>
+                      )}
                     </div>
-                    <motion.button whileTap={{ scale: 0.97 }} onClick={() => handleAddCombo(combo)} className="btn-primary w-full relative overflow-hidden">
-                      <AnimatePresence mode="wait" initial={false}>
-                        <motion.span key={added ? 'ok' : 'add'} initial={{ y: 16, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: -16, opacity: 0 }} transition={{ duration: 0.2 }} className="block">
-                          {added ? '✓ Added to bag' : 'Add combo to bag'}
-                        </motion.span>
-                      </AnimatePresence>
-                    </motion.button>
+                    <button
+                      type="button"
+                      onClick={() => handleAddCombo(combo)}
+                      className="btn-primary w-full"
+                    >
+                      {added ? 'Added to bag' : 'Add suite to bag'}
+                    </button>
                   </div>
                 </motion.article>
               );
@@ -128,6 +146,19 @@ const Combos = () => {
           </AnimatePresence>
         </motion.div>
       )}
+
+      <div className="mt-16 card-surface p-8 md:p-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+        <div>
+          <p className="specimen-stamp mb-1.5">Bespoke box</p>
+          <h2 className="font-display text-2xl md:text-3xl mb-1">Prefer to assemble your own combination?</h2>
+          <p className="text-sm ink-soft">
+            Pair any 2, 3, or 5 pieces across our plates and receive up to 15% box savings automatically.
+          </p>
+        </div>
+        <Link to="/build-your-bundle" className="btn-outline shrink-0">
+          Assemble a box →
+        </Link>
+      </div>
     </Page>
   );
 };

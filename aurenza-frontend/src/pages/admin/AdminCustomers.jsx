@@ -1,2 +1,132 @@
-import { useCallback,useEffect,useState } from 'react';import toast from 'react-hot-toast';import api from '../../api/axios';
-export default function AdminCustomers(){const [customers,setCustomers]=useState([]);const [broadcast,setBroadcast]=useState({subject:'',message:''});const [q,setQ]=useState('');const [page,setPage]=useState(1);const [pages,setPages]=useState(1);const [loading,setLoading]=useState(false);const [error,setError]=useState('');const load=useCallback(async()=>{setLoading(true);setError('');try{const r=await api.get('/admin/customers',{params:{page,limit:20,q:q||undefined}});setCustomers(r.data.items||[]);setPages(r.data.pages||1)}catch(e){setError(e.userMessage||'Could not load customers.');setCustomers([])}finally{setLoading(false)}},[page,q]);useEffect(()=>{load()},[load]);const toggleStatus=async c=>{if(!confirm(`${c.isActive?'Deactivate':'Reactivate'} ${c.name}'s account?`))return;try{await api.put(`/admin/customers/${c._id}/toggle`);toast.success('Customer status updated.');load()}catch(e){toast.error(e.userMessage||'Could not update customer.')}};const sendBroadcast=async e=>{e.preventDefault();if(!confirm(`Send this offer email to all subscribed customers?`))return;try{const {data}=await api.post('/admin/broadcast',broadcast);toast.success(data.message);setBroadcast({subject:'',message:''})}catch(err){toast.error(err.userMessage||'Broadcast failed. Check email configuration.')}};return <div><div className="mb-6 flex flex-wrap items-center justify-between gap-3"><h1 className="text-3xl font-display">Customers</h1><button onClick={load} className="btn-outline">Refresh</button></div><form onSubmit={sendBroadcast} className="card-surface mb-8 rounded-xl p-6"><p className="mb-4 font-display">Send offer email to subscribed customers</p><input maxLength={160} placeholder="Subject" required value={broadcast.subject} onChange={e=>setBroadcast({...broadcast,subject:e.target.value})} className="mb-3 w-full rounded-lg px-4 py-2" style={{background:'var(--bg-secondary)',border:'1px solid var(--border-subtle)'}}/><textarea maxLength={10000} rows={4} placeholder="Message" required value={broadcast.message} onChange={e=>setBroadcast({...broadcast,message:e.target.value})} className="mb-3 w-full rounded-lg px-4 py-2" style={{background:'var(--bg-secondary)',border:'1px solid var(--border-subtle)'}}/><button type="submit" className="btn-primary">Broadcast to subscribers</button></form><div className="mb-4"><input value={q} onChange={e=>{setQ(e.target.value);setPage(1)}} placeholder="Search name or email" className="w-full max-w-md rounded-lg border px-4 py-3" style={{background:'var(--bg-secondary)',borderColor:'var(--border-subtle)'}}/></div>{error&&<div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error} <button className="ml-2 underline" onClick={load}>Retry</button></div>}{loading&&<p className="mb-3 text-sm">Loading customers…</p>}<div className="space-y-3">{customers.map(c=><div key={c._id} className="card-surface flex flex-wrap items-center justify-between gap-3 rounded-xl p-4"><div><p className="font-display">{c.name}</p><p className="text-sm" style={{color:'var(--text-muted)'}}>{c.email} · {c.phone||'No phone provided'}</p><p className="text-xs" style={{color:c.isActive?'#6a7f58':'#b64c36'}}>{c.isActive?'Active':'Deactivated'} · Joined {new Date(c.createdAt).toLocaleDateString()}</p></div><button onClick={()=>toggleStatus(c)} className="btn-outline text-xs">{c.isActive?'Deactivate':'Activate'}</button></div>)}{!loading&&!error&&!customers.length&&<div className="card-surface rounded-xl p-8 text-center text-sm" style={{color:'var(--text-muted)'}}>No customers match this search.</div>}</div><div className="mt-5 flex justify-end gap-3"><button className="btn-outline" disabled={page<=1||loading} onClick={()=>setPage(p=>p-1)}>Previous</button><span className="self-center text-sm">Page {page} of {pages}</span><button className="btn-outline" disabled={page>=pages||loading} onClick={()=>setPage(p=>p+1)}>Next</button></div></div>}
+import { useCallback, useEffect, useState } from 'react';
+import toast from 'react-hot-toast';
+import api from '../../api/axios';
+
+export default function AdminCustomers() {
+  const [customers, setCustomers] = useState([]);
+  const [broadcast, setBroadcast] = useState({ subject: '', message: '' });
+  const [q, setQ] = useState('');
+  const [page, setPage] = useState(1);
+  const [pages, setPages] = useState(1);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const r = await api.get('/admin/customers', { params: { page, limit: 20, q: q || undefined } });
+      setCustomers(r.data.items || []);
+      setPages(r.data.pages || 1);
+    } catch (e) {
+      setError(e.userMessage || 'Could not load customers.');
+      setCustomers([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [page, q]);
+
+  useEffect(() => { load(); }, [load]);
+
+  const toggleStatus = async (c) => {
+    if (!confirm(`${c.isActive ? 'Deactivate' : 'Reactivate'} ${c.name}'s account?`)) return;
+    try {
+      await api.put(`/admin/customers/${c._id}/toggle`);
+      toast.success('Customer status updated.');
+      load();
+    } catch (e) {
+      toast.error(e.userMessage || 'Could not update customer.');
+    }
+  };
+
+  const sendBroadcast = async (e) => {
+    e.preventDefault();
+    if (!confirm('Send this offer email to all subscribed customers?')) return;
+    try {
+      const { data } = await api.post('/admin/broadcast', broadcast);
+      toast.success(data.message);
+      setBroadcast({ subject: '', message: '' });
+    } catch (err) {
+      toast.error(err.userMessage || 'Broadcast failed. Check email configuration.');
+    }
+  };
+
+  return (
+    <div>
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-3xl font-display">Customers</h1>
+        <button type="button" onClick={load} className="btn-outline">Refresh</button>
+      </div>
+
+      <form onSubmit={sendBroadcast} className="paper-box mb-8 p-6">
+        <p className="mb-4 font-display text-xl">Send offer email to subscribed customers</p>
+        <input
+          maxLength={160}
+          placeholder="Subject"
+          required
+          value={broadcast.subject}
+          onChange={(e) => setBroadcast({ ...broadcast, subject: e.target.value })}
+          className="mb-3 w-full px-4 py-2 text-sm"
+        />
+        <textarea
+          maxLength={10000}
+          rows={4}
+          placeholder="Message"
+          required
+          value={broadcast.message}
+          onChange={(e) => setBroadcast({ ...broadcast, message: e.target.value })}
+          className="mb-3 w-full px-4 py-2 text-sm"
+        />
+        <button type="submit" className="btn-primary">Broadcast to subscribers</button>
+      </form>
+
+      <div className="mb-4">
+        <input
+          value={q}
+          onChange={(e) => { setQ(e.target.value); setPage(1); }}
+          placeholder="Search name or email"
+          className="w-full max-w-md px-4 py-3 text-sm"
+        />
+      </div>
+
+      {error && (
+        <div role="alert" className="catalogue-alert-error mb-4 text-sm">
+          {error} <button type="button" className="ml-2 underline" onClick={load}>Retry</button>
+        </div>
+      )}
+      {loading && <p className="mb-3 text-sm ink-muted">Loading customers…</p>}
+
+      <div className="space-y-3">
+        {customers.map((c) => (
+          <div key={c._id} className="paper-box flex flex-wrap items-center justify-between gap-3 p-4">
+            <div>
+              <p className="font-display text-lg">{c.name}</p>
+              <p className="text-sm ink-muted">{c.email} · {c.phone || 'No phone provided'}</p>
+              <p className={`text-xs ${c.isActive ? 'ink-green' : 'ink-oxblood'}`}>
+                {c.isActive ? 'Active' : 'Deactivated'} · Joined {new Date(c.createdAt).toLocaleDateString()}
+              </p>
+            </div>
+            <button type="button" onClick={() => toggleStatus(c)} className="btn-outline">
+              {c.isActive ? 'Deactivate' : 'Activate'}
+            </button>
+          </div>
+        ))}
+        {!loading && !error && !customers.length && (
+          <div className="paper-box p-8 text-center text-sm ink-muted">
+            No customers match this search.
+          </div>
+        )}
+      </div>
+
+      <div className="mt-5 flex justify-end gap-3">
+        <button type="button" className="btn-outline" disabled={page <= 1 || loading} onClick={() => setPage((p) => p - 1)}>
+          Previous
+        </button>
+        <span className="self-center text-sm">Page {page} of {pages}</span>
+        <button type="button" className="btn-outline" disabled={page >= pages || loading} onClick={() => setPage((p) => p + 1)}>
+          Next
+        </button>
+      </div>
+    </div>
+  );
+}

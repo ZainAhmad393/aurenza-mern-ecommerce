@@ -3,9 +3,27 @@ import toast from 'react-hot-toast';
 import api from '../api/axios';
 
 const AuthContext = createContext();
+const GUEST_WISHLIST_KEY = 'az_guest_wishlist_ids';
+
+const readGuestWishlist = () => {
+  try {
+    const raw = localStorage.getItem(GUEST_WISHLIST_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.map(String) : [];
+  } catch {
+    return [];
+  }
+};
+
+const writeGuestWishlist = (ids) => {
+  try {
+    localStorage.setItem(GUEST_WISHLIST_KEY, JSON.stringify(ids));
+  } catch {}
+};
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
+  const [guestWishlist, setGuestWishlist] = useState(readGuestWishlist);
   const [loading, setLoading] = useState(true);
 
   const loadUser = useCallback(async () => {
@@ -44,7 +62,9 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  const wishlistIds = (user?.wishlistIds || []).map(String);
+  const wishlistIds = user
+    ? (user.wishlistIds || []).map(String)
+    : guestWishlist;
 
   const isWished = useCallback(
     (productId) => wishlistIds.includes(String(productId)),
@@ -53,11 +73,24 @@ export const AuthProvider = ({ children }) => {
 
   const toggleWishlist = useCallback(
     async (productId) => {
-      const id = String(productId);
+      const id = String(
+        typeof productId === 'object' && productId !== null
+          ? productId._id || productId.id || productId.slug
+          : productId
+      );
+      if (!id) return false;
+
       if (!user) {
-        toast.error('Please log in to save pieces to your wishlist.');
-        return false;
+        const nextAdded = !guestWishlist.includes(id);
+        const updated = nextAdded
+          ? [...guestWishlist, id]
+          : guestWishlist.filter((item) => item !== id);
+        setGuestWishlist(updated);
+        writeGuestWishlist(updated);
+        toast.success(nextAdded ? 'Saved to wishlist' : 'Removed from wishlist');
+        return true;
       }
+
       const prevIds = (user.wishlistIds || []).map(String);
       const nextAdded = !prevIds.includes(id);
       const optimistic = nextAdded
@@ -80,7 +113,7 @@ export const AuthProvider = ({ children }) => {
         return false;
       }
     },
-    [user]
+    [user, guestWishlist]
   );
 
   return (

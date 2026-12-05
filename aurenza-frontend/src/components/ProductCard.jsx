@@ -1,18 +1,15 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { FiHeart, FiShoppingBag, FiArrowRight } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
-import { getProductGalleryImages, getProductImageSrc } from '../utils/productImages';
+import QuickViewModal from './QuickViewModal';
+import { getPlateSpecimen } from '../utils/cataloguePlates';
+import { getProductImageSrc, getSecondaryHoverImage } from '../utils/productImages';
+import { ATELIER_EASE, VIEWPORT_ONCE, getStaggerDelay } from '../utils/motionPresets';
 
-const NEW_FOR_DAYS = 30;
-const isNew = (product) =>
-  product.createdAt &&
-  Date.now() - new Date(product.createdAt).getTime() < NEW_FOR_DAYS * 864e5;
-
-const optimizeImg = (url, width = 640) => {
+const optimizeImg = (url, width = 760) => {
   if (!url || typeof url !== 'string') return url;
   if (url.includes('cloudinary.com') && url.includes('/upload/') && !url.includes('/f_auto')) {
     return url.replace('/upload/', `/upload/f_auto,q_auto,c_limit,w_${width}/`);
@@ -20,12 +17,14 @@ const optimizeImg = (url, width = 640) => {
   return url;
 };
 
-const ProductCard = ({ product }) => {
+const ProductCard = ({ product, index = 0, uniform = false }) => {
   const { addToCart } = useCart();
   const { isWished, toggleWishlist } = useAuth();
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
+  const [hoverFailed, setHoverFailed] = useState(false);
+  const [quickViewOpen, setQuickViewOpen] = useState(false);
 
   const wished = isWished(product._id);
   const hasVariants = Boolean(product.variants?.some((v) => v.isActive));
@@ -42,25 +41,12 @@ const ProductCard = ({ product }) => {
     : null;
 
   const soldOut = stock === 0;
-  const lowStock = stock !== null && stock > 0 && stock <= 3;
+  const specimen = getPlateSpecimen(product, index);
 
-  const price = Number(product.price || 0);
-  const compareAt = Number(product.compareAtPrice || 0);
-  const discountPct =
-    compareAt > price && price > 0 ? Math.round(((compareAt - price) / compareAt) * 100) : 0;
-
-  const tag = soldOut
-    ? 'Sold out'
-    : lowStock
-    ? `Only ${stock} left`
-    : isNew(product)
-    ? 'New arrival'
-    : null;
-
-  const categoryName = typeof product.category === 'object' ? product.category?.name : '';
-  const gallery = getProductGalleryImages(product);
   const primaryImage = optimizeImg(getProductImageSrc(product));
-  const secondaryImage = gallery.length > 1 ? optimizeImg(gallery[1]) : '';
+  const secondaryRaw = getSecondaryHoverImage(product);
+  const secondaryImage =
+    secondaryRaw && secondaryRaw !== primaryImage ? optimizeImg(secondaryRaw) : '';
   const fallbackImage = getProductImageSrc({ ...product, images: [], image: '', imageUrl: '' });
 
   const handleAction = async () => {
@@ -80,107 +66,131 @@ const ProductCard = ({ product }) => {
   };
 
   return (
-    <motion.article
-      className="az-product-card"
-      whileHover={{ y: -2 }}
-      transition={{ duration: 0.2 }}
-    >
-      <div className="az-product-photo">
-        <Link to={`/product/${product.slug}`} aria-label={`View ${product.name}`}>
-          {primaryImage || fallbackImage ? (
-            <>
-              <img
-                src={imageFailed ? fallbackImage : primaryImage}
-                alt={product.name}
-                loading="lazy"
-                decoding="async"
-                onError={() => {
-                  if (!imageFailed) setImageFailed(true);
-                }}
-                className={`az-img-primary ${soldOut ? 'opacity-55' : ''}`}
-              />
-              {secondaryImage && !imageFailed && (
+    <>
+      <motion.article
+        className={`plate ${uniform ? 'plate-uniform' : specimen.slotClass}`}
+        initial={{ opacity: 0, y: 20 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        viewport={VIEWPORT_ONCE}
+        transition={{
+          duration: 0.54,
+          delay: getStaggerDelay(index % 4, 0.06, 0.24),
+          ease: ATELIER_EASE,
+        }}
+      >
+        <div className="plate-frame">
+          <Link to={`/product/${product.slug}`} aria-label={`View ${specimen.title}`}>
+            {primaryImage || fallbackImage ? (
+              <>
                 <img
-                  src={secondaryImage}
-                  alt=""
-                  aria-hidden="true"
+                  src={imageFailed ? fallbackImage : primaryImage}
+                  alt={specimen.title}
+                  width="560"
+                  height="700"
                   loading="lazy"
                   decoding="async"
-                  className={`az-img-hover ${soldOut ? 'opacity-55' : ''}`}
+                  referrerPolicy="no-referrer"
+                  onError={() => {
+                    if (!imageFailed) setImageFailed(true);
+                  }}
+                  className={`plate-img-primary ${soldOut ? 'opacity-55' : ''}`}
                 />
+                {secondaryImage && !hoverFailed && (
+                  <img
+                    src={secondaryImage}
+                    alt=""
+                    aria-hidden="true"
+                    width="560"
+                    height="700"
+                    loading="lazy"
+                    decoding="async"
+                    referrerPolicy="no-referrer"
+                    onError={() => setHoverFailed(true)}
+                    className={`plate-img-hover ${soldOut ? 'opacity-55' : ''}`}
+                  />
+                )}
+              </>
+            ) : (
+              <div className="plate-placeholder">
+                <span className="font-display text-2xl tracking-[0.2em]">AURENZA</span>
+              </div>
+            )}
+          </Link>
+        </div>
+
+        <div className="plate-label">
+          <div className="plate-label-top">
+            <span className="specimen-stamp">{specimen.plateNo}</span>
+            <span className="text-[11px] uppercase tracking-[0.16em] ink-muted">
+              {soldOut ? 'Out of stock' : specimen.categoryLabel}
+            </span>
+          </div>
+
+          <Link to={`/product/${product.slug}`} className="plate-title">
+            {specimen.title}
+          </Link>
+
+          <dl className="plate-specs">
+            <dt>Metal</dt>
+            <dd>{specimen.metal}</dd>
+            <dt>Weight</dt>
+            <dd>{specimen.weight}</dd>
+            <dt>Size</dt>
+            <dd>{specimen.size}</dd>
+          </dl>
+
+          <div className="plate-foot">
+            <div>
+              <span className="plate-price">
+                Rs. {specimen.price.toLocaleString('en-PK')}
+              </span>
+              {specimen.compareAtPrice > specimen.price && (
+                <span className="plate-compare">
+                  Rs. {specimen.compareAtPrice.toLocaleString('en-PK')}
+                </span>
               )}
-            </>
-          ) : (
-            <div
-              className="w-full h-full flex items-center justify-center"
-              style={{
-                background: 'var(--bg-secondary)',
-                color: 'var(--text-gold)',
-              }}
-            >
-              <span className="font-display text-2xl tracking-[0.18em]">A.</span>
             </div>
-          )}
-        </Link>
 
-        <div className="az-product-badges">
-          {discountPct > 0 && !soldOut && (
-            <span className="az-product-tag is-sale">−{discountPct}%</span>
-          )}
-          {tag && <span className="az-product-tag">{tag}</span>}
+            <div className="plate-actions">
+              <button
+                type="button"
+                onClick={() => setQuickViewOpen(true)}
+                className="plate-link-btn"
+                aria-label={`Inspect ${specimen.title}`}
+              >
+                Inspect
+              </button>
+
+              <button
+                type="button"
+                onClick={() => toggleWishlist(product._id)}
+                aria-pressed={wished}
+                aria-label={wished ? `Remove ${specimen.humanName} from saved` : `Save ${specimen.humanName}`}
+                className={`plate-link-btn ${wished ? 'plate-link-btn--saved' : ''}`}
+              >
+                {wished ? 'Saved' : 'Save'}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleAction}
+                disabled={busy || soldOut}
+                className="plate-link-btn"
+              >
+                {soldOut ? 'Sold' : hasVariants ? 'Options' : busy ? 'Adding…' : 'Add to bag'}
+              </button>
+            </div>
+          </div>
         </div>
+      </motion.article>
 
-        <button
-          type="button"
-          onClick={() => toggleWishlist(product._id)}
-          aria-pressed={wished}
-          aria-label={wished ? 'Remove from wishlist' : 'Add to wishlist'}
-          className="az-product-wish"
-        >
-          <FiHeart
-            size={15}
-            fill={wished ? 'var(--champagne-gold)' : 'none'}
-            color={wished ? 'var(--champagne-gold)' : 'currentColor'}
-            strokeWidth={1.7}
-          />
-        </button>
-      </div>
-
-      <div className="az-product-info">
-        {categoryName && <p className="az-product-category">{categoryName}</p>}
-        <Link to={`/product/${product.slug}`} className="az-product-name line-clamp-1">
-          {product.name}
-        </Link>
-
-        <div className="az-product-price-row">
-          <p className="az-product-price">Rs. {price.toLocaleString('en-PK')}</p>
-          {compareAt > price && (
-            <span className="az-product-compare">Rs. {compareAt.toLocaleString('en-PK')}</span>
-          )}
-        </div>
-
-        <button
-          type="button"
-          className="az-product-add"
-          onClick={handleAction}
-          disabled={busy || soldOut}
-        >
-          {soldOut ? (
-            'Sold out'
-          ) : hasVariants ? (
-            <>
-              <span>Select option</span>
-              <FiArrowRight size={13} />
-            </>
-          ) : (
-            <>
-              <FiShoppingBag size={13} />
-              <span>{busy ? 'Adding…' : 'Add to bag'}</span>
-            </>
-          )}
-        </button>
-      </div>
-    </motion.article>
+      <QuickViewModal
+        product={product}
+        specimen={specimen}
+        open={quickViewOpen}
+        onClose={() => setQuickViewOpen(false)}
+      />
+    </>
   );
 };
 

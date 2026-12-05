@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
 import api from '../api/axios';
+import { Page, PageHeader } from '../components/ui/Primitives';
 
-const statusColor = {
-  pending: 'var(--text-muted)',
-  confirmed: 'var(--text-gold)',
-  processing: 'var(--text-gold)',
-  shipped: 'var(--champagne-gold)',
-  delivered: '#4CAF50',
-  cancelled: '#E05353',
+const statusClass = {
+  pending: 'ink-muted',
+  confirmed: 'ink-brass',
+  processing: 'ink-brass',
+  shipped: 'ink-green',
+  delivered: 'ink-green',
+  cancelled: 'ink-oxblood',
 };
 
 const OrderHistory = () => {
@@ -18,27 +19,37 @@ const OrderHistory = () => {
   }, []);
 
   return (
-    <div className="pt-32 pb-24 px-6 max-w-4xl mx-auto">
-      <h1 className="text-4xl mb-10 text-center">Your Orders</h1>
+    <Page narrow>
+      <PageHeader
+        eyebrow="Order Archive"
+        title="Your orders"
+        text="Review past purchases, shipment milestones, and order totals."
+      />
       {orders.length === 0 ? (
-        <p className="text-center" style={{ color: 'var(--text-muted)' }}>No orders yet.</p>
+        <p className="text-center ink-muted">No orders yet.</p>
       ) : (
         <div className="space-y-4">
           {orders.map((o) => (
-            <div key={o._id} className="card-surface rounded-xl p-5 flex justify-between items-center flex-wrap gap-3">
+            <div key={o._id} className="card-surface p-5 flex justify-between items-center flex-wrap gap-3">
               <div>
-                <p className="font-display">{o.orderNumber}</p>
-                <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>{new Date(o.createdAt).toLocaleDateString()} · {o.items.length} item(s)</p>
+                <p className="font-display text-xl">{o.orderNumber}</p>
+                <p className="text-sm ink-soft">
+                  {new Date(o.createdAt).toLocaleDateString()} · {o.items?.length || 0} item(s)
+                </p>
               </div>
               <div className="text-right">
-                <p style={{ color: 'var(--text-gold)' }}>Rs. {o.totalPrice.toLocaleString()}</p>
-                <p className="text-sm capitalize" style={{ color: statusColor[o.orderStatus] }}>{o.orderStatus}</p>
+                <p className="font-medium ink-brass">
+                  Rs. {Number(o.totalPrice || 0).toLocaleString('en-PK')}
+                </p>
+                <p className={`text-xs font-medium capitalize ${statusClass[o.orderStatus] || 'ink-muted'}`}>
+                  {o.orderStatus}
+                </p>
               </div>
             </div>
           ))}
         </div>
       )}
-    </div>
+    </Page>
   );
 };
 

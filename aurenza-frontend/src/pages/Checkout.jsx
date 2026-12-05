@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { FiLock } from 'react-icons/fi';
 import api from '../api/axios';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
@@ -150,16 +149,13 @@ const Checkout = () => {
 
   return (
     <Page>
-      <PageHeader eyebrow="Secure Order" title="Checkout" />
+      <PageHeader eyebrow="Parcel Dispatch" title="Checkout" />
 
       {!user && !dismissedLoginPrompt && (
-        <div
-          className="card-surface p-5 mb-8 flex items-center justify-between flex-wrap gap-4"
-          style={{ borderColor: 'var(--border-gold)' }}
-        >
+        <div className="catalogue-alert-brass p-5 mb-8 flex items-center justify-between flex-wrap gap-4">
           <div>
             <p className="font-display text-xl">Have an Aurenza account?</p>
-            <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>
+            <p className="text-sm ink-soft">
               Sign in to track your orders in one place and use saved addresses.
             </p>
           </div>
@@ -177,7 +173,6 @@ const Checkout = () => {
       )}
 
       <div className="grid lg:grid-cols-[1.4fr_1fr] gap-8 items-start">
-        {/* Left: Form */}
         <div className="space-y-6">
           {!user && (
             <section className="card-surface p-6">
@@ -209,7 +204,7 @@ const Checkout = () => {
           <section className="card-surface p-6">
             <h2 className="font-display text-2xl mb-4">Shipping Address</h2>
             {user?.addresses?.length > 0 && (
-              <label className="mb-4 block text-xs uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+              <label className="mb-4 block text-xs font-medium ink-soft">
                 Use a saved address
                 <select
                   className="mt-2 w-full px-4 py-3 text-sm"
@@ -280,14 +275,7 @@ const Checkout = () => {
             </div>
 
             {paymentMethod === 'bank_transfer' && bankDetails && (
-              <div
-                className="mt-4 p-4 text-sm space-y-2"
-                style={{
-                  background: 'var(--bg-secondary)',
-                  border: '1px solid var(--border-subtle)',
-                  color: 'var(--text-secondary)',
-                }}
-              >
+              <div className="mt-4 p-4 text-sm space-y-2 paper-box ink-soft">
                 {bankDetails.banks?.map((b) => (
                   <p key={b.bank}>
                     <strong>{b.bank}</strong> — {b.accountTitle} — Acc# {b.accountNumber} — IBAN {b.iban}
@@ -299,8 +287,7 @@ const Checkout = () => {
           </section>
         </div>
 
-        {/* Right: Sticky Summary */}
-        <aside className="card-surface p-6 space-y-5 sticky" style={{ top: 'calc(var(--nav-h, 96px) + 20px)' }}>
+        <aside className="card-surface p-6 space-y-5 sticky-summary">
           <h2 className="font-display text-2xl">Order Summary</h2>
 
           <div className="space-y-3 max-h-64 overflow-y-auto pr-1">
@@ -309,12 +296,11 @@ const Checkout = () => {
                 <img
                   src={getProductImageSrc(item.product)}
                   alt={item.product?.name}
-                  className="w-12 h-14 object-cover shrink-0"
-                  style={{ border: '1px solid var(--border-subtle)' }}
+                  className="w-12 h-14 object-cover shrink-0 bag-drawer-thumb"
                 />
                 <div className="flex-1 min-w-0">
                   <p className="font-medium truncate">{item.product?.name}</p>
-                  <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                  <p className="text-xs ink-muted">
                     Qty {item.quantity}{item.variantSku ? ` · ${item.variantSku}` : ''}
                   </p>
                 </div>
@@ -325,7 +311,7 @@ const Checkout = () => {
             ))}
           </div>
 
-          <div className="pt-4" style={{ borderTop: '1px solid var(--border-subtle)' }}>
+          <div className="pt-4 border-t hairline-rule">
             <div className="flex gap-2">
               <input
                 aria-label="Coupon code"
@@ -347,25 +333,25 @@ const Checkout = () => {
               </button>
             </div>
             {couponResult && (
-              <p className="mt-2 text-xs" style={{ color: 'var(--text-gold)' }}>
+              <p className="mt-2 text-xs ink-green">
                 {couponResult.code} applied (−Rs. {discount.toLocaleString('en-PK')})
               </p>
             )}
           </div>
 
-          <div className="space-y-2 text-sm pt-4" style={{ borderTop: '1px solid var(--border-subtle)' }}>
+          <div className="space-y-2 text-sm pt-4 border-t hairline-rule">
             <div className="flex justify-between">
-              <span style={{ color: 'var(--text-secondary)' }}>Subtotal</span>
+              <span className="ink-soft">Subtotal</span>
               <span>Rs. {cartTotal.toLocaleString('en-PK')}</span>
             </div>
             {discount > 0 && (
-              <div className="flex justify-between" style={{ color: 'var(--text-gold)' }}>
+              <div className="flex justify-between ink-green">
                 <span>Discount</span>
                 <span>−Rs. {discount.toLocaleString('en-PK')}</span>
               </div>
             )}
-            <div className="flex justify-between items-baseline pt-2" style={{ borderTop: '1px solid var(--border-subtle)' }}>
-              <span className="text-xs uppercase tracking-widest" style={{ color: 'var(--text-muted)' }}>
+            <div className="flex justify-between items-baseline pt-2 border-t hairline-rule">
+              <span className="text-sm font-medium ink-soft">
                 Estimated Total
               </span>
               <span className="font-display text-3xl">
@@ -380,7 +366,6 @@ const Checkout = () => {
             disabled={placing}
             className="btn-primary w-full"
           >
-            <FiLock size={14} />
             {placing ? 'Placing Order…' : 'Place Order'}
           </button>
         </aside>

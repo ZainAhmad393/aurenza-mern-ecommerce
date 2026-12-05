@@ -1,34 +1,24 @@
-import { forwardRef } from 'react';
+import { forwardRef, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { getProductGalleryImages } from '../../utils/productImages';
 
 const pad = (n) => String(n).padStart(2, '0');
 const money = (n) => `Rs. ${Number(n || 0).toLocaleString('en-PK')}`;
-
-const CrossIcon = () => (
-  <svg
-    width="16"
-    height="16"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="1.6"
-    strokeLinecap="round"
-    aria-hidden="true"
-  >
-    <path d="M5 5l14 14M19 5L5 19" />
-  </svg>
-);
 
 const LookbookFocusSlip = forwardRef(function LookbookFocusSlip(
   {
     item,
     active,
+    totalCount = 1,
     pairs = [],
-    comboInfo = null,
     addedIds = [],
+    isWished = false,
     onClose,
+    onPrev,
+    onNext,
     onAddProduct,
     onAddAll,
+    onToggleWishlist,
     closeBtnRef,
     focusModelRef,
     slipRef,
@@ -37,178 +27,321 @@ const LookbookFocusSlip = forwardRef(function LookbookFocusSlip(
   },
   ref
 ) {
+  const productData = item.product || item;
+  const gallery = getProductGalleryImages({
+    ...productData,
+    images: item.images?.length ? item.images : productData.images?.length ? productData.images : [item.image],
+    image: item.image,
+  });
+
+  const activeVariants = (item.variants || productData.variants || []).filter((v) => v.isActive !== false);
+  const [selectedVariantSku, setSelectedVariantSku] = useState(
+    () => activeVariants.find((v) => v.stock > 0)?.sku || ''
+  );
+  const [activePhotoIdx, setActivePhotoIdx] = useState(0);
+  const frameRef = useRef(null);
+
+  useEffect(() => {
+    const vars = (item.variants || item.product?.variants || []).filter((v) => v.isActive !== false);
+    setSelectedVariantSku(vars.find((v) => v.stock > 0)?.sku || '');
+    setActivePhotoIdx(0);
+    if (frameRef.current) {
+      frameRef.current.style.transform = 'perspective(1000px) rotateX(0deg) rotateY(0deg)';
+    }
+  }, [item.id]);
+
+  const selectedVariant = activeVariants.find((v) => v.sku === selectedVariantSku);
+  const displayPrice = Number(selectedVariant?.price ?? item.price ?? 0);
+  const compareAt = Number(item.compareAt || productData.compareAtPrice || 0);
+  const discountPct =
+    compareAt > displayPrice && displayPrice > 0
+      ? Math.round(((compareAt - displayPrice) / compareAt) * 100)
+      : 0;
+
+  const displayStock = selectedVariant
+    ? selectedVariant.stock
+    : activeVariants.length > 0
+    ? activeVariants.reduce((sum, v) => sum + Number(v.stock || 0), 0)
+    : typeof item.stock === 'number'
+    ? item.stock
+    : item.inStock === false
+    ? 0
+    : 12;
+
   const isMainAdded = addedIds.includes(item.id);
   const pairItems = pairs.filter((p) => p && p.id !== item.id).slice(0, 3);
   const allIds = [item.id, ...pairItems.map((p) => p.id)];
   const isAllAdded = allIds.every((id) => addedIds.includes(id));
 
-  // Compute subtotal of items from this slip that have been added
-  const slipItems = [item, ...pairItems];
-  const addedItemsFromSlip = slipItems.filter((it) => addedIds.includes(it.id));
-  const subtotalAdded = addedItemsFromSlip.reduce((sum, it) => sum + (it.price || 0), 0);
-  const totalFullPrice = slipItems.reduce((sum, it) => sum + (it.price || 0), 0);
+  const tryOnType = item.tryOnType || productData.tryOnType;
+  const rating = Number(item.rating || productData.rating || 4.8);
+  const numReviews = Number(item.numReviews || productData.numReviews || 12);
+  const descriptionText =
+    item.description ||
+    productData.description ||
+    'Hand-finished in our Lahore workshop with balanced proportions and warm gold plating.';
 
-  const hasCombo = Boolean(comboInfo?.comboPrice);
-  const comboPrice = hasCombo ? comboInfo.comboPrice : totalFullPrice;
-  const comboSaving = hasCombo ? Math.max(0, totalFullPrice - comboPrice) : 0;
+  const handleStageMove = (e) => {
+    const el = frameRef.current;
+    if (!el) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const nx = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
+    const ny = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
+    el.style.transform = `perspective(1000px) rotateX(${(-ny * 7).toFixed(2)}deg) rotateY(${(nx * 7).toFixed(2)}deg)`;
+  };
+
+  const resetStageTilt = () => {
+    if (frameRef.current) {
+      frameRef.current.style.transform = 'perspective(1000px) rotateX(0deg) rotateY(0deg)';
+    }
+  };
 
   return (
-    <div ref={ref} className="lb-focus" role="dialog" aria-modal="true" aria-label={`View piece: ${item.name}`}>
-      <div className="lb-focus-top">
-        <p className="lb-focus-cap font-display">
-          <span>{pad(active + 1)}.</span> <i>{item.name}</i>
-        </p>
-        <button
-          ref={closeBtnRef}
-          type="button"
-          className="lb-close"
-          aria-label="Close piece view"
-          onClick={onClose}
-        >
-          <CrossIcon />
-        </button>
-      </div>
-
+    <div
+      ref={ref}
+      className="lb-focus"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Piece showcase: ${item.name}`}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
       <div
-        className="lb-focus-stage"
-        onClick={(e) => {
-          if (!e.target.closest('.lb-fig')) onClose();
-        }}
-      >
-        <div
-          ref={focusModelRef}
-          className="lb-focus-model"
-          style={{ '--foot': item.isCutout ? item.foot : 0 }}
-        >
-          <div className="lb-fig">
-            {item.isCutout && <span className="lb-shadow" aria-hidden="true" />}
-            <img
-              className={item.isCutout ? 'lb-pic' : 'lb-pic is-card'}
-              src={item.image}
-              alt={item.name}
-              draggable={false}
-            />
-          </div>
-        </div>
-      </div>
-
-      {/* Right-hand receipt slip */}
-      <aside
         ref={slipRef}
-        className="lb-slip"
-        aria-label="Piece details and pairings"
+        className="lb-showcase"
         onPointerEnter={onSlipPointerEnter}
         onPointerLeave={onSlipPointerLeave}
       >
-        <header className="lb-slip-head">
-          <p className="lb-slip-logo font-display">Aurenza</p>
-          <p className="lb-cap">Vol. 01 · Till 0004 · Lahore</p>
-          <p className="lb-cap">
-            Piece {pad(active + 1)}: {item.name}
-          </p>
-        </header>
+        <header className="lb-showcase-bar">
+          <div className="lb-showcase-counter">
+            <span className="lb-cap font-medium ink-oxblood">
+              Plate {pad(active + 1)} / {pad(totalCount)}
+            </span>
+            <span className="lb-showcase-dot" aria-hidden="true" />
+            <span className="lb-cap ink-soft">
+              {item.category || 'Aurenza'}
+            </span>
+          </div>
 
-        <div className="lb-slip-scroll">
-          {/* Main Item */}
-          <ul className="lb-lines" role="list">
-            <li className={`lb-line ${isMainAdded ? 'is-added' : ''}`}>
-              <span className="lb-line-n lb-cap">01</span>
-              <span className="lb-line-name lb-cap font-display">{item.name}</span>
-              <span className="lb-line-price">{money(item.price)}</span>
-              <span className="lb-line-kind lb-cap">{item.category}</span>
-              <button
-                type="button"
-                className="lb-line-add"
-                disabled={isMainAdded}
-                aria-label={`${isMainAdded ? 'In bag' : 'Add to bag'}: ${item.name}`}
-                onClick={() => onAddProduct(item.product || item)}
-              >
-                {isMainAdded ? 'In bag' : 'Add'}
-              </button>
-            </li>
-          </ul>
-
-          {/* Pairs well with */}
-          {pairItems.length > 0 && (
-            <div className="lb-pairs-section">
-              <p className="lb-pairs-title lb-cap">Pairs well with</p>
-              <ul className="lb-pairs-list" role="list">
-                {pairItems.map((pair, idx) => {
-                  const isPairAdded = addedIds.includes(pair.id);
-                  return (
-                    <li key={pair.id} className="lb-pair-item">
-                      <div className="lb-pair-thumb">
-                        <img src={pair.img || pair.image} alt={pair.name} loading="lazy" />
-                      </div>
-                      <div className="lb-pair-info">
-                        <p className="lb-pair-name lb-cap">{pair.name}</p>
-                        <p className="lb-pair-price">{money(pair.price)}</p>
-                      </div>
-                      <button
-                        type="button"
-                        className={`lb-line-add ${isPairAdded ? 'is-added' : ''}`}
-                        disabled={isPairAdded}
-                        onClick={() => onAddProduct(pair.product || pair)}
-                      >
-                        {isPairAdded ? 'In bag' : 'Add'}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          )}
-
-          {/* Product detail text link */}
-          <div className="lb-details-link-wrap">
-            <Link
-              to={`/product/${item.slug}`}
-              className="lb-details-link lb-cap"
+          <div className="lb-showcase-nav">
+            {totalCount > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={onPrev}
+                  className="lb-showcase-iconbtn"
+                  aria-label="Previous piece"
+                >
+                  ‹
+                </button>
+                <button
+                  type="button"
+                  onClick={onNext}
+                  className="lb-showcase-iconbtn"
+                  aria-label="Next piece"
+                >
+                  ›
+                </button>
+              </>
+            )}
+            <button
+              ref={closeBtnRef}
+              type="button"
+              className="lb-showcase-iconbtn lb-showcase-close"
+              aria-label="Close showcase"
               onClick={onClose}
             >
-              Full details &rarr;
-            </Link>
+              ×
+            </button>
+          </div>
+        </header>
+
+        <div className="lb-showcase-body">
+          <div className="lb-showcase-visual">
+            <div
+              ref={focusModelRef}
+              className="lb-showcase-stage"
+              onMouseMove={handleStageMove}
+              onMouseLeave={resetStageTilt}
+            >
+              <div ref={frameRef} className="lb-showcase-frame">
+                <img
+                  src={gallery[activePhotoIdx] || item.image}
+                  alt={item.name}
+                  draggable={false}
+                />
+              </div>
+
+              {discountPct > 0 && (
+                <span className="lb-showcase-discount">−{discountPct}%</span>
+              )}
+            </div>
+
+            {gallery.length > 1 && (
+              <div className="lb-showcase-thumbs" role="group" aria-label="Piece views">
+                {gallery.map((src, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => setActivePhotoIdx(idx)}
+                    className={`lb-showcase-thumb ${idx === activePhotoIdx ? 'is-active' : ''}`}
+                    aria-label={`View angle ${idx + 1}`}
+                  >
+                    <img src={src} alt="" />
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="lb-showcase-dossier">
+            <div className="lb-showcase-meta-row">
+              <span className="lb-showcase-rating">
+                <span>★ {rating.toFixed(1)}</span>
+                <span className="ink-muted">({numReviews} reviews)</span>
+              </span>
+              <span className="lb-showcase-stock">
+                {displayStock > 0 ? `In stock · ${displayStock} available` : 'Out of stock'}
+              </span>
+            </div>
+
+            <h2 className="lb-showcase-title font-display">{item.name}</h2>
+
+            <div className="lb-showcase-price-row">
+              <span className="lb-showcase-price">{money(displayPrice)}</span>
+              {compareAt > displayPrice && (
+                <span className="lb-showcase-compare">{money(compareAt)}</span>
+              )}
+            </div>
+
+            <div className="lb-showcase-about">
+              <p className="lb-showcase-section-label">About this plate</p>
+              <p className="lb-showcase-desc">{descriptionText}</p>
+            </div>
+
+            <dl className="lb-showcase-specs">
+              {Boolean(item.material || productData.material) && (
+                <div>
+                  <dt>Material</dt>
+                  <dd>{item.material || productData.material}</dd>
+                </div>
+              )}
+              <div>
+                <dt>Dispatch</dt>
+                <dd>24–48h Nationwide · Cash on Delivery</dd>
+              </div>
+            </dl>
+
+            {activeVariants.length > 0 && (
+              <div className="lb-showcase-variants">
+                <p className="lb-showcase-section-label">Select option</p>
+                <div className="lb-showcase-variant-list">
+                  {activeVariants.map((v) => {
+                    const selected = v.sku === selectedVariantSku;
+                    return (
+                      <button
+                        key={v.sku}
+                        type="button"
+                        disabled={v.stock < 1}
+                        onClick={() => setSelectedVariantSku(v.sku)}
+                        className={`lb-showcase-variant ${selected ? 'is-selected' : ''}`}
+                      >
+                        {v.name || v.sku}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div className="lb-showcase-actions">
+              <button
+                type="button"
+                disabled={displayStock < 1}
+                onClick={() => onAddProduct(productData, selectedVariantSku || undefined)}
+                className={`lb-showcase-bag ${isMainAdded ? 'is-added' : ''}`}
+              >
+                {isMainAdded
+                  ? '✓ Added to Bag'
+                  : displayStock < 1
+                  ? 'Sold Out'
+                  : `Add to Bag — ${money(displayPrice)}`}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onToggleWishlist?.(productData)}
+                aria-pressed={isWished}
+                aria-label={isWished ? 'Remove from saved' : 'Save plate'}
+                className={`lb-showcase-wish ${isWished ? 'is-wished' : ''}`}
+              >
+                {isWished ? 'Saved' : 'Save'}
+              </button>
+            </div>
+
+            <div className="lb-showcase-secondary-links">
+              {tryOnType && tryOnType !== 'none' && (
+                <Link
+                  to={`/try-on?productId=${item.id}`}
+                  onClick={onClose}
+                  className="lb-showcase-sublink"
+                >
+                  Virtual Try-On →
+                </Link>
+              )}
+              <Link
+                to={`/product/${item.slug}`}
+                onClick={onClose}
+                className="lb-showcase-sublink is-primary"
+              >
+                Full Plate Page →
+              </Link>
+            </div>
+
+            {pairItems.length > 0 && (
+              <div className="lb-showcase-pairs">
+                <div className="lb-showcase-pairs-head">
+                  <span className="lb-showcase-section-label">Pairs beautifully with</span>
+                  {pairItems.length > 1 && (
+                    <button
+                      type="button"
+                      className="lb-showcase-addall"
+                      disabled={isAllAdded}
+                      onClick={() => onAddAll(pairItems.concat(item))}
+                    >
+                      {isAllAdded ? 'All in Bag' : 'Add Full Look'}
+                    </button>
+                  )}
+                </div>
+
+                <div className="lb-showcase-pair-grid">
+                  {pairItems.map((pair) => {
+                    const isPairAdded = addedIds.includes(pair.id);
+                    return (
+                      <div key={pair.id} className="lb-showcase-pair-card">
+                        <img src={pair.img || pair.image} alt={pair.name} />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-xs font-medium">{pair.name}</p>
+                          <p className="text-xs ink-muted">{money(pair.price)}</p>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={isPairAdded}
+                          onClick={() => onAddProduct(pair.product || pair)}
+                          className="lb-showcase-pair-btn"
+                        >
+                          {isPairAdded ? 'Added' : '+ Bag'}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         </div>
-
-        {/* Totals & Add All */}
-        <div className="lb-bundle">
-          <dl className="lb-sum">
-            {subtotalAdded > 0 && (
-              <div>
-                <dt className="lb-cap">Added Subtotal</dt>
-                <dd>{money(subtotalAdded)}</dd>
-              </div>
-            )}
-            {hasCombo && comboSaving > 0 && (
-              <div>
-                <dt className="lb-cap">Set saving</dt>
-                <dd>−{money(comboSaving)}</dd>
-              </div>
-            )}
-            <div className="lb-sum-total">
-              <dt className="font-display">{hasCombo ? 'Set price' : 'Total'}</dt>
-              <dd className="font-display">{money(hasCombo ? comboPrice : totalFullPrice)}</dd>
-            </div>
-          </dl>
-
-          <button
-            type="button"
-            className={`lb-cta ${isAllAdded ? 'is-complete' : ''}`}
-            onClick={() => onAddAll(slipItems)}
-          >
-            <span className="lb-cta-add">
-              {pairItems.length > 0 ? 'Add all to bag' : 'Add to bag'}
-            </span>
-            <span className="lb-cta-done">All in your bag</span>
-          </button>
-        </div>
-
-        <footer className="lb-slip-foot" aria-hidden="true">
-          <span className="lb-code" />
-          <span className="lb-cap">Thank you for choosing Aurenza.</span>
-        </footer>
-      </aside>
+      </div>
     </div>
   );
 });

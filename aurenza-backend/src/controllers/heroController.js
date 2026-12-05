@@ -29,8 +29,15 @@ const imagePair = (url) => {
   return { image: base, image1000: wide };
 };
 
+const { isDbReady, getOfflineHeroPayload } = require('../utils/offlineCatalog');
+
 /* ---------- Public hero payload ---------- */
 const getHero = asyncHandler(async (req, res) => {
+  if (!isDbReady()) {
+    res.set('Cache-Control', 'public, max-age=60');
+    return res.json(getOfflineHeroPayload());
+  }
+
   const now = Date.now();
   if (heroCache.data && now - heroCache.ts < HERO_TTL) {
     res.set('Cache-Control', 'public, max-age=60');
@@ -52,6 +59,7 @@ const getHero = asyncHandler(async (req, res) => {
       isActive: true,
       $or: [{ images: { $exists: true, $not: { $size: 0 } } }, { cutoutImage: { $exists: true, $ne: '' } }],
     })
+      .populate('category', 'name slug')
       .sort({ heroOrder: 1, updatedAt: -1 })
       .limit(maxItems)
       .lean();
@@ -109,8 +117,17 @@ const getHero = asyncHandler(async (req, res) => {
       return {
         type,
         id: String(doc._id),
+        slug: doc.slug || String(doc._id),
         name: doc.name || 'Aurenza Piece',
         subtitle,
+        description: doc.description || '',
+        material: doc.material || '',
+        images: Array.isArray(doc.images) ? doc.images : [],
+        variants: Array.isArray(doc.variants) ? doc.variants : [],
+        rating: doc.rating || 0,
+        numReviews: doc.numReviews || 0,
+        tryOnType: doc.tryOnType || 'none',
+        stock: typeof doc.stock === 'number' ? doc.stock : null,
         price,
         compareAt,
         ...pair,

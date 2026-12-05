@@ -27,7 +27,7 @@ export default function TrackOrder() {
         email: email.trim(),
       });
       setOrder(data.order);
-      toast.success('Order found!');
+      toast.success('Order record located.');
     } catch (err) {
       setError(err.userMessage || 'No matching order found. Please check your order number and email.');
     } finally {
@@ -35,35 +35,38 @@ export default function TrackOrder() {
     }
   };
 
+  const fillDemo = () => {
+    setOrderNumber('AUR-260301-DEMO');
+    setEmail('demo@aurenza.pk');
+  };
+
   const currentStepIndex = order ? STEPS.indexOf(order.orderStatus) : -1;
 
   return (
-    <Page className="pt-32 pb-24 max-w-3xl mx-auto px-4">
+    <Page narrow>
       <PageHeader
+        eyebrow="Dispatch Ledger"
         title="Track Your Order"
-        text="Check real-time delivery and payment status for any customer or guest order."
+        text="Check dispatch progress and payment status for any customer or guest order."
       />
 
-      <form
-        onSubmit={handleSubmit}
-        className="card-surface rounded-2xl p-6 md:p-8 mb-8 border border-[#e8dfd2] shadow-sm bg-white"
-      >
+      <form onSubmit={handleSubmit} className="paper-box p-6 md:p-8 mb-8">
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-[#796d5e] mb-1.5">
+            <label className="block label-caps mb-1.5">
               Order Number
             </label>
             <input
               type="text"
-              placeholder="e.g. AUR-123456-ABCD"
+              placeholder="e.g. AUR-260301-DEMO"
               value={orderNumber}
               onChange={(e) => setOrderNumber(e.target.value.toUpperCase())}
               required
-              className="w-full rounded-lg border border-[#ded3c3] bg-[#faf6f0] px-4 py-3 text-sm focus:border-[#b8935f] focus:outline-none"
+              className="w-full px-4 py-3 text-sm"
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-[#796d5e] mb-1.5">
+            <label className="block label-caps mb-1.5">
               Email Address
             </label>
             <input
@@ -72,52 +75,60 @@ export default function TrackOrder() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
-              className="w-full rounded-lg border border-[#ded3c3] bg-[#faf6f0] px-4 py-3 text-sm focus:border-[#b8935f] focus:outline-none"
+              className="w-full px-4 py-3 text-sm"
             />
           </div>
         </div>
 
-        <button
-          type="submit"
-          disabled={loading}
-          className="mt-6 w-full rounded-full bg-[#30291f] px-6 py-3.5 text-sm font-medium text-white transition hover:bg-[#4a3f30] disabled:opacity-60"
-        >
-          {loading ? 'Searching…' : 'Track Order'}
-        </button>
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={fillDemo}
+            className="text-xs underline ink-brass bg-transparent border-0 cursor-pointer"
+          >
+            Preview sample order (AUR-260301-DEMO)
+          </button>
+
+          <button type="submit" disabled={loading} className="btn-primary w-full sm:w-auto">
+            {loading ? 'Searching…' : 'Track Order'}
+          </button>
+        </div>
       </form>
 
       {error && (
-        <div role="alert" className="mb-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+        <div role="alert" className="catalogue-alert-error mb-6 text-sm">
           {error}
         </div>
       )}
 
       {order && (
-        <div className="card-surface rounded-2xl p-6 md:p-8 border border-[#e8dfd2] shadow-sm bg-white space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#eee5d9] pb-4">
+        <div className="paper-box p-6 md:p-8 space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b hairline-rule">
             <div>
-              <span className="text-xs uppercase tracking-widest text-[#a17a43]">Verified Order</span>
-              <h2 className="text-2xl font-serif text-[#30291f] mt-1">{order.orderNumber}</h2>
-              <p className="text-xs text-[#85786a] mt-1">
+              <span className="label-caps">Verified Ledger Entry</span>
+              <h2 className="text-2xl font-display mt-1">{order.orderNumber}</h2>
+              <p className="text-xs mt-1 ink-muted">
                 Placed on {new Date(order.createdAt).toLocaleDateString()} · Payment:{' '}
-                <span className="capitalize font-medium">{order.paymentStatus}</span> ({order.paymentMethod.replace('_', ' ')})
+                <span className="capitalize font-medium">{order.paymentStatus}</span> (
+                {String(order.paymentMethod || '').replace('_', ' ')})
               </p>
             </div>
             <div className="text-right">
-              <span className="text-xs text-[#85786a]">Total</span>
-              <p className="text-2xl font-serif text-[#b8935f]">Rs. {Number(order.totalPrice).toLocaleString()}</p>
+              <span className="text-xs ink-muted">Total</span>
+              <p className="text-2xl font-display ink-brass">
+                Rs. {Number(order.totalPrice || 0).toLocaleString('en-PK')}
+              </p>
             </div>
           </div>
 
-          {/* Status Timeline */}
           <div>
-            <p className="text-xs uppercase tracking-wider text-[#796d5e] mb-3 font-semibold">Delivery Timeline</p>
+            <p className="label-caps mb-3">Delivery Timeline</p>
             {order.orderStatus === 'cancelled' ? (
-              <div className="rounded-xl bg-red-50 p-4 text-center text-sm font-medium text-red-700">
+              <div className="catalogue-alert-error text-center text-sm font-medium">
                 This order was cancelled.
               </div>
             ) : order.orderStatus === 'returned' ? (
-              <div className="rounded-xl bg-amber-50 p-4 text-center text-sm font-medium text-amber-800">
+              <div className="catalogue-alert-brass text-center text-sm font-medium">
                 This order was returned. {order.refundedAt && 'Refund has been processed.'}
               </div>
             ) : (
@@ -128,15 +139,13 @@ export default function TrackOrder() {
                   return (
                     <div key={step} className="flex flex-col items-center">
                       <div
-                        className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs mb-1.5 transition ${
-                          isDone
-                            ? 'bg-[#b8935f] text-white shadow-sm'
-                            : 'bg-[#eee5d9] text-[#85786a]'
-                        } ${isCurrent ? 'ring-2 ring-[#72552f] ring-offset-2' : ''}`}
+                        className="track-dot mb-1.5"
+                        data-done={isDone}
+                        data-current={isCurrent}
                       >
                         {idx + 1}
                       </div>
-                      <span className={`capitalize ${isDone ? 'font-semibold text-[#30291f]' : 'text-[#a19689]'}`}>
+                      <span className={`capitalize ${isDone ? 'font-medium' : 'ink-muted'}`}>
                         {step}
                       </span>
                     </div>
@@ -146,36 +155,38 @@ export default function TrackOrder() {
             )}
           </div>
 
-          {/* Items */}
-          <div className="border-t border-[#eee5d9] pt-4">
-            <p className="text-xs uppercase tracking-wider text-[#796d5e] mb-3 font-semibold">Order Items</p>
+          <div className="pt-4 border-t hairline-rule">
+            <p className="label-caps mb-3">Order Items</p>
             <div className="space-y-3">
               {order.items?.map((item, idx) => (
                 <div key={idx} className="flex items-center justify-between gap-3 text-sm">
                   <div className="flex items-center gap-3">
                     {item.image && (
-                      <img src={item.image} alt={item.name} className="w-12 h-12 rounded-lg object-cover border" />
+                      <img
+                        src={item.image}
+                        alt={item.name}
+                        className="w-12 h-14 object-cover bag-drawer-thumb"
+                      />
                     )}
                     <div>
-                      <p className="font-medium text-[#30291f]">{item.name}</p>
-                      <p className="text-xs text-[#85786a]">
+                      <p className="font-medium">{item.name}</p>
+                      <p className="text-xs ink-muted">
                         Qty: {item.quantity} {item.variantSku && `· Variant: ${item.variantSku}`}
                       </p>
                     </div>
                   </div>
-                  <span className="font-medium text-[#30291f]">
-                    Rs. {Number(item.price * item.quantity).toLocaleString()}
+                  <span className="font-medium">
+                    Rs. {Number(item.price * item.quantity).toLocaleString('en-PK')}
                   </span>
                 </div>
               ))}
             </div>
           </div>
 
-          {/* Shipping Address */}
           {order.shippingAddress && (
-            <div className="border-t border-[#eee5d9] pt-4 text-xs text-[#796d5e]">
-              <p className="uppercase tracking-wider font-semibold mb-1">Shipping Destination</p>
-              <p className="text-sm font-medium text-[#30291f]">{order.shippingAddress.fullName}</p>
+            <div className="pt-4 border-t hairline-rule text-xs ink-muted">
+              <p className="label-caps mb-1">Shipping Destination</p>
+              <p className="text-sm font-medium">{order.shippingAddress.fullName}</p>
               <p>{order.shippingAddress.street}, {order.shippingAddress.city}</p>
               {order.shippingAddress.province && <p>{order.shippingAddress.province}</p>}
             </div>

@@ -3,6 +3,8 @@ const Anthropic = require('@anthropic-ai/sdk');
 const Product = require('../models/Product');
 const Category = require('../models/Category');
 
+const { isDbReady, queryOfflineProducts } = require('../utils/offlineCatalog');
+
 const anthropic = process.env.ANTHROPIC_API_KEY
   ? new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
   : null;
@@ -36,23 +38,35 @@ const generateFallbackReply = async (userMessage) => {
     }
   }
 
-  // Build Mongo query
-  const query = { isActive: true };
-  if (eventTag) query.eventTags = eventTag;
-  if (maxPrice) query.price = { $lte: maxPrice };
+  let products = [];
+  if (!isDbReady()) {
+    const offline = queryOfflineProducts({ eventTag, maxPrice, limit: '24' }).items;
+    products = offline.slice(0, 4);
+    if (categorySearch) {
+      const catFiltered = offline.filter(
+        (p) => p.name.toLowerCase().includes(categorySearch) || p.category?.name?.toLowerCase().includes(categorySearch)
+      );
+      if (catFiltered.length) products = catFiltered.slice(0, 4);
+    }
+  } else {
+    // Build Mongo query
+    const query = { isActive: true };
+    if (eventTag) query.eventTags = eventTag;
+    if (maxPrice) query.price = { $lte: maxPrice };
 
-  let products = await Product.find(query).populate('category', 'name').limit(4);
+    products = await Product.find(query).populate('category', 'name').limit(4);
 
-  // If no products match strict query, filter by category
-  if (products.length === 0 && categorySearch) {
-    const allActive = await Product.find({ isActive: true }).populate('category', 'name').limit(10);
-    products = allActive.filter(
-      (p) => p.name.toLowerCase().includes(categorySearch) || p.category?.name?.toLowerCase().includes(categorySearch)
-    ).slice(0, 4);
-  }
+    // If no products match strict query, filter by category
+    if (products.length === 0 && categorySearch) {
+      const allActive = await Product.find({ isActive: true }).populate('category', 'name').limit(10);
+      products = allActive.filter(
+        (p) => p.name.toLowerCase().includes(categorySearch) || p.category?.name?.toLowerCase().includes(categorySearch)
+      ).slice(0, 4);
+    }
 
-  if (products.length === 0) {
-    products = await Product.find({ isActive: true }).populate('category', 'name').limit(3);
+    if (products.length === 0) {
+      products = await Product.find({ isActive: true }).populate('category', 'name').limit(3);
+    }
   }
 
   if (products.length > 0) {
@@ -83,7 +97,7 @@ const chatWithAssistant = asyncHandler(async (req, res) => {
     return res.status(400).json({ reply: 'Please enter a message.' });
   }
 
-  if (anthropic) {
+  if (anthropic && isDbReady()) {
     try {
       const products = await Product.find({ isActive: true })
         .select('name price category tryOnType tags eventTags')

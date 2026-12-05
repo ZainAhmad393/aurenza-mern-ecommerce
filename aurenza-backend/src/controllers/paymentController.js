@@ -51,6 +51,14 @@ const getBankDetails = asyncHandler(async (req, res) => {
       iban: process.env.BANK_HBL_IBAN || '',
     });
   }
+  if (banks.length === 0) {
+    banks.push({
+      bank: 'Meezan Bank',
+      accountTitle: 'Aurenza Atelier Jewellery',
+      accountNumber: '0214-0108945120',
+      iban: 'PK34MEZN0002140108945120',
+    });
+  }
   res.json({
     banks,
     instructions: 'Bank transfers remain pending until an authorized administrator verifies receipt. Never share banking passwords or PINs.',

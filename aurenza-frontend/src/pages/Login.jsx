@@ -23,30 +23,52 @@ const Login = () => {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center px-6" style={{ background: 'var(--bg-primary)' }}>
+    <div className="auth-screen">
       <motion.form
         onSubmit={handleSubmit}
-        initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}
-        className="w-full max-w-md card-surface rounded-2xl p-8"
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        className="w-full max-w-md card-surface p-8 md:p-10"
       >
-        <p className="font-display text-2xl text-center mb-1" style={{ color: 'var(--text-gold)' }}>AURENZA</p>
-        <h1 className="text-center text-xl mb-8">Welcome Back</h1>
+        <p className="specimen-stamp text-center mb-1.5">AURENZA</p>
+        <h1 className="font-display text-center text-3xl mb-8">Sign in</h1>
         <input
-          type="email" placeholder="Email" required
-          value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })}
-          className="w-full px-4 py-3 rounded-lg mb-4 outline-none"
-          style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border-subtle)' }}
+          type="email"
+          placeholder="Email"
+          required
+          value={form.email}
+          onChange={(e) => setForm({ ...form, email: e.target.value })}
+          className="w-full px-4 py-3 mb-4"
         />
         <input
-          type="password" placeholder="Password" required
-          value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })}
-          className="w-full px-4 py-3 rounded-lg mb-6 outline-none"
-          style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border-subtle)' }}
+          type="password"
+          placeholder="Password"
+          required
+          value={form.password}
+          onChange={(e) => setForm({ ...form, password: e.target.value })}
+          className="w-full px-4 py-3 mb-6"
         />
-        <button type="submit" className="btn-primary w-full mb-2">Login</button>
-        <button type="button" disabled={!form.email || resetBusy} onClick={async()=>{setResetBusy(true);try{const r=await api.post('/auth/password-reset/request',{email:form.email});toast.success(r.data.message)}catch(err){toast.error(err.userMessage||'Could not request password reset.')}finally{setResetBusy(false)}}} className="mb-4 w-full text-right text-xs underline disabled:opacity-50">{resetBusy?'Sending reset instructions…':'Forgot password? Enter your email above'}</button>
-        <p className="text-center text-sm" style={{ color: 'var(--text-secondary)' }}>
-          New to Aurenza? <Link to="/signup" style={{ color: 'var(--text-gold)' }}>Create an account</Link>
+        <button type="submit" className="btn-primary w-full mb-3">Sign in</button>
+        <button
+          type="button"
+          disabled={!form.email || resetBusy}
+          onClick={async () => {
+            setResetBusy(true);
+            try {
+              const r = await api.post('/auth/password-reset/request', { email: form.email });
+              toast.success(r.data.message);
+            } catch (err) {
+              toast.error(err.userMessage || 'Could not request password reset.');
+            } finally {
+              setResetBusy(false);
+            }
+          }}
+          className="mb-5 w-full text-right text-xs underline disabled:opacity-50 ink-muted"
+        >
+          {resetBusy ? 'Sending reset instructions…' : 'Forgot password? Enter your email above'}
+        </button>
+        <p className="text-center text-sm ink-soft">
+          New to Aurenza? <Link to="/signup" className="underline ink-green">Create an account</Link>
         </p>
       </motion.form>
     </div>

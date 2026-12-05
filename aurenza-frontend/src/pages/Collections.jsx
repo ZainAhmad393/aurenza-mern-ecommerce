@@ -1,13 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { FiSearch, FiX } from 'react-icons/fi';
 import api from '../api/axios';
 import ProductCard from '../components/ProductCard';
 import { normalizeApiList } from '../utils/normalizeApiList';
 import { Page, PageHeader, ProductGridSkeleton, EmptyState } from '../components/ui/Primitives';
 
 const SORTS = [
-  { key: 'new', label: 'Newest first' },
+  { key: 'new', label: 'Newest plates' },
   { key: 'low', label: 'Price: low to high' },
   { key: 'high', label: 'Price: high to low' },
 ];
@@ -89,26 +88,17 @@ const Collections = () => {
     return list;
   }, [products, query, sort, inStockOnly]);
 
-  const tabs = [{ _id: '', name: 'All' }, ...categories];
+  const tabs = [{ _id: '', name: 'All plates' }, ...categories];
 
   return (
     <Page>
       <PageHeader
-        eyebrow="The Collection"
-        title="Curated jewellery"
-        text="Every piece is finished with attention to proportion and detail. Filter by category, stock, or search by name."
+        eyebrow="Complete Atelier Archive"
+        title="All workshop plates"
+        text="Every piece from the current Lahore batch with alloy, gram weight, and size recorded on its specimen card."
       />
 
-      {/* Sticky filter bar properly offset below fixed header */}
-      <div
-        className="sticky z-20 -mx-6 px-6 py-4 mb-8 backdrop-blur-md"
-        style={{
-          top: 'var(--nav-h, 96px)',
-          background: 'var(--surface-overlay)',
-          borderTop: '1px solid var(--border-subtle)',
-          borderBottom: '1px solid var(--border-subtle)',
-        }}
-      >
+      <div className="collections-filter-bar">
         <div className="flex flex-col lg:flex-row lg:items-center gap-4 justify-between">
           <div className="flex gap-2 overflow-x-auto no-scrollbar" role="tablist" aria-label="Categories">
             {tabs.map((c) => {
@@ -130,11 +120,6 @@ const Collections = () => {
 
           <div className="flex flex-wrap items-center gap-3">
             <label className="relative flex-1 min-w-[200px] lg:w-64">
-              <FiSearch
-                size={15}
-                className="absolute left-3 top-1/2 -translate-y-1/2"
-                style={{ color: 'var(--text-muted)' }}
-              />
               <input
                 ref={searchRef}
                 value={query}
@@ -142,9 +127,9 @@ const Collections = () => {
                   setQuery(e.target.value);
                   updateParam('search', e.target.value.trim());
                 }}
-                placeholder="Search pieces…"
-                aria-label="Search pieces"
-                className="w-full py-2 pl-9 pr-9 text-sm"
+                placeholder="Filter by metal or name…"
+                aria-label="Search plates"
+                className="w-full py-2 px-3 text-sm"
               />
               {query && (
                 <button
@@ -154,10 +139,9 @@ const Collections = () => {
                     updateParam('search', '');
                   }}
                   aria-label="Clear search"
-                  className="absolute right-3 top-1/2 -translate-y-1/2"
-                  style={{ color: 'var(--text-muted)' }}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs uppercase tracking-wider ink-muted"
                 >
-                  <FiX size={15} />
+                  Clear
                 </button>
               )}
             </label>
@@ -166,24 +150,16 @@ const Collections = () => {
               type="button"
               onClick={() => updateParam('inStock', inStockOnly ? '' : '1')}
               aria-pressed={inStockOnly}
+              aria-selected={inStockOnly}
               className="chip"
-              style={
-                inStockOnly
-                  ? {
-                      background: 'var(--text-primary)',
-                      color: 'var(--bg-primary)',
-                      borderColor: 'var(--text-primary)',
-                    }
-                  : undefined
-              }
             >
-              In stock only
+              On bench only
             </button>
 
             <select
               value={sort}
               onChange={(e) => updateParam('sort', e.target.value === 'new' ? '' : e.target.value)}
-              aria-label="Sort products"
+              aria-label="Sort plates"
               className="px-3.5 py-2 text-sm cursor-pointer"
             >
               {SORTS.map((s) => (
@@ -197,13 +173,13 @@ const Collections = () => {
       </div>
 
       {!loading && (
-        <div className="flex items-center justify-between mb-6 text-xs uppercase tracking-widest" style={{ color: 'var(--text-muted)' }}>
+        <div className="flex items-center justify-between mb-6 text-sm ink-soft">
           <span aria-live="polite">
-            {visible.length} {visible.length === 1 ? 'piece' : 'pieces'}
+            {visible.length} {visible.length === 1 ? 'plate' : 'plates'}
           </span>
           {(activeCategory || query || inStockOnly || sort !== 'new') && (
             <button type="button" onClick={clearAll} className="underline hover:opacity-80">
-              Reset filters
+              Reset ledger filters
             </button>
           )}
         </div>
@@ -213,15 +189,15 @@ const Collections = () => {
         <ProductGridSkeleton />
       ) : visible.length === 0 ? (
         <EmptyState
-          title={query ? `No results for “${query}”` : 'No matching pieces'}
-          text="Try clearing your active filters or exploring the full collection."
+          title={query ? `No plates for “${query}”` : 'No matching plates'}
+          text="Try clearing active filters to view all numbered workshop plates."
           onAction={clearAll}
-          cta="Reset all filters"
+          cta="Reset filters"
         />
       ) : (
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-5 gap-y-9">
-          {visible.map((p) => (
-            <ProductCard key={p._id} product={p} />
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-7 gap-y-12">
+          {visible.map((p, idx) => (
+            <ProductCard key={p._id} product={p} index={idx} uniform />
           ))}
         </div>
       )}

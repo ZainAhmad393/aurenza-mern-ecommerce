@@ -21,14 +21,15 @@ const Signup = () => {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center px-6 py-24" style={{ background: 'var(--bg-primary)' }}>
+    <div className="auth-screen">
       <motion.form
         onSubmit={handleSubmit}
-        initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}
-        className="w-full max-w-md card-surface rounded-2xl p-8"
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        className="w-full max-w-md card-surface p-8 md:p-10"
       >
-        <p className="font-display text-2xl text-center mb-1" style={{ color: 'var(--text-gold)' }}>AURENZA</p>
-        <h1 className="text-center text-xl mb-8">Create Your Account</h1>
+        <p className="specimen-stamp text-center mb-1.5">AURENZA</p>
+        <h1 className="font-display text-center text-3xl mb-8">Create your account</h1>
         {['name', 'email', 'phone'].map((field) => (
           <input
             key={field}
@@ -37,23 +38,25 @@ const Signup = () => {
             required={field !== 'phone'}
             value={form[field]}
             onChange={(e) => setForm({ ...form, [field]: e.target.value })}
-            className="w-full px-4 py-3 rounded-lg mb-4 outline-none"
-            style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border-subtle)' }}
+            className="w-full px-4 py-3 mb-4"
           />
         ))}
         <input
-          type="password" placeholder="Password" required minLength={6}
-          value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })}
-          className="w-full px-4 py-3 rounded-lg mb-4 outline-none"
-          style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border-subtle)' }}
+          type="password"
+          placeholder="Password"
+          required
+          minLength={6}
+          value={form.password}
+          onChange={(e) => setForm({ ...form, password: e.target.value })}
+          className="w-full px-4 py-3 mb-4"
         />
-        <label className="flex items-center gap-2 mb-6 text-sm" style={{ color: 'var(--text-secondary)' }}>
+        <label className="flex items-center gap-2 mb-6 text-sm ink-soft">
           <input type="checkbox" checked={form.subscribedToOffers} onChange={(e) => setForm({ ...form, subscribedToOffers: e.target.checked })} />
-          Send me exclusive Aurenza offers via email
+          Send me private bench ledger invitations &amp; seasonal notes
         </label>
         <button type="submit" className="btn-primary w-full mb-4">Create Account</button>
-        <p className="text-center text-sm" style={{ color: 'var(--text-secondary)' }}>
-          Already have an account? <Link to="/login" style={{ color: 'var(--text-gold)' }}>Login</Link>
+        <p className="text-center text-sm ink-soft">
+          Already have an account? <Link to="/login" className="underline ink-green">Sign in</Link>
         </p>
       </motion.form>
     </div>

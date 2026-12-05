@@ -7,12 +7,6 @@ import { AuthProvider } from './context/AuthContext.jsx';
 import { CartProvider } from './context/CartContext.jsx';
 import { ThemeProvider } from './context/ThemeContext.jsx';
 import './index.css';
-import '@fontsource/cormorant-garamond/latin-500.css';
-import '@fontsource/cormorant-garamond/latin-500-italic.css';
-import '@fontsource/cormorant-garamond/latin-600.css';
-import '@fontsource/outfit/latin-400.css';
-import '@fontsource/outfit/latin-500.css';
-import '@fontsource/outfit/latin-600.css';
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
@@ -21,7 +15,12 @@ ReactDOM.createRoot(document.getElementById('root')).render(
         <AuthProvider>
           <CartProvider>
             <App />
-            <Toaster position="top-center" toastOptions={{ style: { fontFamily: 'Outfit, sans-serif' } }} />
+            <Toaster
+              position="top-center"
+              toastOptions={{
+                className: 'atelier-toast',
+              }}
+            />
           </CartProvider>
         </AuthProvider>
       </ThemeProvider>

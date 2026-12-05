@@ -1,15 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import {
-  FiShoppingBag,
-  FiHeart,
-  FiCheck,
-  FiMinus,
-  FiPlus,
-  FiChevronDown,
-  FiShare2,
-} from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import api from '../api/axios';
 import { useCart } from '../context/CartContext';
@@ -18,23 +9,24 @@ import ProductCard from '../components/ProductCard';
 import { Page, EASE } from '../components/ui/Primitives';
 import LightStage from '../components/Lightstage';
 import { getProductGalleryImages } from '../utils/productImages';
+import { normalizeApiList } from '../utils/normalizeApiList';
 
 const RECENT_KEY = 'aurenza_recent_products';
 
 const Accordion = ({ title, children, defaultOpen = false }) => {
   const [open, setOpen] = useState(defaultOpen);
   return (
-    <div style={{ borderBottom: '1px solid var(--border-subtle)' }}>
+    <div className="detail-accordion-item">
       <button
         type="button"
         onClick={() => setOpen(!open)}
         aria-expanded={open}
-        className="w-full flex items-center justify-between py-4 text-left"
+        className="w-full flex items-center justify-between py-4 text-left bg-transparent border-0 cursor-pointer"
       >
         <span className="font-display text-xl">{title}</span>
-        <motion.span animate={{ rotate: open ? 180 : 0 }} transition={{ duration: 0.25 }}>
-          <FiChevronDown />
-        </motion.span>
+        <span className="text-xs uppercase tracking-[0.16em] ink-brass">
+          {open ? '−' : '+'}
+        </span>
       </button>
       <AnimatePresence initial={false}>
         {open && (
@@ -45,7 +37,7 @@ const Accordion = ({ title, children, defaultOpen = false }) => {
             transition={{ duration: 0.3, ease: EASE }}
             className="overflow-hidden"
           >
-            <div className="pb-5 text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+            <div className="pb-5 text-sm leading-relaxed ink-soft">
               {children}
             </div>
           </motion.div>
@@ -67,6 +59,7 @@ const ProductDetail = () => {
   const [reviewForm, setReviewForm] = useState({ rating: 5, title: '', body: '' });
   const [submittingReview, setSubmittingReview] = useState(false);
   const [recentItems, setRecentItems] = useState([]);
+  const [relatedItems, setRelatedItems] = useState([]);
 
   const { user, isWished, toggleWishlist } = useAuth();
   const { addToCart } = useCart();
@@ -115,14 +108,79 @@ const ProductDetail = () => {
       .get(`/reviews/product/${product._id}`)
       .then((r) => setReviews(r.data))
       .catch(() => setReviews({ items: [], average: 0, count: 0 }));
-  }, [product?._id]);
+
+    const categoryId = product.category?._id || (typeof product.category === 'string' ? product.category : '');
+    const req = categoryId ? `/products?category=${encodeURIComponent(categoryId)}` : '/products';
+    api
+      .get(req)
+      .then((res) => {
+        const list = normalizeApiList(res.data).filter((item) => item._id !== product._id);
+        setRelatedItems(list.slice(0, 4));
+      })
+      .catch(() => setRelatedItems([]));
+  }, [product?._id, product?.category]);
+
+  useEffect(() => {
+    if (!product?.name) return undefined;
+    document.title = `${product.name} — AURENZA`;
+
+    const existing = document.getElementById('az-product-jsonld');
+    if (existing) existing.remove();
+
+    const gallery = getProductGalleryImages(product);
+    const activeVars = product.variants?.filter((v) => v.isActive) || [];
+    const availableCount = activeVars.length
+      ? activeVars.reduce((sum, v) => sum + Number(v.stock || 0), 0)
+      : Number(product.stock ?? 0);
+
+    const ld = {
+      '@context': 'https://schema.org',
+      '@type': 'Product',
+      name: product.name,
+      description: product.description || 'Small-batch workshop jewellery by AURENZA.',
+      sku: product.sku || product.slug || product._id,
+      image: gallery,
+      brand: {
+        '@type': 'Brand',
+        name: 'AURENZA',
+      },
+      offers: {
+        '@type': 'Offer',
+        priceCurrency: 'PKR',
+        price: Number(product.price || 0),
+        availability:
+          availableCount > 0
+            ? 'https://schema.org/InStock'
+            : 'https://schema.org/OutOfStock',
+        url: window.location.href,
+      },
+    };
+
+    if (reviews?.count > 0 && reviews?.average > 0) {
+      ld.aggregateRating = {
+        '@type': 'AggregateRating',
+        ratingValue: Number(reviews.average.toFixed(1)),
+        reviewCount: reviews.count,
+      };
+    }
+
+    const script = document.createElement('script');
+    script.id = 'az-product-jsonld';
+    script.type = 'application/ld+json';
+    script.text = JSON.stringify(ld);
+    document.head.appendChild(script);
+
+    return () => {
+      script.remove();
+    };
+  }, [product, reviews?.average, reviews?.count]);
 
   if (error) {
     return (
       <Page className="text-center">
-        <h1 className="text-3xl mb-3">We couldn’t find that piece</h1>
+        <h1 className="text-3xl mb-3">We couldn’t find that plate</h1>
         <Link to="/collections" className="btn-primary mt-4">
-          Back to the collection
+          Back to the catalogue
         </Link>
       </Page>
     );
@@ -131,11 +189,13 @@ const ProductDetail = () => {
   if (!product) {
     return (
       <Page className="grid md:grid-cols-2 gap-12 animate-pulse" aria-busy="true">
-        <div className="aspect-[4/5]" style={{ background: 'var(--bg-secondary)' }} />
+        <div className="aspect-[4/5] skeleton-block" />
         <div className="space-y-4">
-          {[40, 70, 30, 100, 90].map((w, i) => (
-            <div key={i} className="h-5" style={{ width: `${w}%`, background: 'var(--bg-tertiary)' }} />
-          ))}
+          <div className="h-5 w-2/5 skeleton-block" />
+          <div className="h-5 w-3/4 skeleton-block" />
+          <div className="h-5 w-1/3 skeleton-block" />
+          <div className="h-5 w-full skeleton-block" />
+          <div className="h-5 w-11/12 skeleton-block" />
         </div>
       </Page>
     );
@@ -174,7 +234,7 @@ const ProductDetail = () => {
         await navigator.share({ title: product.name, url: window.location.href });
       } else {
         await navigator.clipboard.writeText(window.location.href);
-        toast.success('Link copied to clipboard');
+        toast.success('Link copied to clipboard.');
       }
     } catch {
       // user cancelled share
@@ -206,8 +266,8 @@ const ProductDetail = () => {
 
   return (
     <Page className="pb-32 md:pb-24">
-      <nav className="text-xs uppercase tracking-widest mb-8" style={{ color: 'var(--text-muted)' }} aria-label="Breadcrumb">
-        <Link to="/collections" className="hover:underline">Collection</Link>
+      <nav className="text-xs uppercase tracking-[0.16em] mb-8 ink-soft" aria-label="Breadcrumb">
+        <Link to="/collections" className="hover:underline">Catalogue</Link>
         {product.category?.name && (
           <>
             {' / '}
@@ -218,9 +278,9 @@ const ProductDetail = () => {
         )}
       </nav>
 
-      <div className="grid md:grid-cols-2 gap-10 lg:gap-18">
+      <div className="grid md:grid-cols-2 gap-10 lg:gap-16">
         {/* Gallery */}
-        <div className="md:sticky self-start" style={{ top: 'calc(var(--nav-h, 96px) + 20px)' }}>
+        <div className="detail-sticky-gallery">
           <LightStage src={images[activeImg]} alt={product.name} />
           {images.length > 1 && (
             <div className="flex gap-3 mt-3 overflow-x-auto no-scrollbar">
@@ -230,13 +290,9 @@ const ProductDetail = () => {
                   key={i}
                   onClick={() => setActiveImg(i)}
                   aria-label={`Show image ${i + 1}`}
-                  className="relative w-20 h-24 shrink-0 overflow-hidden transition-opacity"
-                  style={{
-                    opacity: i === activeImg ? 1 : 0.6,
-                    border: i === activeImg ? '1.5px solid var(--text-primary)' : '1px solid var(--border-subtle)',
-                  }}
+                  className={`detail-thumb ${i === activeImg ? 'is-active' : ''}`}
                 >
-                  <img src={img} alt="" className="w-full h-full object-cover" loading="lazy" />
+                  <img src={img} alt="" width="80" height="96" referrerPolicy="no-referrer" className="w-full h-full object-cover" loading="lazy" />
                 </button>
               ))}
             </div>
@@ -255,22 +311,22 @@ const ProductDetail = () => {
               type="button"
               onClick={handleShare}
               aria-label="Share product"
-              className="inline-flex items-center gap-1.5 text-xs uppercase tracking-wider opacity-70 hover:opacity-100"
+              className="text-xs uppercase tracking-[0.14em] ink-soft hover:underline bg-transparent border-0 cursor-pointer"
             >
-              <FiShare2 size={14} /> Share
+              Share
             </button>
           </div>
 
           <h1 className="text-4xl md:text-5xl mb-3 leading-tight">{product.name}</h1>
 
           <div className="flex items-baseline gap-3 mb-6">
-            <p className="text-2xl font-semibold">Rs. {displayPrice.toLocaleString('en-PK')}</p>
+            <p className="text-2xl font-medium">Rs. {displayPrice.toLocaleString('en-PK')}</p>
             {compareAt > displayPrice && (
               <>
-                <span className="text-base line-through" style={{ color: 'var(--text-muted)' }}>
+                <span className="text-base line-through ink-muted">
                   Rs. {compareAt.toLocaleString('en-PK')}
                 </span>
-                <span className="label-caps">
+                <span className="specimen-stamp">
                   Save {Math.round(((compareAt - displayPrice) / compareAt) * 100)}%
                 </span>
               </>
@@ -279,9 +335,7 @@ const ProductDetail = () => {
 
           {hasActiveVariants && (
             <div className="mb-6">
-              <p className="text-xs uppercase tracking-widest mb-2.5" style={{ color: 'var(--text-muted)' }}>
-                Select option
-              </p>
+              <p className="label-caps mb-2.5">Select option</p>
               <div className="flex flex-wrap gap-2">
                 {activeVariants.map((v) => {
                   const selected = v.sku === selectedVariantSku;
@@ -291,22 +345,12 @@ const ProductDetail = () => {
                       type="button"
                       key={v.sku}
                       disabled={oos}
+                      aria-selected={selected}
                       onClick={() => {
                         setSelectedVariantSku(v.sku);
                         setQty(1);
                       }}
                       className="chip"
-                      style={
-                        selected
-                          ? {
-                              background: 'var(--text-primary)',
-                              color: 'var(--bg-primary)',
-                              borderColor: 'var(--text-primary)',
-                            }
-                          : oos
-                          ? { opacity: 0.4, textDecoration: 'line-through', cursor: 'not-allowed' }
-                          : undefined
-                      }
                     >
                       {v.name || v.sku}
                     </button>
@@ -314,7 +358,7 @@ const ProductDetail = () => {
                 })}
               </div>
               {selectedVariant && selectedVariant.stock > 0 && selectedVariant.stock <= 4 && (
-                <p className="text-xs mt-2" style={{ color: 'var(--danger)' }}>
+                <p className="text-xs mt-2 ink-oxblood">
                   Only {selectedVariant.stock} left in this option
                 </p>
               )}
@@ -322,29 +366,24 @@ const ProductDetail = () => {
           )}
 
           {displayStock <= 0 && (
-            <p className="mb-4 text-sm font-medium" style={{ color: 'var(--danger)' }}>
+            <p className="mb-4 text-sm font-medium ink-oxblood">
               Currently out of stock
             </p>
           )}
 
-          <p className="mb-8 leading-relaxed text-sm md:text-base" style={{ color: 'var(--text-secondary)' }}>
+          <p className="mb-8 leading-relaxed text-sm md:text-base ink-soft">
             {product.description}
           </p>
 
           <div className="flex items-stretch gap-3 mb-5">
-            <div
-              className="flex items-center"
-              style={{ border: '1px solid var(--border-strong)' }}
-              role="group"
-              aria-label="Quantity"
-            >
+            <div className="qty-stepper" role="group" aria-label="Quantity">
               <button
                 type="button"
                 onClick={() => setQty((q) => Math.max(1, q - 1))}
                 aria-label="Decrease quantity"
-                className="w-11 h-12 flex items-center justify-center"
+                className="w-11 h-11 flex items-center justify-center bg-transparent border-0 cursor-pointer"
               >
-                <FiMinus size={14} />
+                −
               </button>
               <span className="w-8 text-center text-sm font-medium" aria-live="polite">
                 {qty}
@@ -353,9 +392,9 @@ const ProductDetail = () => {
                 type="button"
                 onClick={() => setQty((q) => Math.min(10, Math.max(1, displayStock), q + 1))}
                 aria-label="Increase quantity"
-                className="w-11 h-12 flex items-center justify-center"
+                className="w-11 h-11 flex items-center justify-center bg-transparent border-0 cursor-pointer"
               >
-                <FiPlus size={14} />
+                +
               </button>
             </div>
 
@@ -365,67 +404,55 @@ const ProductDetail = () => {
               disabled={displayStock < 1}
               className="btn-primary flex-1"
             >
-              {added ? (
-                <>
-                  <FiCheck size={15} /> Added to bag
-                </>
-              ) : (
-                <>
-                  <FiShoppingBag size={15} /> {displayStock < 1 ? 'Sold out' : 'Add to bag'}
-                </>
-              )}
+              {added ? 'Added to bag ✓' : displayStock < 1 ? 'Sold out' : 'Add to bag'}
             </button>
 
             <button
               type="button"
               onClick={() => toggleWishlist(product._id)}
               aria-pressed={wished}
-              aria-label={wished ? 'Remove from wishlist' : 'Add to wishlist'}
-              className="btn-outline px-4"
+              aria-label={wished ? 'Remove from saved plates' : 'Save plate'}
+              className={`btn-outline px-4 ${wished ? 'ink-oxblood' : ''}`}
             >
-              <FiHeart
-                size={16}
-                fill={wished ? 'var(--champagne-gold)' : 'none'}
-                color={wished ? 'var(--champagne-gold)' : 'currentColor'}
-              />
+              {wished ? 'Saved' : 'Save'}
             </button>
           </div>
 
           {product.tryOnType && product.tryOnType !== 'none' && (
             <Link
               to={`/try-on?productId=${product._id}`}
-              className="group flex items-center justify-between p-4 mb-8 card-surface"
+              className="group flex items-center justify-between p-4 mb-8 paper-box"
             >
               <span>
                 <span className="block font-display text-xl">Try this piece virtually</span>
-                <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                  Preview on your own photo before ordering
+                <span className="text-xs ink-muted">
+                  Preview on your own portrait before ordering
                 </span>
               </span>
-              <span className="transition-transform group-hover:translate-x-1" style={{ color: 'var(--text-gold)' }}>
+              <span className="transition-transform group-hover:translate-x-1 ink-brass">
                 →
               </span>
             </Link>
           )}
 
-          <div style={{ borderTop: '1px solid var(--border-subtle)' }}>
+          <div className="border-t hairline-rule">
             <Accordion title="Details & Craft" defaultOpen>
-              <dl className="grid grid-cols-[120px_1fr] gap-y-2">
+              <dl className="plate-specs">
                 {product.material && (
                   <>
-                    <dt style={{ color: 'var(--text-muted)' }}>Material</dt>
+                    <dt>Material</dt>
                     <dd>{product.material}</dd>
                   </>
                 )}
                 {product.sku && (
                   <>
-                    <dt style={{ color: 'var(--text-muted)' }}>SKU</dt>
+                    <dt>SKU</dt>
                     <dd>{product.sku}</dd>
                   </>
                 )}
                 {product.category?.name && (
                   <>
-                    <dt style={{ color: 'var(--text-muted)' }}>Category</dt>
+                    <dt>Category</dt>
                     <dd>{product.category.name}</dd>
                   </>
                 )}
@@ -434,7 +461,7 @@ const ProductDetail = () => {
 
             <Accordion title="Care & Delivery">
               <ul className="space-y-1.5 list-disc pl-4">
-                <li>Dispatched in signature Aurenza gift packaging within 24–48 hours.</li>
+                <li>Dispatched in linen-wrapped workshop boxes within 24–48 hours.</li>
                 <li>Cash on Delivery &amp; Bank Transfer available nationwide across Pakistan.</li>
                 <li>Store away from perfume, water, and direct humidity to preserve the finish.</li>
               </ul>
@@ -448,13 +475,13 @@ const ProductDetail = () => {
               </p>
               <div className="space-y-3 mb-6">
                 {reviews.items.map((r) => (
-                  <article key={r._id} className="pt-3" style={{ borderTop: '1px solid var(--border-subtle)' }}>
+                  <article key={r._id} className="pt-3 border-t hairline-rule">
                     <p className="font-medium">
                       {'★'.repeat(r.rating)}
                       {'☆'.repeat(5 - r.rating)} {r.title}
                     </p>
                     <p className="mt-1">{r.body}</p>
-                    <p className="mt-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+                    <p className="mt-1 text-xs ink-muted">
                       {r.user?.name || 'Aurenza customer'} · {new Date(r.createdAt).toLocaleDateString()}
                     </p>
                   </article>
@@ -462,7 +489,7 @@ const ProductDetail = () => {
               </div>
 
               {user && (
-                <form onSubmit={submitReview} className="pt-4 space-y-3" style={{ borderTop: '1px solid var(--border-subtle)' }}>
+                <form onSubmit={submitReview} className="pt-4 space-y-3 border-t hairline-rule">
                   <p className="label-caps">Leave a review</p>
                   <div className="flex gap-2">
                     {[1, 2, 3, 4, 5].map((star) => (
@@ -470,8 +497,7 @@ const ProductDetail = () => {
                         type="button"
                         key={star}
                         onClick={() => setReviewForm((f) => ({ ...f, rating: star }))}
-                        className="text-lg"
-                        style={{ color: star <= reviewForm.rating ? 'var(--champagne-gold)' : 'var(--text-muted)' }}
+                        className={`star-btn ${star <= reviewForm.rating ? 'is-active' : ''}`}
                         aria-label={`Rate ${star} stars`}
                       >
                         ★
@@ -486,7 +512,7 @@ const ProductDetail = () => {
                   />
                   <textarea
                     rows={3}
-                    placeholder="Share how this piece feels and looks…"
+                    placeholder="Share how this piece feels and wears…"
                     value={reviewForm.body}
                     onChange={(e) => setReviewForm((f) => ({ ...f, body: e.target.value }))}
                     className="w-full px-3 py-2 text-sm"
@@ -501,29 +527,35 @@ const ProductDetail = () => {
         </motion.div>
       </div>
 
+      {relatedItems.length > 0 && (
+        <section className="mt-20 pt-12 border-t hairline-rule">
+          <p className="label-caps mb-2">Companion Plates</p>
+          <h2 className="text-3xl mb-8">Related pieces</h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-5">
+            {relatedItems.map((item, idx) => (
+              <ProductCard key={item._id} product={item} index={idx} uniform />
+            ))}
+          </div>
+        </section>
+      )}
+
       {recentItems.length > 0 && (
-        <section className="mt-20 pt-12" style={{ borderTop: '1px solid var(--border-subtle)' }}>
-          <p className="label-caps mb-2">Recently viewed</p>
-          <h2 className="text-3xl mb-8">Pieces you explored</h2>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-5">
-            {recentItems.map((item) => (
-              <ProductCard key={item._id} product={item} />
+        <section className="mt-16 pt-12 border-t hairline-rule">
+          <p className="label-caps mb-2">Recently Read</p>
+          <h2 className="text-3xl mb-8">Pieces you inspected</h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-5">
+            {recentItems.map((item, idx) => (
+              <ProductCard key={item._id} product={item} index={idx} uniform />
             ))}
           </div>
         </section>
       )}
 
       {/* Mobile sticky buy bar */}
-      <div
-        className="md:hidden fixed bottom-0 inset-x-0 z-30 p-4 flex items-center gap-4 backdrop-blur-md"
-        style={{
-          background: 'var(--surface-overlay)',
-          borderTop: '1px solid var(--border-subtle)',
-        }}
-      >
+      <div className="md:hidden detail-mobile-bar">
         <div>
-          <p className="text-xs uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>Total</p>
-          <p className="text-base font-semibold">Rs. {(displayPrice * qty).toLocaleString('en-PK')}</p>
+          <p className="text-xs font-medium ink-soft">Total</p>
+          <p className="text-base font-medium">Rs. {(displayPrice * qty).toLocaleString('en-PK')}</p>
         </div>
         <button
           type="button"

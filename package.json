@@ -1,0 +1,16 @@
+{
+  "name": "aurenza-ecommerce",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "aurenza-backend",
+    "aurenza-frontend"
+  ],
+  "scripts": {
+    "dev": "npm run build:frontend && node aurenza-backend/src/server.js",
+    "build": "npm run build:frontend",
+    "build:frontend": "npm run build --workspace=aurenza-frontend",
+    "start": "node aurenza-backend/src/server.js",
+    "lint": "npm run check --workspace=aurenza-backend"
+  }
+}

@@ -1,116 +1,74 @@
-import { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import {
-  FiArrowRight,
-  FiAward,
-  FiCamera,
-  FiCreditCard,
-  FiGift,
-  FiHeart,
-  FiShield,
-  FiTruck,
-} from 'react-icons/fi';
 
 import api from '../api/axios';
 import ProductCard from '../components/ProductCard';
 import { ProductGridSkeleton } from '../components/ui/Primitives';
-import { STORE_IMAGES, getProductImageSrc, normalizeImage } from '../utils/productImages';
-import LookbookHero from '../components/lookbook/LookbookHero';
+import {
+  INDEX_CATEGORIES,
+  filterProductsByIndex,
+  getProductCategoryKey,
+} from '../utils/cataloguePlates';
+import { normalizeApiList } from '../utils/normalizeApiList';
+import {
+  ATELIER_EASE,
+  VIEWPORT_ONCE,
+  folioClipReveal,
+  folioFadeUp,
+  getStaggerDelay,
+} from '../utils/motionPresets';
 
-const HERO_IMAGE = STORE_IMAGES.hero;
-const EDITORIAL_IMAGE = STORE_IMAGES.editorial;
+const HERO_PLATE_IMAGE = '/assets/aurenza-hero-necklace-pearls.webp';
+const MAKERS_PORTRAIT = '/assets/aurenza-editorial-jewellery-styling.webp';
 
-const CATEGORY_FALLBACKS = [
-  { name: 'Earrings', note: 'Little details. Big impact.', image: '/assets/category-earrings-banner.webp' },
-  { name: 'Necklaces', note: 'The finishing touch.', image: '/assets/category-necklaces-banner.webp' },
-  { name: 'Bracelets', note: 'Made to be layered.', image: '/assets/category-bracelets-banner.webp' },
-  { name: 'Jewellery Sets', note: 'For the moments that matter.', image: '/assets/category-sets-banner.webp' },
+const BENCH_SCRAPBOOK = [
+  {
+    src: '/assets/jewellery_solstice_pendant_1796451477988.jpg',
+    stamp: 'Bench study 01 · Casting',
+    note: 'Sun crest wax carved twice until the coin edge sat sharp under thumb.',
+    tiltClass: 'tilt-1',
+    targetRotate: -1.6,
+  },
+  {
+    src: '/assets/pearl-drop-earrings.webp',
+    stamp: 'Bench study 02 · Matching',
+    note: 'Pairing baroque freshwater drops takes a whole morning by north window light.',
+    tiltClass: 'tilt-2',
+    targetRotate: 1.3,
+  },
+  {
+    src: '/assets/golden-hour-bangles.webp',
+    stamp: 'Bench study 03 · Satin buff',
+    note: 'Fine brass wire brush takes down the mirror shine to warm kitchen-butter gold.',
+    tiltClass: 'tilt-3',
+    targetRotate: -0.9,
+  },
+  {
+    src: '/assets/jewellery_bridal_kundan_set_1796451479940.jpg',
+    stamp: 'Bench study 04 · Foil bezel',
+    note: 'Pure 24k foil tucked tight around uncut polki so stones never rattle.',
+    tiltClass: 'tilt-4',
+    targetRotate: 1.7,
+  },
 ];
-
-const OCCASIONS = [
-  { key: 'eid', name: 'Eid Edit', note: 'For the family photographs', image: STORE_IMAGES.eid },
-  { key: 'mehndi', name: 'Mehndi', note: 'Colour, sparkle, celebration', image: STORE_IMAGES.mehndi },
-  { key: 'nikkah', name: 'Nikkah', note: 'A little something timeless', image: STORE_IMAGES.nikkah },
-  { key: 'wedding', name: 'Wedding Guest', note: 'Arrive beautifully finished', image: STORE_IMAGES.wedding },
-];
-
-const TRUST_ITEMS = [
-  { Icon: FiAward, title: 'Thoughtful design', note: 'Chosen for the details' },
-  { Icon: FiTruck, title: 'Nationwide dispatch', note: 'Tracked delivery across Pakistan' },
-  { Icon: FiCreditCard, title: 'Flexible payments', note: 'Cash on delivery & bank transfer' },
-  { Icon: FiShield, title: 'Shopping made simple', note: 'Clear product & order details' },
-];
-
-const toList = (data) => {
-  if (Array.isArray(data)) return data;
-  if (Array.isArray(data?.products)) return data.products;
-  if (Array.isArray(data?.categories)) return data.categories;
-  if (Array.isArray(data?.data)) return data.data;
-  if (Array.isArray(data?.data?.products)) return data.data.products;
-  if (Array.isArray(data?.data?.categories)) return data.data.categories;
-  return [];
-};
-
-const getCategoryId = (product) => {
-  const category = product?.category;
-  if (category && typeof category === 'object') return category._id || category.id || '';
-  return category || '';
-};
-
-const ArrowLink = ({ to, children }) => (
-  <Link to={to} className="az-text-link">
-    {children}
-    <FiArrowRight size={14} aria-hidden="true" />
-  </Link>
-);
-
-const SectionHeader = ({ eyebrow, title, note, to, linkText = 'Explore all', id }) => (
-  <div className="az-section-head">
-    <div>
-      <p className="label-caps">{eyebrow}</p>
-      <h2 id={id} className="az-section-title">{title}</h2>
-      {note && <p className="az-section-note">{note}</p>}
-    </div>
-    {to && <ArrowLink to={to}>{linkText}</ArrowLink>}
-  </div>
-);
-
-const TrustStrip = memo(function TrustStrip() {
-  return (
-    <section className="az-trust-row" aria-label="Why shop Aurenza">
-      {TRUST_ITEMS.map(({ Icon, title, note }) => (
-        <div className="az-trust-item" key={title}>
-          <span className="az-trust-icon">
-            <Icon size={18} strokeWidth={1.5} aria-hidden="true" />
-          </span>
-          <span>
-            <span className="az-trust-title block">{title}</span>
-            <span className="az-trust-text block">{note}</span>
-          </span>
-        </div>
-      ))}
-    </section>
-  );
-});
 
 const Home = () => {
   const [products, setProducts] = useState([]);
-  const [categories, setCategories] = useState([]);
   const [status, setStatus] = useState('loading');
   const [attempt, setAttempt] = useState(0);
-  const [activeCategory, setActiveCategory] = useState('');
+  const [activeIndex, setActiveIndex] = useState('all');
   const [storeContent, setStoreContent] = useState([]);
+
+  useEffect(() => {
+    document.title = 'AURENZA — The Atelier Catalogue';
+  }, []);
 
   useEffect(() => {
     api
       .get('/content')
-      .then((r) => setStoreContent(Array.isArray(r.data) ? r.data : []))
+      .then((r) => setStoreContent(normalizeApiList(r.data)))
       .catch(() => setStoreContent([]));
-  }, []);
-
-  useEffect(() => {
-    document.title = 'Aurenza | Jewellery for your moments';
   }, []);
 
   useEffect(() => {
@@ -120,30 +78,26 @@ const Home = () => {
 
     const load = async () => {
       try {
-        const [featuredResult, allResult, categoryResult] = await Promise.all([
+        const [featuredResult, allResult] = await Promise.all([
           api.get('/products?featured=true', { signal: controller.signal }).catch(() => null),
           api.get('/products', { signal: controller.signal }),
-          api.get('/categories', { signal: controller.signal }).catch(() => null),
         ]);
 
         if (!active || controller.signal.aborted) return;
 
-        const featured = toList(featuredResult?.data);
-        const all = toList(allResult?.data);
-        const categoryList = toList(categoryResult?.data);
-
-        const productIds = new Set(featured.map((p) => p?._id || p?.id));
-        const remaining = all.filter((p) => {
+        const featured = normalizeApiList(featuredResult?.data);
+        const all = normalizeApiList(allResult?.data);
+        const ids = new Set(featured.map((p) => p?._id || p?.id));
+        const rest = all.filter((p) => {
           const id = p?._id || p?.id;
-          return !id || !productIds.has(id);
+          return !id || !ids.has(id);
         });
 
-        setProducts([...featured, ...remaining]);
-        setCategories(categoryList);
+        setProducts([...featured, ...rest]);
         setStatus('ready');
-      } catch (error) {
+      } catch (err) {
         if (!active || controller.signal.aborted) return;
-        console.error('Unable to load Aurenza products:', error);
+        console.error('Unable to load catalogue plates:', err);
         setStatus('error');
       }
     };
@@ -157,335 +111,408 @@ const Home = () => {
 
   const retry = useCallback(() => setAttempt((v) => v + 1), []);
 
-  const categoryItems = useMemo(() => {
-    if (!categories.length) return CATEGORY_FALLBACKS;
-    return categories.slice(0, 4).map((category, index) => {
-      const matching = products.filter(
-        (p) => getCategoryId(p) === (category?._id || category?.id)
-      );
-      const fallback = CATEGORY_FALLBACKS[index % CATEGORY_FALLBACKS.length];
-      const cover =
-        normalizeImage(category?.image) ||
-        fallback.image ||
-        matching.map((p) => getProductImageSrc(p)).find(Boolean) ||
-        STORE_IMAGES.earrings;
-
-      return {
-        ...category,
-        name: category?.name || fallback.name,
-        note: matching.length ? `${matching.length} pieces to discover` : 'Explore the edit',
-        image: cover,
-      };
+  const countsByIndex = useMemo(() => {
+    const counts = { all: products.length, rings: 0, necklaces: 0, earrings: 0, bracelets: 0, sets: 0 };
+    products.forEach((p) => {
+      const key = getProductCategoryKey(p);
+      if (counts[key] !== undefined) counts[key] += 1;
     });
-  }, [categories, products]);
+    return counts;
+  }, [products]);
 
-  const categoryTabs = useMemo(() => {
-    const usedIds = new Set(products.map(getCategoryId));
-    return categories.filter((c) => usedIds.has(c?._id || c?.id)).slice(0, 4);
-  }, [categories, products]);
-
-  const featuredProducts = useMemo(() => {
-    const list = activeCategory
-      ? products.filter((p) => getCategoryId(p) === activeCategory)
-      : products;
-    return list.slice(0, 8);
-  }, [products, activeCategory]);
-
-  const classicHero = (
-    <section className="az-hero">
-      <div className="az-hero-inner">
-        <motion.div
-          className="az-hero-copy"
-          initial={{ opacity: 0, y: 18 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
-        >
-          <p className="label-caps az-hero-kicker">The Aurenza edit</p>
-          <h1 className="az-hero-title">
-            Jewellery<br />for your<br /><em>moments.</em>
-          </h1>
-          <p className="az-hero-lead">
-            The finishing touch that makes a moment feel like yours. Discover
-            thoughtfully chosen pieces for everyday elegance, celebrations and
-            everything in between.
-          </p>
-          <div className="az-hero-ctas">
-            <Link to="/collections" className="btn-primary">
-              Shop the collection <FiArrowRight size={15} />
-            </Link>
-            <Link to="/combos" className="btn-outline">
-              Shop occasion sets
-            </Link>
-          </div>
-          <div className="az-hero-note">
-            <span><FiHeart size={13} aria-hidden="true" /> Made to be worn and loved</span>
-            <span><FiGift size={13} aria-hidden="true" /> Easy gifting</span>
-          </div>
-        </motion.div>
-
-        <motion.div
-          className="az-hero-visual"
-          initial={{ opacity: 0, scale: 0.985 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ duration: 0.8, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
-        >
-          <div className="az-hero-image">
-            <img
-              src={HERO_IMAGE}
-              alt="Gold jewellery in warm natural light"
-              fetchPriority="high"
-              decoding="async"
-            />
-            <span className="az-image-caption">The details make the moment</span>
-          </div>
-          <div className="az-hero-stamp" aria-label="Designed for your moments">
-            <small>Designed for</small>
-            <strong>Your</strong>
-            <strong>moments</strong>
-            <small>Curated Edit</small>
-          </div>
-        </motion.div>
-      </div>
-    </section>
+  const visiblePlates = useMemo(
+    () => filterProductsByIndex(products, activeIndex).slice(0, 8),
+    [products, activeIndex]
   );
 
   return (
-    <main id="main" className="az-home">
+    <main id="main" className="catalogue-main">
       {storeContent
         .filter((c) => c.key === 'homepage-announcement' && c.isPublished && c.body)
         .map((c) => (
-          <div
+          <motion.div
             key={c._id}
-            className="px-5 py-3 text-center text-sm"
-            style={{ background: 'var(--bg-secondary)', borderBottom: '1px solid var(--border-subtle)' }}
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.45, ease: ATELIER_EASE }}
+            className="catalogue-announcement"
           >
-            {c.title && <strong className="mr-2">{c.title}</strong>}
-            {c.body}
-          </div>
+            {c.title && (
+              <strong className="mr-2 uppercase tracking-[0.16em] ink-oxblood">
+                {c.title}
+              </strong>
+            )}
+            <span>{c.body}</span>
+          </motion.div>
         ))}
 
-      <LookbookHero fallback={classicHero} />
+      {/* 1. Asymmetric Offset Editorial Hero */}
+      <section className="catalogue-hero" aria-label="Workshop frontispiece">
+        <div className="catalogue-hero-copy">
+          <motion.div
+            initial={{ scaleX: 0 }}
+            animate={{ scaleX: 1 }}
+            transition={{ duration: 0.72, ease: ATELIER_EASE }}
+            className="catalogue-hero-rule"
+          />
 
-      <div className="px-0 md:px-8">
-        <TrustStrip />
-      </div>
+          <motion.div
+            className="catalogue-hero-issue"
+            variants={folioFadeUp}
+            initial="hidden"
+            animate="visible"
+            custom={0.05}
+          >
+            <span className="specimen-stamp">Issue IV · Lahore bench archive</span>
+            <span className="label-caps">2026 Edition</span>
+          </motion.div>
 
-      <section className="az-section" aria-labelledby="category-heading">
-        <SectionHeader
-          eyebrow="Find your style"
-          title="A little something for every you."
-          id="category-heading"
-          note="Start with the pieces you reach for most, then find the ones that make an entrance."
-          to="/collections"
-          linkText="View all jewellery"
-        />
-        <div className="az-category-grid">
-          {categoryItems.map((category, index) => {
-            const categoryId = category?._id || category?.id;
+          <motion.h1
+            className="catalogue-hero-title"
+            variants={folioFadeUp}
+            initial="hidden"
+            animate="visible"
+            custom={0.14}
+          >
+            Gold shaped by hand, <em>measured</em> for quiet <em>weight.</em>
+          </motion.h1>
+
+          <motion.p
+            className="catalogue-hero-lead"
+            variants={folioFadeUp}
+            initial="hidden"
+            animate="visible"
+            custom={0.22}
+          >
+            A printed-style record of small-batch brass, pearl, and polki kundan pieces made at our Lahore workbench. Each plate notes its alloy, gram weight, and how it sits on the body.
+          </motion.p>
+
+          <motion.a
+            href="#plates-index"
+            className="catalogue-hero-link"
+            variants={folioFadeUp}
+            initial="hidden"
+            animate="visible"
+            custom={0.3}
+          >
+            <span>Browse the plates</span>
+            <span aria-hidden="true">→</span>
+          </motion.a>
+        </div>
+
+        <figure className="catalogue-hero-plate">
+          <motion.div
+            className="catalogue-hero-frame"
+            variants={folioClipReveal}
+            initial="hidden"
+            animate="visible"
+            custom={0.12}
+          >
+            <img
+              src={HERO_PLATE_IMAGE}
+              alt="Freshwater pearl collar and brushed gold drop earrings laid on cotton cloth"
+              width="1200"
+              height="1296"
+              fetchpriority="high"
+              decoding="async"
+            />
+          </motion.div>
+          <motion.figcaption
+            className="catalogue-caption-overlap"
+            initial={{ opacity: 0, y: 18 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.62, delay: 0.34, ease: ATELIER_EASE }}
+          >
+            <span className="specimen-stamp block mb-1">Frontispiece · Plate 00</span>
+            Freshwater pearl strands beside brushed 18k drops, photographed in late afternoon window light before boxing.
+          </motion.figcaption>
+        </figure>
+      </section>
+
+      {/* 2. Numbered Index Strip */}
+      <section id="plates-index" className="index-strip-band scroll-mt-16" aria-label="Catalogue index">
+        <div className="index-strip no-scrollbar" role="group" aria-label="Filter plates by index">
+          {INDEX_CATEGORIES.map((item) => {
+            const isActive = activeIndex === item.key;
             return (
-              <Link
-                key={categoryId || category.name}
-                className="az-category-card"
-                to={
-                  categoryId
-                    ? `/collections?category=${encodeURIComponent(categoryId)}`
-                    : '/collections'
-                }
+              <button
+                key={item.key}
+                type="button"
+                className="index-tab"
+                aria-pressed={isActive}
+                onClick={() => setActiveIndex(item.key)}
               >
-                <div className="az-category-photo">
-                  <img src={category.image} alt={category.name} loading="lazy" decoding="async" />
-                  <span className="az-category-index">0{index + 1} / 04</span>
-                </div>
-                <div className="az-category-label">
-                  <div>
-                    <strong>{category.name}</strong>
-                    <span>{category.note}</span>
-                  </div>
-                  <span className="az-category-arrow">
-                    <FiArrowRight size={15} aria-hidden="true" />
-                  </span>
-                </div>
-              </Link>
+                <span className="index-tab-num">{item.number}</span>
+                <span className="index-tab-name">{item.label}</span>
+                <span className="index-tab-count">
+                  ({countsByIndex[item.key] ?? 0})
+                </span>
+                {isActive && (
+                  <motion.span
+                    layoutId="index-active-rule"
+                    className="index-tab-active-rule"
+                    transition={{ duration: 0.32, ease: ATELIER_EASE }}
+                    aria-hidden="true"
+                  />
+                )}
+              </button>
             );
           })}
         </div>
       </section>
 
-      <section className="az-featured" aria-labelledby="featured-heading">
-        <div className="az-section">
-          <SectionHeader
-            eyebrow="Consider this your sign"
-            title="Pieces worth a second look."
-            id="featured-heading"
-            note="A considered selection of customer favourites and new finds."
-            to="/collections"
-            linkText="Shop all pieces"
-          />
+      {/* 3. Uneven Grid of Numbered Specimen Plates */}
+      <section className="catalogue-wrap" aria-labelledby="plates-heading">
+        <motion.div
+          className="catalogue-section-head"
+          variants={folioFadeUp}
+          initial="hidden"
+          whileInView="visible"
+          viewport={VIEWPORT_ONCE}
+          custom={0}
+        >
+          <div>
+            <p className="specimen-stamp">Specimen plates</p>
+            <h2 id="plates-heading">
+              Numbered <em>works</em> from the current bench run.
+            </h2>
+            <p className="catalogue-section-note">
+              Every piece carries its own workshop plate, alloy composition, gram scale weight, and honest clasp size.
+            </p>
+          </div>
+          <Link to="/collections" className="catalogue-hero-link">
+            <span>Open full archive</span>
+            <span aria-hidden="true">→</span>
+          </Link>
+        </motion.div>
 
-          {categoryTabs.length > 1 && (
-            <div className="az-tabs" role="tablist" aria-label="Filter featured products">
-              <button
-                type="button"
-                className="chip"
-                role="tab"
-                aria-selected={!activeCategory}
-                onClick={() => setActiveCategory('')}
-              >
-                Everything
-              </button>
-              {categoryTabs.map((category) => {
-                const categoryId = category?._id || category?.id;
-                return (
-                  <button
-                    type="button"
-                    key={categoryId}
-                    className="chip"
-                    role="tab"
-                    aria-selected={activeCategory === categoryId}
-                    onClick={() => setActiveCategory(categoryId)}
-                  >
-                    {category.name}
-                  </button>
-                );
-              })}
-            </div>
-          )}
+        {status === 'loading' && (
+          <ProductGridSkeleton count={4} cols="grid-cols-1 md:grid-cols-2 lg:grid-cols-4" />
+        )}
 
-          {status === 'loading' && (
-            <div className="mt-8">
-              <ProductGridSkeleton count={4} cols="grid-cols-2 md:grid-cols-4" />
-            </div>
-          )}
+        {status === 'error' && (
+          <div className="py-14 px-6 paper-box" role="alert">
+            <p className="mb-4 ink-soft">
+              The workshop ledger is taking a moment to respond.
+            </p>
+            <button type="button" className="btn-outline" onClick={retry}>
+              Reload plates
+            </button>
+          </div>
+        )}
 
-          {status === 'error' && (
-            <div className="py-14 text-center" role="alert">
-              <p className="mb-4" style={{ color: 'var(--text-secondary)' }}>
-                Our collection is taking a moment to load.
-              </p>
-              <button type="button" className="btn-outline" onClick={retry}>
-                Try again
-              </button>
-            </div>
-          )}
+        {status === 'ready' && visiblePlates.length > 0 && (
+          <motion.div
+            key={activeIndex}
+            initial={{ opacity: 0.35, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.38, ease: ATELIER_EASE }}
+            className="plate-grid"
+          >
+            {visiblePlates.map((product, index) => (
+              <ProductCard
+                key={product?._id || product?.id || `plate-${index}`}
+                product={product}
+                index={index}
+              />
+            ))}
+          </motion.div>
+        )}
 
-          {status === 'ready' && featuredProducts.length > 0 && (
-            <div className="az-product-grid mt-8">
-              {featuredProducts.map((product, index) => (
-                <ProductCard
-                  key={product?._id || product?.id || `product-${index}`}
-                  product={product}
-                />
-              ))}
-            </div>
-          )}
+        {status === 'ready' && visiblePlates.length === 0 && (
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.35, ease: ATELIER_EASE }}
+            className="py-12 px-6 paper-box"
+          >
+            <p className="font-display text-3xl mb-2">No plates filed under that index yet.</p>
+            <p className="text-sm mb-5 ink-soft">
+              Return to all plates or inspect bespoke sets in the occasion ledger.
+            </p>
+            <button type="button" className="btn-primary" onClick={() => setActiveIndex('all')}>
+              Show all plates
+            </button>
+          </motion.div>
+        )}
+      </section>
 
-          {status === 'ready' && featuredProducts.length === 0 && (
-            <div className="py-14 text-center">
-              <p style={{ color: 'var(--text-secondary)' }}>New pieces are on their way.</p>
-              <Link to="/collections" className="az-text-link mt-4">
-                Explore the collection <FiArrowRight size={14} />
-              </Link>
-            </div>
-          )}
+      {/* 4. Full-Bleed Pull-Quote Section */}
+      <section className="pull-quote-band" aria-label="Workshop note on balance">
+        <div className="pull-quote-inner">
+          <motion.div
+            variants={folioFadeUp}
+            initial="hidden"
+            whileInView="visible"
+            viewport={VIEWPORT_ONCE}
+            custom={0}
+          >
+            <p className="label-caps">Bench Rule 03</p>
+            <p className="pull-quote-note">
+              Recorded during trial fittings for Zara and Meher, spring batch.
+            </p>
+          </motion.div>
+
+          <div>
+            <motion.blockquote
+              className="pull-quote-text"
+              variants={folioFadeUp}
+              initial="hidden"
+              whileInView="visible"
+              viewport={VIEWPORT_ONCE}
+              custom={0.1}
+            >
+              “A good clasp should feel like a <em>quiet promise</em>—noticed once at dawn, <em>forgotten</em> until you unfasten it at night.”
+            </motion.blockquote>
+
+            <motion.div
+              className="pull-quote-cite"
+              variants={folioFadeUp}
+              initial="hidden"
+              whileInView="visible"
+              viewport={VIEWPORT_ONCE}
+              custom={0.2}
+            >
+              <span>Balance &amp; counterweight standard · Lahore workshop</span>
+              <div className="flex flex-wrap gap-6">
+                <Link
+                  to="/lookbook"
+                  className="catalogue-hero-link catalogue-hero-link--on-green"
+                >
+                  <span>Inspect 3D tray</span>
+                  <span aria-hidden="true">→</span>
+                </Link>
+                <Link
+                  to="/try-on"
+                  className="catalogue-hero-link catalogue-hero-link--on-green"
+                >
+                  <span>Try portrait scale</span>
+                  <span aria-hidden="true">→</span>
+                </Link>
+              </div>
+            </motion.div>
+          </div>
         </div>
       </section>
 
-      <section className="az-section" aria-label="Aurenza design philosophy">
-        <div className="az-editorial">
-          <div className="az-editorial-image">
+      {/* 5. "From the bench" Tilted Scrapbook */}
+      <section className="bench-scrapbook" aria-labelledby="bench-heading">
+        <div className="catalogue-wrap">
+          <motion.div
+            className="catalogue-section-head"
+            variants={folioFadeUp}
+            initial="hidden"
+            whileInView="visible"
+            viewport={VIEWPORT_ONCE}
+            custom={0}
+          >
+            <div>
+              <p className="specimen-stamp">From the bench</p>
+              <h2 id="bench-heading">
+                Process notes, <em>scratches</em>, and wet clay proofs.
+              </h2>
+              <p className="catalogue-section-note">
+                Snapshots taped to the cutting table between casting, silk knotting, and hand buffing.
+              </p>
+            </div>
+            <Link to="/build-your-bundle" className="catalogue-hero-link">
+              <span>Assemble a box</span>
+              <span aria-hidden="true">→</span>
+            </Link>
+          </motion.div>
+
+          <div className="bench-grid">
+            {BENCH_SCRAPBOOK.map((entry, idx) => (
+              <motion.figure
+                key={entry.stamp}
+                className={`bench-card m-0 ${entry.tiltClass}`}
+                initial={{ opacity: 0, y: 22, rotate: entry.targetRotate * 1.9 }}
+                whileInView={{ opacity: 1, y: 0, rotate: entry.targetRotate }}
+                whileHover={{ y: -4, rotate: 0, transition: { duration: 0.25, ease: ATELIER_EASE } }}
+                viewport={VIEWPORT_ONCE}
+                transition={{ duration: 0.62, delay: getStaggerDelay(idx, 0.08, 0.32), ease: ATELIER_EASE }}
+              >
+                <div className="bench-photo">
+                  <img
+                    src={entry.src}
+                    alt={entry.note}
+                    width="480"
+                    height="528"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                </div>
+                <span className="bench-stamp">{entry.stamp}</span>
+                <figcaption className="bench-note">{entry.note}</figcaption>
+              </motion.figure>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* 6. Maker's Note & Handwritten Signature */}
+      <section className="catalogue-wrap" aria-labelledby="makers-heading">
+        <div className="makers-letter">
+          <motion.div
+            className="makers-letter-copy"
+            variants={folioFadeUp}
+            initial="hidden"
+            whileInView="visible"
+            viewport={VIEWPORT_ONCE}
+            custom={0}
+          >
+            <p className="specimen-stamp">A word from the maker</p>
+            <h2 id="makers-heading">
+              Why we keep editions <em>small</em> and labelled by weight.
+            </h2>
+            <p className="makers-letter-body">
+              Most jewellery online hides behind bright lighting and vague names. In our workshop off Gulberg, we weigh every pair of jhumkas on a brass scale before we ever photograph them, because four extra grams makes the difference between wearing earrings all evening or slipping them into a handbag by nine.
+            </p>
+            <p className="makers-letter-body mt-4">
+              Each piece in this catalogue is cast in short runs, satin-finished by hand so the 18k and 22k gold tones never glare like plastic, and packed in unbleached cotton pouches with a hand-stamped plate card. If a chain length feels off by an inch, send it back within seven days and we will solder a fresh extender for you.
+            </p>
+
+            <div className="overflow-hidden">
+              <motion.p
+                className="makers-signature"
+                initial={{ opacity: 0, clipPath: 'inset(0% 92% 0% 0%)' }}
+                whileInView={{ opacity: 1, clipPath: 'inset(0% 0% 0% 0%)' }}
+                viewport={{ once: true, amount: 'some' }}
+                transition={{ duration: 0.9, delay: 0.12, ease: ATELIER_EASE }}
+              >
+                Zainab Tariq
+              </motion.p>
+            </div>
+            <p className="label-caps">Head bench jeweller · Lahore</p>
+
+            <div className="mt-7 flex flex-wrap gap-3">
+              <Link to="/combos" className="btn-primary">
+                View occasion suites
+              </Link>
+              <Link to="/track-order" className="btn-outline">
+                Track a parcel
+              </Link>
+            </div>
+          </motion.div>
+
+          <motion.figure
+            className="makers-portrait m-0"
+            variants={folioClipReveal}
+            initial="hidden"
+            whileInView="visible"
+            viewport={VIEWPORT_ONCE}
+            custom={0.1}
+          >
             <img
-              src={EDITORIAL_IMAGE}
-              alt="Gold jewellery styled in a soft, sunlit setting"
+              src={MAKERS_PORTRAIT}
+              alt="Detail study of hand-set pearls and antique gold finishing in the Aurenza studio"
+              width="860"
+              height="1075"
               loading="lazy"
               decoding="async"
             />
-          </div>
-          <div className="az-editorial-copy">
-            <p className="label-caps">Wear the feeling</p>
-            <h2>Not just what you wear. How it makes you feel.</h2>
-            <p>
-              From everyday favourites to celebration-ready details, Aurenza is
-              about finding the pieces that feel like you — personal, expressive
-              and easy to make your own.
-            </p>
-            <Link to="/collections" className="btn-primary">
-              Find your next favourite <FiArrowRight size={15} />
-            </Link>
-          </div>
+          </motion.figure>
         </div>
-      </section>
-
-      <section className="az-section" aria-labelledby="occasion-heading">
-        <SectionHeader
-          eyebrow="Made for the calendar — and the unplanned"
-          title="Dress the occasion."
-          id="occasion-heading"
-          note="The right set has a way of bringing the whole look together."
-          to="/combos"
-          linkText="Explore all sets"
-        />
-        <div className="az-occasion-grid">
-          {OCCASIONS.map((occasion) => (
-            <Link
-              to={`/combos?event=${encodeURIComponent(occasion.key)}`}
-              key={occasion.key}
-              className="az-occasion-card"
-            >
-              <img
-                src={occasion.image}
-                alt={`${occasion.name} jewellery edit`}
-                loading="lazy"
-                decoding="async"
-              />
-              <span className="az-occasion-info">
-                <strong>{occasion.name}</strong>
-                <span>{occasion.note}</span>
-              </span>
-            </Link>
-          ))}
-        </div>
-      </section>
-
-      <section className="az-section" aria-label="Personalised shopping">
-        <div className="az-service-grid">
-          <div className="az-service-card az-service-tryon">
-            <span className="az-service-icon">
-              <FiCamera size={19} aria-hidden="true" />
-            </span>
-            <p className="label-caps">A little preview</p>
-            <h3>Try it on, your way.</h3>
-            <p>
-              Explore our virtual try-on experience and preview selected pieces
-              on your own photo before deciding.
-            </p>
-            <ArrowLink to="/try-on">Explore virtual try-on</ArrowLink>
-          </div>
-
-          <div className="az-service-card az-service-bundle">
-            <span className="az-service-icon">
-              <FiGift size={19} aria-hidden="true" />
-            </span>
-            <p className="label-caps">Your own combination</p>
-            <h3>Build a set that feels like you.</h3>
-            <p>
-              Mix your favourite pieces into one look. Make gifting more
-              personal or give your occasion outfit a finishing touch.
-            </p>
-            <ArrowLink to="/build-your-bundle">Build your bundle</ArrowLink>
-          </div>
-        </div>
-      </section>
-
-      <section className="az-newsletter" aria-label="Discover Aurenza">
-        <p className="label-caps">The Aurenza edit</p>
-        <h2>Find the detail that feels like you.</h2>
-        <p>
-          Explore thoughtful pieces, occasion edits and easy combinations — all
-          in one place.
-        </p>
-        <Link to="/collections" className="az-text-link">
-          Discover the collection <FiArrowRight size={14} />
-        </Link>
       </section>
     </main>
   );

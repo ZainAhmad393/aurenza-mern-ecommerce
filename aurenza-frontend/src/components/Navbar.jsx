@@ -1,31 +1,104 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { FiHeart, FiShoppingBag, FiUser, FiMenu, FiX, FiSearch } from 'react-icons/fi';
-import ThemeToggle from './ThemeToggle';
+import { AnimatePresence, motion, useMotionValueEvent, useScroll, useSpring } from 'framer-motion';
+import api from '../api/axios';
 import BagDrawer from './BagDrawer';
 import SearchOverlay from './SearchOverlay';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
+import { STORE_IMAGES } from '../utils/productImages';
+import { normalizeApiList } from '../utils/normalizeApiList';
+import { ATELIER_EASE } from '../utils/motionPresets';
 
-const links = [
-  { to: '/collections', label: 'Shop All' },
-  { to: '/combos', label: 'Occasion Sets' },
-  { to: '/build-your-bundle', label: 'Build a Bundle' },
-  { to: '/try-on', label: 'Virtual Try-On' },
+const OCCASION_LINKS = [
+  { to: '/combos?event=eid', label: '01 · Eid Edit' },
+  { to: '/combos?event=mehndi', label: '02 · Mehndi Suite' },
+  { to: '/combos?event=nikkah', label: '03 · Nikkah Pearls' },
+  { to: '/combos?event=wedding', label: '04 · Reception' },
+];
+
+const FALLBACK_CATEGORIES = [
+  { _id: '65a000000000000000000001', name: 'Necklaces' },
+  { _id: '65a000000000000000000002', name: 'Earrings' },
+  { _id: '65a000000000000000000003', name: 'Bracelets' },
+  { _id: '65a000000000000000000004', name: 'Rings' },
+  { _id: '65a000000000000000000005', name: 'Jewellery Sets' },
 ];
 
 const Navbar = () => {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [mobileCollectionsOpen, setMobileCollectionsOpen] = useState(false);
+  const [megaOpen, setMegaOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [categories, setCategories] = useState(FALLBACK_CATEGORIES);
+
   const { user, logout, wishlistIds } = useAuth();
   const { cartCount, openDrawer } = useCart();
   const navigate = useNavigate();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
+  const accountRef = useRef(null);
+  const closeTimerRef = useRef(null);
+  const scrollRuleRef = useRef(null);
+  const { scrollYProgress } = useScroll();
+  const scaleX = useSpring(scrollYProgress, {
+    stiffness: 220,
+    damping: 32,
+    restDelta: 0.001,
+  });
+
+  useMotionValueEvent(scaleX, 'change', (latest) => {
+    if (scrollRuleRef.current) {
+      scrollRuleRef.current.style.transform = `scaleX(${latest})`;
+    }
+  });
 
   useEffect(() => {
     setMobileOpen(false);
+    setMegaOpen(false);
+    setAccountOpen(false);
     setSearchOpen(false);
-  }, [pathname]);
+  }, [pathname, search]);
+
+  useEffect(() => {
+    if (!mobileOpen) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [mobileOpen]);
+
+  useEffect(() => {
+    api
+      .get('/categories')
+      .then((res) => {
+        const list = normalizeApiList(res.data);
+        if (list.length) setCategories(list);
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    const onOutside = (e) => {
+      if (accountRef.current && !accountRef.current.contains(e.target)) {
+        setAccountOpen(false);
+      }
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape') {
+        setMegaOpen(false);
+        setAccountOpen(false);
+        setMobileOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onOutside);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onOutside);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, []);
 
   useEffect(() => {
     const nav = document.querySelector('[data-site-nav]');
@@ -46,111 +119,398 @@ const Navbar = () => {
     };
   }, [mobileOpen]);
 
+  const openMega = () => {
+    clearTimeout(closeTimerRef.current);
+    setMegaOpen(true);
+    setAccountOpen(false);
+  };
+
+  const scheduleCloseMega = () => {
+    clearTimeout(closeTimerRef.current);
+    closeTimerRef.current = setTimeout(() => setMegaOpen(false), 160);
+  };
+
+  const hideMobileDock =
+    pathname.startsWith('/cart') ||
+    pathname.startsWith('/checkout') ||
+    pathname.startsWith('/product/') ||
+    pathname.startsWith('/admin');
+
   return (
     <>
-      <header className="az-header" data-site-nav>
-        <a href="#main" className="skip-link">Skip to content</a>
-        <Link to="/build-your-bundle" className="az-promo">
-          Build a custom jewellery bundle &amp; save up to 15% · Cash on Delivery across Pakistan
-        </Link>
+      <header
+        className="atelier-header"
+        data-site-nav
+        onMouseLeave={scheduleCloseMega}
+      >
+        <a href="#main" className="skip-link">
+          Skip to content
+        </a>
 
-        <div className="az-main-nav">
-          <div className="az-nav-inner">
-            <Link to="/" className="az-wordmark" aria-label="Aurenza home">
-              AURENZA<span>.</span>
-            </Link>
+        <div className="atelier-nav-inner">
+          <Link to="/" className="atelier-wordmark" aria-label="Aurenza home">
+            AURENZA
+          </Link>
 
-            <nav className="az-nav-links" aria-label="Main navigation">
-              {links.map((link) => (
-                <NavLink
-                  key={link.to}
-                  to={link.to}
-                  className={({ isActive }) => `az-nav-link${isActive ? ' active' : ''}`}
-                >
-                  {link.label}
-                </NavLink>
-              ))}
-            </nav>
-
-            <div className="az-nav-actions">
-              <ThemeToggle />
+          <nav className="atelier-nav-links" aria-label="Main navigation">
+            <div onMouseEnter={openMega}>
               <button
                 type="button"
-                onClick={() => setSearchOpen(true)}
-                className="az-icon-button"
-                aria-label="Search jewellery"
+                className={`atelier-nav-link${pathname === '/collections' ? ' active' : ''}`}
+                aria-expanded={megaOpen}
+                aria-haspopup="true"
+                onClick={() => setMegaOpen((prev) => !prev)}
               >
-                <FiSearch size={18} strokeWidth={1.6} />
-              </button>
-              <button
-                type="button"
-                onClick={() => navigate('/wishlist')}
-                className="az-icon-button az-desktop-only"
-                aria-label="Wishlist"
-              >
-                <FiHeart size={18} strokeWidth={1.6} />
-                {wishlistIds.length > 0 && (
-                  <span className="az-cart-count">{wishlistIds.length}</span>
-                )}
-              </button>
-              <button
-                type="button"
-                onClick={openDrawer}
-                className="az-icon-button"
-                aria-label={`Bag, ${cartCount} items`}
-              >
-                <FiShoppingBag size={18} strokeWidth={1.6} />
-                {cartCount > 0 && <span className="az-cart-count">{cartCount}</span>}
-              </button>
-              {user ? (
-                <button
-                  type="button"
-                  onClick={() => navigate('/account')}
-                  className="az-icon-button az-desktop-only"
-                  aria-label="My account"
-                >
-                  <FiUser size={18} strokeWidth={1.6} />
-                </button>
-              ) : (
-                <Link
-                  to="/login"
-                  className="az-icon-button az-desktop-only"
-                  aria-label="Log in"
-                >
-                  <FiUser size={18} strokeWidth={1.6} />
-                </Link>
-              )}
-              <button
-                type="button"
-                className="az-icon-button az-menu-toggle"
-                onClick={() => setMobileOpen((open) => !open)}
-                aria-label={mobileOpen ? 'Close menu' : 'Open menu'}
-                aria-expanded={mobileOpen}
-              >
-                {mobileOpen ? <FiX size={20} /> : <FiMenu size={20} />}
+                Catalogue
               </button>
             </div>
-          </div>
 
-          {mobileOpen && (
-            <nav className="az-mobile-menu lg:hidden" aria-label="Mobile navigation">
-              {links.map((link) => (
-                <Link key={link.to} to={link.to}>{link.label}</Link>
-              ))}
-              <Link to="/wishlist">Wishlist</Link>
-              {user ? (
-                <>
-                  <Link to="/account">My account</Link>
-                  <Link to="/orders">My orders</Link>
-                  <button type="button" onClick={logout}>Log out</button>
-                </>
-              ) : (
-                <Link to="/login">Log in / Create account</Link>
-              )}
-            </nav>
-          )}
+            <NavLink
+              to="/combos"
+              onMouseEnter={() => setMegaOpen(false)}
+              className={({ isActive }) => `atelier-nav-link${isActive ? ' active' : ''}`}
+            >
+              Suites
+            </NavLink>
+
+            <NavLink
+              to="/build-your-bundle"
+              onMouseEnter={() => setMegaOpen(false)}
+              className={({ isActive }) => `atelier-nav-link${isActive ? ' active' : ''}`}
+            >
+              Box Builder
+            </NavLink>
+
+            <NavLink
+              to="/try-on"
+              onMouseEnter={() => setMegaOpen(false)}
+              className={({ isActive }) => `atelier-nav-link${isActive ? ' active' : ''}`}
+            >
+              Try-On
+            </NavLink>
+          </nav>
+
+          <div className="atelier-nav-actions">
+            <button
+              type="button"
+              onClick={() => setSearchOpen(true)}
+              className="atelier-action-btn"
+              aria-label="Search plates"
+            >
+              Search
+            </button>
+
+            <button
+              type="button"
+              onClick={() => navigate('/wishlist')}
+              className="atelier-action-btn atelier-desktop-only"
+              aria-label={`Saved plates, ${wishlistIds.length}`}
+            >
+              Saved{wishlistIds.length > 0 ? ` (${wishlistIds.length})` : ''}
+            </button>
+
+            <div ref={accountRef} className="atelier-account-wrap atelier-desktop-only">
+              <button
+                type="button"
+                onClick={() => setAccountOpen((prev) => !prev)}
+                className="atelier-action-btn"
+                aria-label="Account and orders menu"
+                aria-expanded={accountOpen}
+              >
+                {user ? user.name.split(' ')[0] : 'Account'}
+              </button>
+
+              <AnimatePresence>
+                {accountOpen && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -6 }}
+                    transition={{ duration: 0.18, ease: ATELIER_EASE }}
+                    className="atelier-account-popover"
+                    role="menu"
+                  >
+                    {user ? (
+                      <>
+                        <div className="atelier-account-header">
+                          Signed in as <strong>{user.name}</strong>
+                        </div>
+                        <Link to="/account" className="atelier-account-item" role="menuitem">
+                          <span>My account</span>
+                          <span>→</span>
+                        </Link>
+                        <Link to="/orders" className="atelier-account-item" role="menuitem">
+                          <span>Past orders</span>
+                          <span>→</span>
+                        </Link>
+                        <Link to="/track-order" className="atelier-account-item" role="menuitem">
+                          <span>Track parcel</span>
+                          <span>→</span>
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={logout}
+                          className="atelier-account-item atelier-account-item--divided"
+                          role="menuitem"
+                        >
+                          <span>Sign out</span>
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <Link to="/login" className="atelier-account-item" role="menuitem">
+                          <span>Sign in</span>
+                          <span>→</span>
+                        </Link>
+                        <Link to="/signup" className="atelier-account-item" role="menuitem">
+                          <span>Register</span>
+                          <span>→</span>
+                        </Link>
+                        <Link
+                          to="/track-order"
+                          className="atelier-account-item atelier-account-item--divided"
+                          role="menuitem"
+                        >
+                          <span>Track parcel</span>
+                          <span>→</span>
+                        </Link>
+                      </>
+                    )}
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+
+            <button
+              type="button"
+              onClick={openDrawer}
+              className="atelier-action-btn atelier-bag-btn atelier-desktop-only"
+              aria-label={`Shopping bag, ${cartCount} items`}
+            >
+              Bag ({cartCount})
+            </button>
+
+            <button
+              type="button"
+              className="atelier-action-btn atelier-bag-btn atelier-menu-toggle"
+              onClick={() => setMobileOpen((open) => !open)}
+              aria-label={mobileOpen ? 'Close menu' : 'Open menu'}
+              aria-expanded={mobileOpen}
+            >
+              {mobileOpen ? 'Close' : 'Index'}
+            </button>
+          </div>
         </div>
+
+        <AnimatePresence>
+          {megaOpen && (
+            <motion.div
+              initial={{ opacity: 0, y: -8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.22, ease: ATELIER_EASE }}
+              className="atelier-mega hidden lg:block"
+              onMouseEnter={openMega}
+              onMouseLeave={scheduleCloseMega}
+            >
+              <div className="atelier-mega-inner">
+                <div>
+                  <p className="specimen-stamp mb-3">01 · Plates by form</p>
+                  <ul className="list-none m-0 p-0 grid gap-2 text-sm">
+                    <li>
+                      <Link to="/collections" className="hover:underline">
+                        All numbered plates
+                      </Link>
+                    </li>
+                    {categories.slice(0, 6).map((cat) => (
+                      <li key={cat._id || cat.name}>
+                        <Link
+                          to={`/collections?category=${encodeURIComponent(cat._id)}`}
+                          className="hover:underline ink-soft"
+                        >
+                          {cat.name}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                <div>
+                  <p className="specimen-stamp mb-3">02 · Ceremony &amp; trays</p>
+                  <ul className="list-none m-0 p-0 grid gap-2 text-sm">
+                    {OCCASION_LINKS.map((item) => (
+                      <li key={item.to}>
+                        <Link to={item.to} className="hover:underline ink-soft">
+                          {item.label}
+                        </Link>
+                      </li>
+                    ))}
+                    <li>
+                      <Link to="/lookbook" className="hover:underline">
+                        05 · 3D tray study
+                      </Link>
+                    </li>
+                  </ul>
+                </div>
+
+                <Link to="/combos" className="atelier-mega-feature">
+                  <img
+                    src={STORE_IMAGES.celebrationSet}
+                    alt="Sana kundan and emerald suite"
+                    width="110"
+                    height="136"
+                    className="w-[110px] h-[136px] object-cover"
+                  />
+                  <div>
+                    <span className="specimen-stamp block mb-1">Plate 04 · Suite</span>
+                    <p className="font-display text-2xl leading-tight mb-1">
+                      Matched ceremony boxes
+                    </p>
+                    <p className="text-xs ink-soft">
+                      Paired necklaces, drops, and cuffs weighed together with 15% box savings.
+                    </p>
+                  </div>
+                </Link>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        <div
+          ref={scrollRuleRef}
+          className="atelier-scroll-rule"
+          aria-hidden="true"
+        />
       </header>
+
+      <AnimatePresence>
+        {mobileOpen && (
+          <motion.nav
+            initial={{ x: '100%' }}
+            animate={{ x: 0 }}
+            exit={{ x: '100%' }}
+            transition={{ duration: 0.34, ease: ATELIER_EASE }}
+            className="atelier-mobile-overlay lg:hidden"
+            aria-label="Mobile index"
+          >
+            <div className="atelier-mobile-head">
+              <Link
+                to="/"
+                onClick={() => setMobileOpen(false)}
+                className="atelier-wordmark atelier-wordmark--on-green"
+              >
+                AURENZA
+              </Link>
+              <button
+                type="button"
+                onClick={() => setMobileOpen(false)}
+                className="atelier-mobile-close"
+                aria-label="Close navigation menu"
+              >
+                Close
+              </button>
+            </div>
+
+            <button
+              type="button"
+              className="atelier-mobile-link w-full text-left bg-transparent border-x-0 border-t-0"
+              onClick={() => setMobileCollectionsOpen((v) => !v)}
+              aria-expanded={mobileCollectionsOpen}
+            >
+              <span>01 · Catalogue plates</span>
+              <span className="text-xs uppercase tracking-widest ink-brass">
+                {mobileCollectionsOpen ? 'Hide' : 'Open'}
+              </span>
+            </button>
+
+            {mobileCollectionsOpen && (
+              <div className="atelier-mobile-sub space-y-1">
+                <Link to="/collections" className="block py-2 text-sm ink-brass">
+                  All numbered plates
+                </Link>
+                {categories.slice(0, 6).map((cat) => (
+                  <Link
+                    key={cat._id || cat.name}
+                    to={`/collections?category=${encodeURIComponent(cat._id)}`}
+                    className="block py-1.5 text-sm"
+                  >
+                    {cat.name}
+                  </Link>
+                ))}
+              </div>
+            )}
+
+            <Link to="/combos" className="atelier-mobile-link">
+              <span>02 · Ceremony suites</span>
+              <span className="ink-brass">→</span>
+            </Link>
+            <Link to="/build-your-bundle" className="atelier-mobile-link">
+              <span>03 · Assemble a box</span>
+              <span className="ink-brass">→</span>
+            </Link>
+            <Link to="/try-on" className="atelier-mobile-link">
+              <span>04 · Portrait try-on</span>
+              <span className="ink-brass">→</span>
+            </Link>
+            <Link to="/lookbook" className="atelier-mobile-link">
+              <span>05 · 3D tray study</span>
+              <span className="ink-brass">→</span>
+            </Link>
+            <Link to="/wishlist" className="atelier-mobile-link">
+              <span>Saved plates {wishlistIds.length > 0 ? `(${wishlistIds.length})` : ''}</span>
+              <span className="ink-brass">→</span>
+            </Link>
+            <Link to="/track-order" className="atelier-mobile-link">
+              <span>Track parcel</span>
+              <span className="ink-brass">→</span>
+            </Link>
+
+            {user ? (
+              <>
+                <Link to="/account" className="atelier-mobile-link">
+                  <span>My account</span>
+                  <span className="ink-brass">→</span>
+                </Link>
+                <button
+                  type="button"
+                  className="atelier-mobile-link w-full text-left bg-transparent border-x-0 border-t-0"
+                  onClick={logout}
+                >
+                  <span>Sign out</span>
+                </button>
+              </>
+            ) : (
+              <Link to="/login" className="atelier-mobile-link">
+                <span>Sign in / Register</span>
+                <span className="ink-brass">→</span>
+              </Link>
+            )}
+
+            <div className="pt-6 mt-auto flex items-center justify-between">
+              <span className="label-caps">Lahore Bench · Paper Archive</span>
+            </div>
+          </motion.nav>
+        )}
+      </AnimatePresence>
+
+      {!hideMobileDock && (
+        <div className="atelier-mobile-dock" role="navigation" aria-label="Saved and bag bar">
+          <button
+            type="button"
+            onClick={() => navigate('/wishlist')}
+            className="atelier-mobile-dock-btn"
+          >
+            Saved {wishlistIds.length > 0 ? `(${wishlistIds.length})` : ''}
+          </button>
+          <button
+            type="button"
+            onClick={openDrawer}
+            className="atelier-mobile-dock-btn"
+          >
+            Bag ({cartCount})
+          </button>
+        </div>
+      )}
 
       <SearchOverlay open={searchOpen} onClose={() => setSearchOpen(false)} />
       <BagDrawer />

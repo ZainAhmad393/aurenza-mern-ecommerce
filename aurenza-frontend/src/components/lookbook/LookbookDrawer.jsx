@@ -11,41 +11,58 @@ const LookbookDrawer = ({
   onSelect,
 }) => {
   return (
-    <div
-      id="lb-drawer"
-      className="lb-drawer"
-      aria-hidden={!drawer}
-      inert={!drawer ? '' : undefined}
-    >
-      <div className="lb-drawer-top">
-        <span className="lb-cap">Pieces · Vol. 01</span>
-        <button
-          type="button"
-          className="lb-pill"
+    <>
+      {drawer && (
+        <div
+          className="lb-drawer-backdrop"
+          aria-hidden="true"
           onClick={onClose}
-        >
-          Close
-        </button>
+        />
+      )}
+      <div
+        id="lb-drawer"
+        className="lb-drawer"
+        aria-hidden={!drawer}
+        inert={!drawer ? '' : undefined}
+      >
+        <div className="lb-drawer-top">
+          <span className="lb-cap font-medium ink-brass">
+            Plate Index · {items.length} Pieces
+          </span>
+          <button
+            type="button"
+            className="lb-drawer-close"
+            onClick={onClose}
+            aria-label="Close piece archive"
+          >
+            Close ×
+          </button>
+        </div>
+        <ol className="lb-drawer-list">
+          {items.map((it, i) => (
+            <li key={it.id}>
+              <button
+                type="button"
+                className="lb-drawer-item"
+                aria-current={i === active}
+                onClick={() => onSelect(i)}
+              >
+                <span className="lb-cap">{pad(i + 1)}</span>
+                <span className="lb-drawer-thumb">
+                  <img src={it.image} alt="" loading="lazy" />
+                </span>
+                <span className="lb-drawer-info">
+                  <span className="lb-drawer-name font-display">{it.name}</span>
+                  <span className="lb-drawer-meta">
+                    {it.category ? `${it.category} · ` : ''}{money(it.price)}
+                  </span>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ol>
       </div>
-      <ol className="lb-drawer-list">
-        {items.map((it, i) => (
-          <li key={it.id} style={{ '--i': i }}>
-            <button
-              type="button"
-              className="lb-drawer-item"
-              aria-current={i === active}
-              onClick={() => onSelect(i)}
-            >
-              <span className="lb-cap">{pad(i + 1)}</span>
-              <span className="lb-drawer-name font-display">{it.name}</span>
-              <span className="lb-drawer-meta">
-                {it.category ? `${it.category} · ` : ''}{money(it.price)}
-              </span>
-            </button>
-          </li>
-        ))}
-      </ol>
-    </div>
+    </>
   );
 };
 
