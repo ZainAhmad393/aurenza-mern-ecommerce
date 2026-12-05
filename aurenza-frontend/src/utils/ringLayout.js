@@ -17,8 +17,8 @@ export const shortest = (target, from, N) => mod(target - from + N / 2, N) - N /
 /** Stage measurements. W/H = stage client size. Section 10.1 */
 export function measure(W, H) {
   const mobile = typeof window !== 'undefined' ? window.innerWidth < 810 : W < 810;
-  const bottomPad = mobile ? 168 : 120;
-  const topPad = 136;
+  const bottomPad = mobile ? 196 : 144;
+  const topPad = mobile ? 154 : 136;
   const modelH = Math.max(200, Math.round((H - bottomPad - 18 - topPad) / 1.12));
   const w = modelH * FIG_RATIO;
   const dragPx = Math.max(mobile ? 90 : 120, W * 0.3);
@@ -38,13 +38,16 @@ export function measure(W, H) {
 /** Ellipse geometry the figures stand on + front figure scale factor. Section 10.2 & v2 */
 export function ringGeometry(m) {
   const { W, H, mobile, topPad, bottomPad, modelH } = m;
-  const inner = H - topPad - bottomPad;
+  const inner = Math.max(220, H - topPad - bottomPad);
   const cx = W * 0.5;
-  const cy = topPad + inner * 0.5 + 6;
-  const ry = inner * (mobile ? 0.34 : 0.37);
+  const cy = topPad + inner * 0.5 + (mobile ? 12 : 6);
+  const ry = inner * (mobile ? 0.33 : 0.37);
   // v2: Widen ellipse on wide screens to use full display width without touching side controls
   const rx = mobile ? Math.min(W * 0.30, ry * 1.15) : Math.min(W * 0.34, ry * 2.4);
-  const frontH = H * (mobile ? FRONT_FACTOR_MOBILE : FRONT_FACTOR);
+  // Bound frontH proportionally to inner space so short viewports never collide with the central headline
+  const frontH = mobile
+    ? Math.min(H * FRONT_FACTOR_MOBILE, inner * 0.44)
+    : Math.min(H * FRONT_FACTOR, inner * 0.50);
   const front = frontH / modelH;
 
   const g = { cx, cy, rx, ry, frontH, front };
@@ -53,30 +56,26 @@ export function ringGeometry(m) {
 
 /**
  * Safety clamp: keep the highest (back) figure and the lowest (front/dock) figure
- * clear of the stage edges. Section 1 requirement — no figure may touch or go under
- * the navbar (stage top) or encroach the dock area (stage bottom).
+ * clear of the stage edges and mobile headline band.
  */
 function clampRingGeometry(g, m) {
-  const { H, topPad, bottomPad, modelH } = m;
+  const { H, mobile, bottomPad, modelH } = m;
   let { cy, ry, front } = g;
-  // Scale of the back-most figure (depth ≈ 0, near ≈ 0): front * 0.5.
   const sBack = front * 0.5;
-  // Scale of the front-most figure (depth ≈ 1): front * (0.5 + 0.5) * (1 + 0) = front.
-  const sFront = front;
+  const sFront = front * (1 + ACTIVE_BOOST);
+  const minTopEdge = mobile ? 112 : RING_SAFETY_PX;
 
   for (let k = 0; k < 10; k++) {
     let changed = false;
-    // Top edge of the highest figure must stay >= RING_SAFETY_PX from stage top.
     const topEdge = cy - ry - modelH * sBack;
-    if (topEdge < RING_SAFETY_PX) {
-      const shortfall = RING_SAFETY_PX - topEdge;
+    if (topEdge < minTopEdge) {
+      const shortfall = minTopEdge - topEdge;
       ry = Math.max(ry - shortfall * 0.5, modelH * 0.2);
       cy += shortfall * 0.5;
       changed = true;
     }
-    // Bottom edge of the front figure must stay clear of the dock area.
-    const frontBottom = cy + ry + modelH * sFront * 0.1;
-    const bottomLimit = H - bottomPad + 10;
+    const frontBottom = cy + ry + modelH * sFront * 0.08;
+    const bottomLimit = H - bottomPad + 6;
     if (frontBottom > bottomLimit) {
       const excess = frontBottom - bottomLimit;
       ry = Math.max(ry - excess * 0.5, modelH * 0.2);
@@ -88,7 +87,7 @@ function clampRingGeometry(g, m) {
 
   g.cy = cy;
   g.ry = ry;
-  // Re-derive rx so the ellipse stays proportional after ry changes.
+  g.frontH = front * modelH;
   g.rx = m.mobile ? Math.min(m.W * 0.30, ry * 1.15) : Math.min(m.W * 0.34, ry * 2.4);
   return g;
 }

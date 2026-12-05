@@ -1,27 +1,53 @@
 import { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { FiShoppingBag, FiHeart, FiCheck, FiMinus, FiPlus, FiChevronDown } from 'react-icons/fi';
+import {
+  FiShoppingBag,
+  FiHeart,
+  FiCheck,
+  FiMinus,
+  FiPlus,
+  FiChevronDown,
+  FiShare2,
+} from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import api from '../api/axios';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
+import ProductCard from '../components/ProductCard';
 import { Page, EASE } from '../components/ui/Primitives';
 import LightStage from '../components/Lightstage';
 import { getProductGalleryImages } from '../utils/productImages';
+
+const RECENT_KEY = 'aurenza_recent_products';
 
 const Accordion = ({ title, children, defaultOpen = false }) => {
   const [open, setOpen] = useState(defaultOpen);
   return (
     <div style={{ borderBottom: '1px solid var(--border-subtle)' }}>
-      <button onClick={() => setOpen(!open)} aria-expanded={open} className="w-full flex items-center justify-between py-4 text-left">
-        <span className="font-display text-lg">{title}</span>
-        <motion.span animate={{ rotate: open ? 180 : 0 }} transition={{ duration: 0.3 }}><FiChevronDown /></motion.span>
+      <button
+        type="button"
+        onClick={() => setOpen(!open)}
+        aria-expanded={open}
+        className="w-full flex items-center justify-between py-4 text-left"
+      >
+        <span className="font-display text-xl">{title}</span>
+        <motion.span animate={{ rotate: open ? 180 : 0 }} transition={{ duration: 0.25 }}>
+          <FiChevronDown />
+        </motion.span>
       </button>
       <AnimatePresence initial={false}>
         {open && (
-          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.35, ease: EASE }} className="overflow-hidden">
-            <div className="pb-5 text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>{children}</div>
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.3, ease: EASE }}
+            className="overflow-hidden"
+          >
+            <div className="pb-5 text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+              {children}
+            </div>
           </motion.div>
         )}
       </AnimatePresence>
@@ -37,150 +63,476 @@ const ProductDetail = () => {
   const [qty, setQty] = useState(1);
   const [selectedVariantSku, setSelectedVariantSku] = useState('');
   const [added, setAdded] = useState(false);
-  const { user } = useAuth();
-  const [wished, setWished] = useState(false);
-  const [reviews, setReviews] = useState({items:[],average:0,count:0});
+  const [reviews, setReviews] = useState({ items: [], average: 0, count: 0 });
+  const [reviewForm, setReviewForm] = useState({ rating: 5, title: '', body: '' });
+  const [submittingReview, setSubmittingReview] = useState(false);
+  const [recentItems, setRecentItems] = useState([]);
+
+  const { user, isWished, toggleWishlist } = useAuth();
   const { addToCart } = useCart();
 
   useEffect(() => {
-    setProduct(null); setError(false); setActiveImg(0); setQty(1); setSelectedVariantSku('');
-    api.get(`/products/slug/${slug}`).then((res) => setProduct(res.data)).catch(() => setError(true));
+    setProduct(null);
+    setError(false);
+    setActiveImg(0);
+    setQty(1);
+    setSelectedVariantSku('');
+
+    api
+      .get(`/products/slug/${slug}`)
+      .then((res) => {
+        const loaded = res.data;
+        setProduct(loaded);
+        const firstAvailable = loaded.variants?.find((v) => v.isActive && v.stock > 0);
+        if (firstAvailable) setSelectedVariantSku(firstAvailable.sku);
+
+        try {
+          const prev = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]');
+          const filtered = prev.filter((item) => item._id !== loaded._id);
+          setRecentItems(filtered.slice(0, 4));
+          const compact = {
+            _id: loaded._id,
+            name: loaded.name,
+            slug: loaded.slug,
+            price: loaded.price,
+            compareAtPrice: loaded.compareAtPrice,
+            images: loaded.images,
+            category: loaded.category,
+            stock: loaded.stock,
+            variants: loaded.variants,
+          };
+          localStorage.setItem(RECENT_KEY, JSON.stringify([compact, ...filtered].slice(0, 8)));
+        } catch {
+          setRecentItems([]);
+        }
+      })
+      .catch(() => setError(true));
   }, [slug]);
 
   useEffect(() => {
-    if (user?.wishlistIds && product?._id) {
-      setWished(user.wishlistIds.includes(String(product._id)));
-    }
-  }, [user?.wishlistIds, product?._id]);
+    if (!product?._id) return;
+    api
+      .get(`/reviews/product/${product._id}`)
+      .then((r) => setReviews(r.data))
+      .catch(() => setReviews({ items: [], average: 0, count: 0 }));
+  }, [product?._id]);
 
-  useEffect(() => { if(product?._id) api.get(`/reviews/product/${product._id}`).then(r=>setReviews(r.data)).catch(()=>setReviews({items:[],average:0,count:0})); }, [product?._id]);
+  if (error) {
+    return (
+      <Page className="text-center">
+        <h1 className="text-3xl mb-3">We couldn’t find that piece</h1>
+        <Link to="/collections" className="btn-primary mt-4">
+          Back to the collection
+        </Link>
+      </Page>
+    );
+  }
 
-  const handleAdd = async () => {
-    if (!product) return;
-    if(hasActiveVariants&&!selectedVariantSku){toast.error('Please choose a variant first.');return;}
-    try { await addToCart(product, qty, selectedVariantSku || undefined); } catch (e) { toast.error(e.userMessage || e.message || 'Could not add this item to your bag.'); return; }
-    setAdded(true);
-    setTimeout(() => setAdded(false), 1800);
-  };
-
-  const toggleWish = async () => {
-    const next = !wished;
-    setWished(next);
-    try {
-      const { data } = await api.post('/wishlist', { productId: product._id });
-      if (user && data.productIds) {
-        user.wishlistIds = data.productIds;
-      }
-      toast.success(next ? 'Saved to wishlist' : 'Removed from wishlist');
-    } catch {
-      setWished(!next);
-      toast.error('Please log in to use your wishlist');
-    }
-  };
-
-  if (error) return (
-    <Page className="text-center">
-      <h1 className="text-3xl mb-3">We couldn’t find that piece</h1>
-      <Link to="/collections" className="btn-primary inline-block mt-4">Back to the collection</Link>
-    </Page>
-  );
-
-  if (!product) return (
-    <Page className="grid md:grid-cols-2 gap-12 animate-pulse" aria-busy="true">
-      <div className="aspect-square rounded-2xl" style={{ background: 'var(--bg-tertiary)' }} />
-      <div className="space-y-4">
-        {[40, 70, 30, 100, 90].map((w, i) => <div key={i} className="h-5 rounded" style={{ width: `${w}%`, background: 'var(--bg-tertiary)' }} />)}
-      </div>
-    </Page>
-  );
+  if (!product) {
+    return (
+      <Page className="grid md:grid-cols-2 gap-12 animate-pulse" aria-busy="true">
+        <div className="aspect-[4/5]" style={{ background: 'var(--bg-secondary)' }} />
+        <div className="space-y-4">
+          {[40, 70, 30, 100, 90].map((w, i) => (
+            <div key={i} className="h-5" style={{ width: `${w}%`, background: 'var(--bg-tertiary)' }} />
+          ))}
+        </div>
+      </Page>
+    );
+  }
 
   const images = getProductGalleryImages(product);
-  const selectedVariant = product.variants?.find(v => v.sku === selectedVariantSku && v.isActive);
-  const displayPrice = selectedVariant?.price ?? product.price;
-  const hasActiveVariants = product.variants?.some(v=>v.isActive);
-  const displayStock = selectedVariant ? selectedVariant.stock : hasActiveVariants ? 0 : product.stock;
+  const activeVariants = product.variants?.filter((v) => v.isActive) || [];
+  const hasActiveVariants = activeVariants.length > 0;
+  const selectedVariant = activeVariants.find((v) => v.sku === selectedVariantSku);
+  const displayPrice = Number(selectedVariant?.price ?? product.price ?? 0);
+  const compareAt = Number(product.compareAtPrice || 0);
+  const displayStock = selectedVariant
+    ? selectedVariant.stock
+    : hasActiveVariants
+    ? 0
+    : product.stock;
+  const wished = isWished(product._id);
+
+  const handleAdd = async () => {
+    if (hasActiveVariants && !selectedVariantSku) {
+      toast.error('Please choose an option first.');
+      return;
+    }
+    try {
+      await addToCart(product, qty, selectedVariantSku || undefined);
+      setAdded(true);
+      setTimeout(() => setAdded(false), 1800);
+    } catch (e) {
+      toast.error(e.userMessage || e.message || 'Could not add this item to your bag.');
+    }
+  };
+
+  const handleShare = async () => {
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: product.name, url: window.location.href });
+      } else {
+        await navigator.clipboard.writeText(window.location.href);
+        toast.success('Link copied to clipboard');
+      }
+    } catch {
+      // user cancelled share
+    }
+  };
+
+  const submitReview = async (e) => {
+    e.preventDefault();
+    if (!reviewForm.body.trim()) {
+      toast.error('Please write a short review first.');
+      return;
+    }
+    setSubmittingReview(true);
+    try {
+      await api.post('/reviews', {
+        productId: product._id,
+        rating: reviewForm.rating,
+        title: reviewForm.title.trim(),
+        body: reviewForm.body.trim(),
+      });
+      toast.success('Review submitted for approval.');
+      setReviewForm({ rating: 5, title: '', body: '' });
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not submit review.');
+    } finally {
+      setSubmittingReview(false);
+    }
+  };
 
   return (
     <Page className="pb-32 md:pb-24">
-      <nav className="text-sm mb-8" style={{ color: 'var(--text-muted)' }} aria-label="Breadcrumb">
+      <nav className="text-xs uppercase tracking-widest mb-8" style={{ color: 'var(--text-muted)' }} aria-label="Breadcrumb">
         <Link to="/collections" className="hover:underline">Collection</Link>
-        {product.category?.name && <> / <Link to={`/collections?category=${product.category._id}`} className="hover:underline">{product.category.name}</Link></>}
+        {product.category?.name && (
+          <>
+            {' / '}
+            <Link to={`/collections?category=${product.category._id}`} className="hover:underline">
+              {product.category.name}
+            </Link>
+          </>
+        )}
       </nav>
 
-      <div className="grid md:grid-cols-2 gap-12 lg:gap-20">
+      <div className="grid md:grid-cols-2 gap-10 lg:gap-18">
         {/* Gallery */}
-        <div className="md:sticky md:top-28 self-start">
+        <div className="md:sticky self-start" style={{ top: 'calc(var(--nav-h, 96px) + 20px)' }}>
           <LightStage src={images[activeImg]} alt={product.name} />
           {images.length > 1 && (
-            <div className="flex gap-3">
+            <div className="flex gap-3 mt-3 overflow-x-auto no-scrollbar">
               {images.map((img, i) => (
-                <button key={i} onClick={() => setActiveImg(i)} aria-label={`Show image ${i + 1}`} className="relative w-20 h-20 rounded-xl overflow-hidden opacity-70 hover:opacity-100 transition-opacity" style={{ opacity: i === activeImg ? 1 : undefined }}>
+                <button
+                  type="button"
+                  key={i}
+                  onClick={() => setActiveImg(i)}
+                  aria-label={`Show image ${i + 1}`}
+                  className="relative w-20 h-24 shrink-0 overflow-hidden transition-opacity"
+                  style={{
+                    opacity: i === activeImg ? 1 : 0.6,
+                    border: i === activeImg ? '1.5px solid var(--text-primary)' : '1px solid var(--border-subtle)',
+                  }}
+                >
                   <img src={img} alt="" className="w-full h-full object-cover" loading="lazy" />
-                  {i === activeImg && <motion.span layoutId="thumb-ring" className="absolute inset-0 rounded-xl" style={{ border: '2px solid var(--champagne-gold)' }} />}
                 </button>
               ))}
             </div>
           )}
         </div>
 
-        {/* Info */}
-        <motion.div initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.8, ease: EASE }}>
-          {product.category?.name && <p className="label-caps mb-3">{product.category.name}</p>}
-          <h1 className="text-4xl md:text-5xl mb-4 leading-tight">{product.name}</h1>
-          <p className="text-3xl mb-6" style={{ color: 'var(--text-gold)' }}>Rs. {Number(displayPrice || 0).toLocaleString('en-PK')}</p>
-          {product.variants?.some(v=>v.isActive) && <label className="mb-5 block text-sm">Choose variant<select className="mt-2 w-full rounded-lg border p-3" value={selectedVariantSku} onChange={e=>{setSelectedVariantSku(e.target.value);setQty(1)}}><option value="">Choose a variant</option>{product.variants.filter(v=>v.isActive).map(v=><option key={v.sku} value={v.sku} disabled={v.stock<1}>{v.name||v.sku}{v.stock<1?' — out of stock':` — ${v.stock} available`}{v.price!==undefined?` · Rs. ${Number(v.price).toLocaleString('en-PK')}`:''}</option>)}</select></label>}
-          {displayStock<=0 && <p className="mb-3 text-sm text-red-700">Currently out of stock</p>}
-          <p className="mb-8 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>{product.description}</p>
+        {/* Product Details */}
+        <motion.div
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.55, ease: EASE }}
+        >
+          <div className="flex items-center justify-between gap-4 mb-2">
+            {product.category?.name && <p className="label-caps">{product.category.name}</p>}
+            <button
+              type="button"
+              onClick={handleShare}
+              aria-label="Share product"
+              className="inline-flex items-center gap-1.5 text-xs uppercase tracking-wider opacity-70 hover:opacity-100"
+            >
+              <FiShare2 size={14} /> Share
+            </button>
+          </div>
 
-          <div className="flex items-center gap-4 mb-4">
-            <div className="flex items-center rounded-full" style={{ border: '1px solid var(--border-subtle)' }} role="group" aria-label="Quantity">
-              <button onClick={() => setQty((q) => Math.max(1, q - 1))} aria-label="Decrease quantity" className="w-11 h-11 flex items-center justify-center"><FiMinus /></button>
-              <span className="w-8 text-center tabular-nums" aria-live="polite">{qty}</span>
-              <button onClick={() => setQty((q) => Math.min(10, displayStock, q + 1))} aria-label="Increase quantity" className="w-11 h-11 flex items-center justify-center"><FiPlus /></button>
+          <h1 className="text-4xl md:text-5xl mb-3 leading-tight">{product.name}</h1>
+
+          <div className="flex items-baseline gap-3 mb-6">
+            <p className="text-2xl font-semibold">Rs. {displayPrice.toLocaleString('en-PK')}</p>
+            {compareAt > displayPrice && (
+              <>
+                <span className="text-base line-through" style={{ color: 'var(--text-muted)' }}>
+                  Rs. {compareAt.toLocaleString('en-PK')}
+                </span>
+                <span className="label-caps">
+                  Save {Math.round(((compareAt - displayPrice) / compareAt) * 100)}%
+                </span>
+              </>
+            )}
+          </div>
+
+          {hasActiveVariants && (
+            <div className="mb-6">
+              <p className="text-xs uppercase tracking-widest mb-2.5" style={{ color: 'var(--text-muted)' }}>
+                Select option
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {activeVariants.map((v) => {
+                  const selected = v.sku === selectedVariantSku;
+                  const oos = v.stock < 1;
+                  return (
+                    <button
+                      type="button"
+                      key={v.sku}
+                      disabled={oos}
+                      onClick={() => {
+                        setSelectedVariantSku(v.sku);
+                        setQty(1);
+                      }}
+                      className="chip"
+                      style={
+                        selected
+                          ? {
+                              background: 'var(--text-primary)',
+                              color: 'var(--bg-primary)',
+                              borderColor: 'var(--text-primary)',
+                            }
+                          : oos
+                          ? { opacity: 0.4, textDecoration: 'line-through', cursor: 'not-allowed' }
+                          : undefined
+                      }
+                    >
+                      {v.name || v.sku}
+                    </button>
+                  );
+                })}
+              </div>
+              {selectedVariant && selectedVariant.stock > 0 && selectedVariant.stock <= 4 && (
+                <p className="text-xs mt-2" style={{ color: 'var(--danger)' }}>
+                  Only {selectedVariant.stock} left in this option
+                </p>
+              )}
+            </div>
+          )}
+
+          {displayStock <= 0 && (
+            <p className="mb-4 text-sm font-medium" style={{ color: 'var(--danger)' }}>
+              Currently out of stock
+            </p>
+          )}
+
+          <p className="mb-8 leading-relaxed text-sm md:text-base" style={{ color: 'var(--text-secondary)' }}>
+            {product.description}
+          </p>
+
+          <div className="flex items-stretch gap-3 mb-5">
+            <div
+              className="flex items-center"
+              style={{ border: '1px solid var(--border-strong)' }}
+              role="group"
+              aria-label="Quantity"
+            >
+              <button
+                type="button"
+                onClick={() => setQty((q) => Math.max(1, q - 1))}
+                aria-label="Decrease quantity"
+                className="w-11 h-12 flex items-center justify-center"
+              >
+                <FiMinus size={14} />
+              </button>
+              <span className="w-8 text-center text-sm font-medium" aria-live="polite">
+                {qty}
+              </span>
+              <button
+                type="button"
+                onClick={() => setQty((q) => Math.min(10, Math.max(1, displayStock), q + 1))}
+                aria-label="Increase quantity"
+                className="w-11 h-12 flex items-center justify-center"
+              >
+                <FiPlus size={14} />
+              </button>
             </div>
 
-            <motion.button whileTap={{ scale: 0.97 }} onClick={handleAdd} disabled={displayStock<1} className="btn-primary flex-1 flex items-center justify-center gap-2 overflow-hidden">
-              <AnimatePresence mode="wait" initial={false}>
-                <motion.span key={added ? 'ok' : 'add'} initial={{ y: 18, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: -18, opacity: 0 }} transition={{ duration: 0.2 }} className="flex items-center gap-2">
-                  {added ? <><FiCheck /> Added to bag</> : <><FiShoppingBag /> Add to bag</>}
-                </motion.span>
-              </AnimatePresence>
-            </motion.button>
+            <button
+              type="button"
+              onClick={handleAdd}
+              disabled={displayStock < 1}
+              className="btn-primary flex-1"
+            >
+              {added ? (
+                <>
+                  <FiCheck size={15} /> Added to bag
+                </>
+              ) : (
+                <>
+                  <FiShoppingBag size={15} /> {displayStock < 1 ? 'Sold out' : 'Add to bag'}
+                </>
+              )}
+            </button>
 
-            <motion.button whileTap={{ scale: 0.85 }} onClick={toggleWish} aria-pressed={wished} aria-label={wished ? 'Remove from wishlist' : 'Add to wishlist'} className="btn-outline px-5">
-              <motion.span animate={wished ? { scale: [1, 1.4, 1] } : {}} transition={{ duration: 0.4 }} className="block" style={{ color: wished ? 'var(--champagne-gold)' : undefined }}>
-                <FiHeart fill={wished ? 'currentColor' : 'none'} />
-              </motion.span>
-            </motion.button>
+            <button
+              type="button"
+              onClick={() => toggleWishlist(product._id)}
+              aria-pressed={wished}
+              aria-label={wished ? 'Remove from wishlist' : 'Add to wishlist'}
+              className="btn-outline px-4"
+            >
+              <FiHeart
+                size={16}
+                fill={wished ? 'var(--champagne-gold)' : 'none'}
+                color={wished ? 'var(--champagne-gold)' : 'currentColor'}
+              />
+            </button>
           </div>
 
           {product.tryOnType && product.tryOnType !== 'none' && (
-            <Link to={`/try-on?productId=${product._id}`} className="group flex items-center justify-between rounded-xl p-4 mb-8 card-surface">
+            <Link
+              to={`/try-on?productId=${product._id}`}
+              className="group flex items-center justify-between p-4 mb-8 card-surface"
+            >
               <span>
-                <span className="block font-display text-lg">Try this on virtually</span>
-                <span className="text-sm" style={{ color: 'var(--text-muted)' }}>See it on your photo before you buy</span>
+                <span className="block font-display text-xl">Try this piece virtually</span>
+                <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                  Preview on your own photo before ordering
+                </span>
               </span>
-              <span className="transition-transform group-hover:translate-x-1" style={{ color: 'var(--text-gold)' }}>→</span>
+              <span className="transition-transform group-hover:translate-x-1" style={{ color: 'var(--text-gold)' }}>
+                →
+              </span>
             </Link>
           )}
 
           <div style={{ borderTop: '1px solid var(--border-subtle)' }}>
-            <Accordion title="Details" defaultOpen>
-              <dl className="grid grid-cols-[110px_1fr] gap-y-2">
-                {product.material && <><dt style={{ color: 'var(--text-muted)' }}>Material</dt><dd>{product.material}</dd></>}
-                {product.sku && <><dt style={{ color: 'var(--text-muted)' }}>SKU</dt><dd>{product.sku}</dd></>}
-                {product.category?.name && <><dt style={{ color: 'var(--text-muted)' }}>Category</dt><dd>{product.category.name}</dd></>}
+            <Accordion title="Details & Craft" defaultOpen>
+              <dl className="grid grid-cols-[120px_1fr] gap-y-2">
+                {product.material && (
+                  <>
+                    <dt style={{ color: 'var(--text-muted)' }}>Material</dt>
+                    <dd>{product.material}</dd>
+                  </>
+                )}
+                {product.sku && (
+                  <>
+                    <dt style={{ color: 'var(--text-muted)' }}>SKU</dt>
+                    <dd>{product.sku}</dd>
+                  </>
+                )}
+                {product.category?.name && (
+                  <>
+                    <dt style={{ color: 'var(--text-muted)' }}>Category</dt>
+                    <dd>{product.category.name}</dd>
+                  </>
+                )}
               </dl>
             </Accordion>
+
+            <Accordion title="Care & Delivery">
+              <ul className="space-y-1.5 list-disc pl-4">
+                <li>Dispatched in signature Aurenza gift packaging within 24–48 hours.</li>
+                <li>Cash on Delivery &amp; Bank Transfer available nationwide across Pakistan.</li>
+                <li>Store away from perfume, water, and direct humidity to preserve the finish.</li>
+              </ul>
+            </Accordion>
+
+            <Accordion title={`Customer Reviews (${reviews.count})`}>
+              <p className="mb-4">
+                {reviews.count
+                  ? `${reviews.average.toFixed(1)} out of 5 · ${reviews.count} approved reviews`
+                  : 'No approved reviews yet.'}
+              </p>
+              <div className="space-y-3 mb-6">
+                {reviews.items.map((r) => (
+                  <article key={r._id} className="pt-3" style={{ borderTop: '1px solid var(--border-subtle)' }}>
+                    <p className="font-medium">
+                      {'★'.repeat(r.rating)}
+                      {'☆'.repeat(5 - r.rating)} {r.title}
+                    </p>
+                    <p className="mt-1">{r.body}</p>
+                    <p className="mt-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+                      {r.user?.name || 'Aurenza customer'} · {new Date(r.createdAt).toLocaleDateString()}
+                    </p>
+                  </article>
+                ))}
+              </div>
+
+              {user && (
+                <form onSubmit={submitReview} className="pt-4 space-y-3" style={{ borderTop: '1px solid var(--border-subtle)' }}>
+                  <p className="label-caps">Leave a review</p>
+                  <div className="flex gap-2">
+                    {[1, 2, 3, 4, 5].map((star) => (
+                      <button
+                        type="button"
+                        key={star}
+                        onClick={() => setReviewForm((f) => ({ ...f, rating: star }))}
+                        className="text-lg"
+                        style={{ color: star <= reviewForm.rating ? 'var(--champagne-gold)' : 'var(--text-muted)' }}
+                        aria-label={`Rate ${star} stars`}
+                      >
+                        ★
+                      </button>
+                    ))}
+                  </div>
+                  <input
+                    placeholder="Headline (optional)"
+                    value={reviewForm.title}
+                    onChange={(e) => setReviewForm((f) => ({ ...f, title: e.target.value }))}
+                    className="w-full px-3 py-2 text-sm"
+                  />
+                  <textarea
+                    rows={3}
+                    placeholder="Share how this piece feels and looks…"
+                    value={reviewForm.body}
+                    onChange={(e) => setReviewForm((f) => ({ ...f, body: e.target.value }))}
+                    className="w-full px-3 py-2 text-sm"
+                  />
+                  <button type="submit" disabled={submittingReview} className="btn-outline">
+                    {submittingReview ? 'Submitting…' : 'Submit review'}
+                  </button>
+                </form>
+              )}
+            </Accordion>
           </div>
-          <div className="mt-5" style={{ borderTop: '1px solid var(--border-subtle)' }}><Accordion title={`Customer reviews (${reviews.count})`}><p className="mb-3">{reviews.count ? `${reviews.average.toFixed(1)} out of 5 · ${reviews.count} approved reviews` : 'No approved reviews yet.'}</p>{reviews.items.map(r=><article key={r._id} className="border-t py-3"><p className="font-medium">{'★'.repeat(r.rating)}{'☆'.repeat(5-r.rating)} {r.title}</p><p className="mt-1">{r.body}</p><p className="mt-1 text-xs" style={{color:'var(--text-muted)'}}>{r.user?.name||'Aurenza customer'} · {new Date(r.createdAt).toLocaleDateString()}</p></article>)}</Accordion></div>
         </motion.div>
       </div>
 
+      {recentItems.length > 0 && (
+        <section className="mt-20 pt-12" style={{ borderTop: '1px solid var(--border-subtle)' }}>
+          <p className="label-caps mb-2">Recently viewed</p>
+          <h2 className="text-3xl mb-8">Pieces you explored</h2>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-5">
+            {recentItems.map((item) => (
+              <ProductCard key={item._id} product={item} />
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* Mobile sticky buy bar */}
-      <div className="md:hidden fixed bottom-0 inset-x-0 z-30 p-4 flex items-center gap-4 backdrop-blur-md" style={{ background: 'color-mix(in srgb, var(--card-bg) 92%, transparent)', borderTop: '1px solid var(--border-gold)' }}>
-        <p className="text-lg" style={{ color: 'var(--text-gold)' }}>Rs. {(displayPrice * qty).toLocaleString()}</p>
-        <button onClick={handleAdd} disabled={displayStock<1} className="btn-primary flex-1">{added ? 'Added ✓' : 'Add to bag'}</button>
+      <div
+        className="md:hidden fixed bottom-0 inset-x-0 z-30 p-4 flex items-center gap-4 backdrop-blur-md"
+        style={{
+          background: 'var(--surface-overlay)',
+          borderTop: '1px solid var(--border-subtle)',
+        }}
+      >
+        <div>
+          <p className="text-xs uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>Total</p>
+          <p className="text-base font-semibold">Rs. {(displayPrice * qty).toLocaleString('en-PK')}</p>
+        </div>
+        <button
+          type="button"
+          onClick={handleAdd}
+          disabled={displayStock < 1}
+          className="btn-primary flex-1"
+        >
+          {added ? 'Added ✓' : displayStock < 1 ? 'Sold out' : 'Add to bag'}
+        </button>
       </div>
     </Page>
   );

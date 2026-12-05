@@ -19,25 +19,25 @@ export const CartProvider = ({ children }) => {
   const { user } = useAuth();
   const [cart, setCart] = useState({ items: [] });
   const [loading, setLoading] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
 
-  // Server cart (logged-in users)
+  const openDrawer = () => setDrawerOpen(true);
+  const closeDrawer = () => setDrawerOpen(false);
+
   const fetchServerCart = async () => {
     setLoading(true);
     try {
       const { data } = await api.get('/cart');
       setCart(data);
-    } catch (err) {
+    } catch {
       // silent
     } finally {
       setLoading(false);
     }
   };
 
-  // Guest cart (localStorage) - shaped identically to the server cart so
-  // Cart.jsx / Checkout.jsx don't need to know which mode they're in.
   const loadGuestCart = () => {
-    const items = readGuestCart();
-    setCart({ items });
+    setCart({ items: readGuestCart() });
   };
 
   useEffect(() => {
@@ -48,8 +48,6 @@ export const CartProvider = ({ children }) => {
     }
   }, [user]);
 
-  // Called right after login/signup: pushes any items added as a guest
-  // into the now-authenticated user's server-side cart, then clears local storage.
   const mergeGuestCartIntoServer = async () => {
     const guestItems = readGuestCart();
     if (guestItems.length > 0) {
@@ -64,24 +62,24 @@ export const CartProvider = ({ children }) => {
         setCart(data);
         toast.success('Your saved bag items have been added to your account');
         return;
-      } catch (err) {
-        // if merge fails for any reason, don't block loading the real cart
+      } catch {
+        // fallback to loading server cart
       }
     }
     fetchServerCart();
   };
 
-  const addToCart = async (product, quantity = 1, variantSku) => {
+  const addToCart = async (product, quantity = 1, variantSku, { openBag = true, silent = false } = {}) => {
     const productId = typeof product === 'string' ? product : product._id;
 
     if (user) {
       const { data } = await api.post('/cart', { productId, quantity, variantSku });
       setCart(data);
-      toast.success('Added to bag');
+      if (!silent) toast.success('Added to your bag');
+      if (openBag) setDrawerOpen(true);
       return;
     }
 
-    // Guest flow - needs the full product object to store locally.
     let fullProduct = typeof product === 'object' ? product : null;
     if (!fullProduct) {
       const { data } = await api.get(`/products/${productId}`);
@@ -89,36 +87,84 @@ export const CartProvider = ({ children }) => {
     }
 
     const items = readGuestCart();
-    const hasVariants=fullProduct.variants?.some(v=>v.isActive); if(hasVariants&&!variantSku) throw new Error('Choose a variant before adding this product.');
-    const variant = variantSku ? fullProduct.variants?.find(v => v.sku === variantSku && v.isActive) : null;
-    if (variantSku && !variant) throw new Error('Selected variant is unavailable.');
-    const currentPrice = variant?.price ?? fullProduct.price;
-    const existing = items.find((i) => i.product._id === fullProduct._id && String(i.variantSku||'')===String(variantSku||''));
-    if (existing) {
-      if(existing.quantity+quantity>(variant?variant.stock:fullProduct.stock)) throw new Error('Requested quantity exceeds available stock.');
-      existing.quantity += quantity; existing.price=currentPrice;
-    } else {
-      if(quantity>(variant?variant.stock:fullProduct.stock)) throw new Error('Requested quantity exceeds available stock.');
-      items.push({ _id: `${fullProduct._id}-${variantSku||'default'}`, product: fullProduct, variantSku, quantity, price: currentPrice });
+    const hasVariants = fullProduct.variants?.some((v) => v.isActive);
+    if (hasVariants && !variantSku) {
+      throw new Error('Please choose a variant before adding this piece.');
     }
+    const variant = variantSku
+      ? fullProduct.variants?.find((v) => v.sku === variantSku && v.isActive)
+      : null;
+    if (variantSku && !variant) {
+      throw new Error('Selected variant is unavailable.');
+    }
+
+    const currentPrice = variant?.price ?? fullProduct.price;
+    const availableStock = variant ? variant.stock : fullProduct.stock;
+    const existing = items.find(
+      (i) => i.product._id === fullProduct._id && String(i.variantSku || '') === String(variantSku || '')
+    );
+
+    if (existing) {
+      if (existing.quantity + quantity > availableStock) {
+        throw new Error('Requested quantity exceeds available stock.');
+      }
+      existing.quantity += quantity;
+      existing.price = currentPrice;
+    } else {
+      if (quantity > availableStock) {
+        throw new Error('Requested quantity exceeds available stock.');
+      }
+      items.push({
+        _id: `${fullProduct._id}-${variantSku || 'default'}`,
+        product: fullProduct,
+        variantSku,
+        quantity,
+        price: currentPrice,
+      });
+    }
+
     writeGuestCart(items);
     setCart({ items });
-    toast.success('Added to bag');
+    if (!silent) toast.success('Added to your bag');
+    if (openBag) setDrawerOpen(true);
   };
 
   const updateItem = async (itemId, quantity) => {
     if (user) {
-      try { const { data } = await api.put(`/cart/${itemId}`, { quantity }); setCart(data); } catch(err) { toast.error(err.userMessage || 'Could not update quantity.'); }
+      try {
+        const { data } = await api.put(`/cart/${itemId}`, { quantity });
+        setCart(data);
+      } catch (err) {
+        toast.error(err.userMessage || 'Could not update quantity.');
+      }
       return;
     }
-    const current = readGuestCart(); const target=current.find(i=>i._id===itemId); if(target){const variant=target.variantSku?target.product.variants?.find(v=>v.sku===target.variantSku):null;const stock=variant?variant.stock:target.product.stock;if(quantity>stock){toast.error('Requested quantity exceeds available stock.');return;}} const items = current.map((i) => (i._id === itemId ? { ...i, quantity } : i));
+    const current = readGuestCart();
+    const target = current.find((i) => i._id === itemId);
+    if (target) {
+      const variant = target.variantSku
+        ? target.product.variants?.find((v) => v.sku === target.variantSku)
+        : null;
+      const stock = variant ? variant.stock : target.product.stock;
+      if (quantity > stock) {
+        toast.error('Requested quantity exceeds available stock.');
+        return;
+      }
+    }
+    const items = current.map((i) => (i._id === itemId ? { ...i, quantity } : i));
     writeGuestCart(items);
     setCart({ items });
   };
 
   const removeItem = async (itemId) => {
     if (user) {
-      try { const { data } = await api.delete(`/cart/${itemId}`); setCart(data); toast.success('Removed from bag'); } catch(err) { toast.error(err.userMessage || 'Could not remove item.'); }
+      try {
+        const { data } = await api.delete(`/cart/${itemId}`);
+        setCart(data);
+        toast.success('Removed from bag');
+      } catch (err) {
+        toast.error(err.userMessage || 'Could not remove item.');
+      }
       return;
     }
     const items = readGuestCart().filter((i) => i._id !== itemId);
@@ -140,6 +186,9 @@ export const CartProvider = ({ children }) => {
       value={{
         cart,
         loading,
+        drawerOpen,
+        openDrawer,
+        closeDrawer,
         addToCart,
         updateItem,
         removeItem,

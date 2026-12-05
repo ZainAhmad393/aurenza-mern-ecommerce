@@ -1,11 +1,9 @@
 /** @type {import('tailwindcss').Config} */
 export default {
-  darkMode: ['class'],
+  darkMode: ['selector', '[data-theme="dark"]'],
   content: ['./index.html', './src/**/*.{js,jsx}'],
   theme: {
     extend: {
-      // The code used py-18 / py-22 / pt-26 which Tailwind does not ship by default,
-      // so those paddings were silently ignored. Adding them fixes the broken spacing.
       spacing: {
         18: '4.5rem',
         22: '5.5rem',
@@ -30,11 +28,13 @@ export default {
         },
       },
       fontFamily: {
-        display: ['Cormorant Garamond', 'serif'],
-        body: ['Outfit', 'sans-serif'],
+        display: ['Cormorant Garamond', 'Georgia', 'serif'],
+        body: ['Outfit', 'system-ui', 'sans-serif'],
       },
-      boxShadow: {
-        gold: 'var(--gold-glow)',
+      borderRadius: {
+        sm: '2px',
+        DEFAULT: '2px',
+        md: '4px',
       },
     },
   },

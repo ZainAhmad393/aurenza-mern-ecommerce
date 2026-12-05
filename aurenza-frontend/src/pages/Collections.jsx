@@ -1,14 +1,13 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { AnimatePresence, motion } from 'framer-motion';
 import { FiSearch, FiX } from 'react-icons/fi';
 import api from '../api/axios';
 import ProductCard from '../components/ProductCard';
 import { normalizeApiList } from '../utils/normalizeApiList';
-import { Page, PageHeader, ProductGridSkeleton, EmptyState, EASE } from '../components/ui/Primitives';
+import { Page, PageHeader, ProductGridSkeleton, EmptyState } from '../components/ui/Primitives';
 
 const SORTS = [
-  { key: 'new', label: 'Newest' },
+  { key: 'new', label: 'Newest first' },
   { key: 'low', label: 'Price: low to high' },
   { key: 'high', label: 'Price: high to low' },
 ];
@@ -17,126 +16,214 @@ const Collections = () => {
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [query, setQuery] = useState('');
-  const [sort, setSort] = useState('new');
   const [searchParams, setSearchParams] = useSearchParams();
+  const searchRef = useRef(null);
+
   const activeCategory = searchParams.get('category') || '';
+  const initialQuery = searchParams.get('search') || '';
+  const sort = searchParams.get('sort') || 'new';
+  const inStockOnly = searchParams.get('inStock') === '1';
+  const [query, setQuery] = useState(initialQuery);
 
   useEffect(() => {
-    api.get('/categories').then((res) => setCategories(res.data)).catch(() => {});
+    setQuery(searchParams.get('search') || '');
+  }, [searchParams]);
+
+  useEffect(() => {
+    if (searchParams.get('focus') === 'search') {
+      searchRef.current?.focus();
+    }
+  }, [searchParams]);
+
+  useEffect(() => {
+    api.get('/categories').then((res) => setCategories(normalizeApiList(res.data))).catch(() => {});
   }, []);
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    const q = activeCategory ? `?category=${activeCategory}` : '';
-    api.get(`/products${q}`)
+    const q = activeCategory ? `?category=${encodeURIComponent(activeCategory)}` : '';
+    api
+      .get(`/products${q}`)
       .then((res) => !cancelled && setProducts(normalizeApiList(res.data)))
       .catch(() => !cancelled && setProducts([]))
       .finally(() => !cancelled && setLoading(false));
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [activeCategory]);
+
+  const updateParam = (key, value) => {
+    const next = new URLSearchParams(searchParams);
+    if (value) next.set(key, value);
+    else next.delete(key);
+    next.delete('focus');
+    setSearchParams(next, { replace: true });
+  };
+
+  const clearAll = () => {
+    setQuery('');
+    setSearchParams({});
+  };
 
   const visible = useMemo(() => {
     const term = query.trim().toLowerCase();
-    let list = term ? products.filter((p) => p.name.toLowerCase().includes(term)) : [...products];
-    if (sort === 'low') list.sort((a, b) => a.price - b.price);
-    if (sort === 'high') list.sort((a, b) => b.price - a.price);
+    let list = [...products];
+    if (term) {
+      list = list.filter((p) =>
+        `${p.name || ''} ${p.material || ''} ${p.category?.name || ''}`
+          .toLowerCase()
+          .includes(term)
+      );
+    }
+    if (inStockOnly) {
+      list = list.filter((p) => {
+        if (p.variants?.some((v) => v.isActive)) {
+          return p.variants.some((v) => v.isActive && v.stock > 0);
+        }
+        return typeof p.stock !== 'number' || p.stock > 0;
+      });
+    }
+    if (sort === 'low') list.sort((a, b) => Number(a.price || 0) - Number(b.price || 0));
+    if (sort === 'high') list.sort((a, b) => Number(b.price || 0) - Number(a.price || 0));
     return list;
-  }, [products, query, sort]);
+  }, [products, query, sort, inStockOnly]);
 
   const tabs = [{ _id: '', name: 'All' }, ...categories];
 
   return (
     <Page>
-      <PageHeader title="Curated jewellery" text="Every piece is finished by hand. Filter by category or search by name." />
+      <PageHeader
+        eyebrow="The Collection"
+        title="Curated jewellery"
+        text="Every piece is finished with attention to proportion and detail. Filter by category, stock, or search by name."
+      />
 
-      {/* Sticky filter bar */}
-      <div className="sticky top-20 z-20 -mx-6 px-6 py-4 mb-10 backdrop-blur-md" style={{ background: 'color-mix(in srgb, var(--bg-primary) 82%, transparent)', borderBottom: '1px solid var(--border-subtle)' }}>
+      {/* Sticky filter bar properly offset below fixed header */}
+      <div
+        className="sticky z-20 -mx-6 px-6 py-4 mb-8 backdrop-blur-md"
+        style={{
+          top: 'var(--nav-h, 96px)',
+          background: 'var(--surface-overlay)',
+          borderTop: '1px solid var(--border-subtle)',
+          borderBottom: '1px solid var(--border-subtle)',
+        }}
+      >
         <div className="flex flex-col lg:flex-row lg:items-center gap-4 justify-between">
-          <div className="flex gap-1 overflow-x-auto no-scrollbar -mx-1 px-1" role="tablist" aria-label="Categories">
+          <div className="flex gap-2 overflow-x-auto no-scrollbar" role="tablist" aria-label="Categories">
             {tabs.map((c) => {
               const active = activeCategory === c._id;
               return (
                 <button
                   key={c._id || 'all'}
+                  type="button"
                   role="tab"
                   aria-selected={active}
-                  onClick={() => (c._id ? setSearchParams({ category: c._id }) : setSearchParams({}))}
-                  className="relative px-5 py-2 text-sm whitespace-nowrap rounded-full transition-colors"
-                  style={{ color: active ? 'var(--bg-primary)' : 'var(--text-secondary)' }}
+                  onClick={() => updateParam('category', c._id)}
+                  className="chip whitespace-nowrap"
                 >
-                  {active && (
-                    <motion.span layoutId="cat-pill" className="absolute inset-0 rounded-full" style={{ background: 'var(--champagne-gold)' }} transition={{ type: 'spring', stiffness: 400, damping: 32 }} />
-                  )}
-                  <span className="relative">{c.name}</span>
+                  {c.name}
                 </button>
               );
             })}
           </div>
 
-          <div className="flex gap-3">
-            <label className="relative flex-1 lg:w-64">
-              <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2" style={{ color: 'var(--text-muted)' }} />
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="relative flex-1 min-w-[200px] lg:w-64">
+              <FiSearch
+                size={15}
+                className="absolute left-3 top-1/2 -translate-y-1/2"
+                style={{ color: 'var(--text-muted)' }}
+              />
               <input
+                ref={searchRef}
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search pieces"
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  updateParam('search', e.target.value.trim());
+                }}
+                placeholder="Search pieces…"
                 aria-label="Search pieces"
-                className="w-full rounded-full py-2 pl-9 pr-9 text-sm bg-transparent outline-none focus-visible:ring-2"
-                style={{ border: '1px solid var(--border-subtle)', color: 'inherit' }}
+                className="w-full py-2 pl-9 pr-9 text-sm"
               />
               {query && (
-                <button onClick={() => setQuery('')} aria-label="Clear search" className="absolute right-3 top-1/2 -translate-y-1/2" style={{ color: 'var(--text-muted)' }}>
-                  <FiX />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuery('');
+                    updateParam('search', '');
+                  }}
+                  aria-label="Clear search"
+                  className="absolute right-3 top-1/2 -translate-y-1/2"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  <FiX size={15} />
                 </button>
               )}
             </label>
+
+            <button
+              type="button"
+              onClick={() => updateParam('inStock', inStockOnly ? '' : '1')}
+              aria-pressed={inStockOnly}
+              className="chip"
+              style={
+                inStockOnly
+                  ? {
+                      background: 'var(--text-primary)',
+                      color: 'var(--bg-primary)',
+                      borderColor: 'var(--text-primary)',
+                    }
+                  : undefined
+              }
+            >
+              In stock only
+            </button>
+
             <select
               value={sort}
-              onChange={(e) => setSort(e.target.value)}
+              onChange={(e) => updateParam('sort', e.target.value === 'new' ? '' : e.target.value)}
               aria-label="Sort products"
-              className="rounded-full px-4 py-2 text-sm bg-transparent outline-none cursor-pointer"
-              style={{ border: '1px solid var(--border-subtle)', color: 'inherit' }}
+              className="px-3.5 py-2 text-sm cursor-pointer"
             >
-              {SORTS.map((s) => <option key={s.key} value={s.key} style={{ background: 'var(--bg-secondary)' }}>{s.label}</option>)}
+              {SORTS.map((s) => (
+                <option key={s.key} value={s.key}>
+                  {s.label}
+                </option>
+              ))}
             </select>
           </div>
         </div>
       </div>
 
       {!loading && (
-        <p className="text-sm mb-6" style={{ color: 'var(--text-muted)' }} aria-live="polite">
-          {visible.length} {visible.length === 1 ? 'piece' : 'pieces'}
-        </p>
+        <div className="flex items-center justify-between mb-6 text-xs uppercase tracking-widest" style={{ color: 'var(--text-muted)' }}>
+          <span aria-live="polite">
+            {visible.length} {visible.length === 1 ? 'piece' : 'pieces'}
+          </span>
+          {(activeCategory || query || inStockOnly || sort !== 'new') && (
+            <button type="button" onClick={clearAll} className="underline hover:opacity-80">
+              Reset filters
+            </button>
+          )}
+        </div>
       )}
 
       {loading ? (
         <ProductGridSkeleton />
       ) : visible.length === 0 ? (
         <EmptyState
-          title={query ? `No results for “${query}”` : 'Nothing here yet'}
-          text={query ? 'Try a different name, or clear the search.' : 'This category has no products yet. Try another category.'}
-          to={query ? undefined : '/collections'}
-          cta="See all jewellery"
+          title={query ? `No results for “${query}”` : 'No matching pieces'}
+          text="Try clearing your active filters or exploring the full collection."
+          onAction={clearAll}
+          cta="Reset all filters"
         />
       ) : (
-        <motion.div layout className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
-          <AnimatePresence mode="popLayout">
-            {visible.map((p, i) => (
-              <motion.div
-                key={p._id}
-                layout
-                initial={{ opacity: 0, y: 24, scale: 0.97 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.96 }}
-                transition={{ duration: 0.5, ease: EASE, delay: Math.min(i, 8) * 0.04 }}
-              >
-                <ProductCard product={p} />
-              </motion.div>
-            ))}
-          </AnimatePresence>
-        </motion.div>
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-5 gap-y-9">
+          {visible.map((p) => (
+            <ProductCard key={p._id} product={p} />
+          ))}
+        </div>
       )}
     </Page>
   );

@@ -34,6 +34,8 @@ const LookbookDrawer = lazy(() => import('./LookbookDrawer'));
 const EASE = 'cubic-bezier(.16,1,.3,1)';
 const STIFF = 95;
 const DAMP = 2 * Math.sqrt(STIFF); // critically damped
+// Auto-rotate speed: one full item step every 0.7s (solar-system style continuous orbit)
+const ROTATE_SPEED = 1 / 0.7;
 
 const pad = (n) => String(n).padStart(2, '0');
 const money = (n) => `Rs. ${Number(n || 0).toLocaleString('en-PK')}`;
@@ -196,6 +198,15 @@ export default function LookbookHero({ source = 'api', previewItems = null, fall
     }
   });
   const [autoplayMs, setAutoplayMs] = useState(5000);
+  const [autoRotate, setAutoRotateState] = useState(() => {
+    if (reduced()) return false;
+    try {
+      const saved = sessionStorage.getItem('az_lookbook_autorotate');
+      return saved ? saved !== '1' : true;
+    } catch {
+      return true;
+    }
+  });
   const [addedIds, setAddedIds] = useState([]);
   const [wishlistIds, setWishlistIds] = useState(() => user?.wishlistIds || []);
   const [wishlistBusy, setWishlistBusy] = useState(false);
@@ -265,6 +276,7 @@ export default function LookbookHero({ source = 'api', previewItems = null, fall
     closing: false,
     drawer: false,
     auto: !reduced(),
+    autoRotate: !reduced(),
     hover: false,
     visible: true,
     m: null,
@@ -276,6 +288,7 @@ export default function LookbookHero({ source = 'api', previewItems = null, fall
   S.current.grid = grid;
   S.current.focus = focus;
   S.current.drawer = drawer;
+  S.current.autoRotate = autoRotate;
 
   // Sync user wishlist
   useEffect(() => {
@@ -570,6 +583,25 @@ export default function LookbookHero({ source = 'api', previewItems = null, fall
       s.last = t;
       let moving = false;
 
+      // Auto-rotate: continuous gentle spin like a solar system (0.7s per step)
+      if (
+        s.autoRotate &&
+        !s.drag &&
+        !s.focus &&
+        !s.grid &&
+        !s.drawer &&
+        s.visible &&
+        s.N
+      ) {
+        s.goal += dt * ROTATE_SPEED;
+        const newActive = mod(Math.round(s.goal), s.N);
+        if (newActive !== s.active) {
+          s.active = newActive;
+          setActiveState(newActive);
+        }
+        moving = true;
+      }
+
       if (reduced()) {
         s.pos = s.goal;
         s.vel = 0;
@@ -709,6 +741,16 @@ export default function LookbookHero({ source = 'api', previewItems = null, fall
     setAutoState(on);
     try {
       sessionStorage.setItem('az_lookbook_paused', on ? '0' : '1');
+    } catch {}
+  };
+
+  const toggleAutoRotate = () => {
+    dismissHint();
+    const on = !S.current.autoRotate;
+    S.current.autoRotate = on;
+    setAutoRotateState(on);
+    try {
+      sessionStorage.setItem('az_lookbook_autorotate', on ? '0' : '1');
     } catch {}
   };
 
@@ -1309,6 +1351,18 @@ export default function LookbookHero({ source = 'api', previewItems = null, fall
                 />
               </svg>
               {auto ? <PauseIcon /> : <PlayIcon />}
+            </button>
+            {/* Auto-rotate toggle: continuous solar-system style orbit (0.7s per step) */}
+            <button
+              type="button"
+              className="lb-auto"
+              data-rotate
+              aria-label="Auto-rotate ring"
+              aria-pressed={autoRotate}
+              onClick={toggleAutoRotate}
+              title="Auto-rotate ring"
+            >
+              {autoRotate ? <PauseIcon /> : <PlayIcon />}
             </button>
           </div>
           <p key={active} className="lb-name font-display">
