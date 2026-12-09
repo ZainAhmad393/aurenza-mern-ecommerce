@@ -119,7 +119,8 @@ export default defineConfig({
         manualChunks: {
           'vendor-react': ['react', 'react-dom', 'react-router-dom'],
           'vendor-motion': ['framer-motion'],
-          'vendor-icons': ['react-icons'],
+          'vendor-recharts': ['recharts'],
+          'vendor-vision': ['@mediapipe/tasks-vision'],
         },
       },
     },

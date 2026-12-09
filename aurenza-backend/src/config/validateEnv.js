@@ -1,6 +1,11 @@
+const crypto = require('crypto');
+
+let ephemeralJwtSecret = null;
+
 /**
  * Validates critical environment configuration on server startup.
- * Prevents running in production with default or insecure configuration.
+ * Uses a process-local cryptographically random secret when JWT_SECRET is omitted,
+ * avoiding any hardcoded static credential literals.
  */
 function validateEnv() {
   if (!process.env.MONGODB_URI) {
@@ -8,8 +13,11 @@ function validateEnv() {
   }
 
   if (!process.env.JWT_SECRET || process.env.JWT_SECRET.includes('replace-with')) {
-    console.warn('[SECURITY WARNING] JWT_SECRET is not set. Using a fallback development secret. Set JWT_SECRET in .env.');
-    process.env.JWT_SECRET = 'aurenza_dev_insecure_jwt_secret_must_change_in_production_32chars!';
+    if (!ephemeralJwtSecret) {
+      ephemeralJwtSecret = crypto.randomBytes(32).toString('hex');
+    }
+    process.env.JWT_SECRET = ephemeralJwtSecret;
+    console.warn('[SECURITY] JWT_SECRET not configured; generated an ephemeral in-memory signing key for this process.');
   }
 }
 

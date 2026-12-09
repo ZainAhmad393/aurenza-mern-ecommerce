@@ -1,17 +1,21 @@
 import { Link } from 'react-router-dom';
 import { useCart } from '../context/CartContext';
 import { useCurrency } from '../context/CurrencyContext';
+import { useStoreConfig } from '../context/StoreConfigContext';
 import { getProductImageSrc } from '../utils/productImages';
+import { computePkrOrderPricing } from '../utils/storeConfigHelpers';
 import { Page, PageHeader, EmptyState } from '../components/ui/Primitives';
-
-const FREE_SHIPPING_THRESHOLD = 5000;
 
 const Cart = () => {
   const { cart, updateItem, removeItem, cartTotal, cartCount, packagingFee, giftOptions } = useCart();
+  const { config } = useStoreConfig();
   const { formatPrice } = useCurrency();
   const items = cart?.items || [];
-  const remaining = Math.max(0, FREE_SHIPPING_THRESHOLD - cartTotal);
-  const estimatedTotal = cartTotal + packagingFee;
+  const { remainingForFreeShipping: remaining, shippingFee, total: estimatedTotal } = computePkrOrderPricing({
+    subtotal: cartTotal,
+    packaging: giftOptions.packaging,
+    config,
+  });
 
   if (items.length === 0) {
     return (
@@ -29,12 +33,12 @@ const Cart = () => {
   return (
     <Page narrow>
       <PageHeader
-        eyebrow="Parcel Ledger"
+        eyebrow="🛍️ Parcel Ledger"
         title={`Shopping Bag (${cartCount})`}
         text={
           remaining === 0
-            ? 'Your order qualifies for complimentary cotton pouch packing and parcel post.'
-            : `Add ${formatPrice(remaining)} more for complimentary delivery across Pakistan.`
+            ? '🚚 Your order qualifies for complimentary insured delivery across Pakistan.'
+            : `🚚 Add ${formatPrice(remaining)} more for free nationwide delivery across Pakistan.`
         }
       />
 
@@ -120,7 +124,7 @@ const Cart = () => {
             </div>
             <div className="flex justify-between">
               <span className="ink-soft">Delivery</span>
-              <span>{remaining === 0 ? 'Complimentary' : 'Calculated at checkout'}</span>
+              <span>{shippingFee === 0 ? 'Complimentary' : formatPrice(shippingFee)}</span>
             </div>
           </div>
 
@@ -134,8 +138,11 @@ const Cart = () => {
           </div>
 
           <Link to="/checkout" className="btn-primary w-full">
-            Proceed to Checkout →
+            🔒 Express Checkout →
           </Link>
+          <p className="text-xs ink-muted text-center">
+            🔒 No account or sign-in required — pay via COD or Bank Transfer in PKR.
+          </p>
           <Link to="/collections" className="btn-outline w-full">
             Continue Shopping
           </Link>

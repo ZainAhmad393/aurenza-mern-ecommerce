@@ -3,15 +3,15 @@ import { Link, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import toast from 'react-hot-toast';
 import api from '../api/axios';
-import { CEDAR_BOX_FEE, useCart } from '../context/CartContext';
+import { useCart } from '../context/CartContext';
 import { useCurrency } from '../context/CurrencyContext';
+import { useStoreConfig } from '../context/StoreConfigContext';
 import { getPlateSpecimen } from '../utils/cataloguePlates';
 import { getProductImageSrc } from '../utils/productImages';
 import { normalizeApiList } from '../utils/normalizeApiList';
 import { cachedFetch } from '../utils/apiCache';
+import { computePkrOrderPricing } from '../utils/storeConfigHelpers';
 import { ATELIER_EASE, drawerSlideTransition } from '../utils/motionPresets';
-
-const FREE_SHIPPING_THRESHOLD = 8000;
 
 const BagDrawer = () => {
   const {
@@ -24,9 +24,11 @@ const BagDrawer = () => {
     cartTotal,
     cartCount,
     packagingFee,
+    cedarBoxFee,
     giftOptions,
     setGiftOptions,
   } = useCart();
+  const { config } = useStoreConfig();
   const { formatPrice } = useCurrency();
   const navigate = useNavigate();
 
@@ -36,8 +38,13 @@ const BagDrawer = () => {
 
   const items = cart?.items || [];
   const totalWithPackaging = cartTotal + packagingFee;
-  const remaining = Math.max(0, FREE_SHIPPING_THRESHOLD - cartTotal);
-  const progress = Math.min(100, Math.round((cartTotal / FREE_SHIPPING_THRESHOLD) * 100));
+  const pricing = computePkrOrderPricing({
+    subtotal: cartTotal,
+    packaging: giftOptions.packaging,
+    config,
+  });
+  const remaining = pricing.remainingForFreeShipping;
+  const progress = pricing.shippingProgress;
 
   useEffect(() => {
     if (!drawerOpen) return undefined;
@@ -112,14 +119,17 @@ const BagDrawer = () => {
             className="bag-drawer"
             role="dialog"
             aria-modal="true"
-            aria-label="Workshop bag"
+            aria-label="Shopping bag"
           >
             <div className="flex items-center justify-between px-6 py-5 border-b bag-drawer-head">
-              <div>
-                <p className="specimen-stamp">Parcel ledger</p>
-                <h2 className="font-display text-2xl leading-none mt-1">
-                  Your bag ({cartCount})
-                </h2>
+              <div className="flex items-center gap-3">
+                <span className="emoji-circle" aria-hidden="true">🛍️</span>
+                <div>
+                  <p className="specimen-stamp">Atelier Bag</p>
+                  <h2 className="font-display text-2xl leading-none mt-1">
+                    Your selection ({cartCount})
+                  </h2>
+                </div>
               </div>
               <button
                 type="button"
@@ -127,16 +137,16 @@ const BagDrawer = () => {
                 aria-label="Close bag"
                 className="atelier-action-btn"
               >
-                Close
+                ✕ Close
               </button>
             </div>
 
             {items.length > 0 && (
-              <div className="px-6 py-3 text-xs border-b bag-drawer-head">
+              <div className="px-6 py-3.5 text-xs border-b bag-drawer-head">
                 <p className="mb-2 ink-soft">
                   {remaining === 0
-                    ? 'Free parcel post unlocked across Pakistan.'
-                    : `Add ${formatPrice(remaining)} more for free nationwide parcel post.`}
+                    ? '🚚 Complimentary insured Pakistan delivery unlocked!'
+                    : `🚚 Add ${formatPrice(remaining)} more for free nationwide shipping.`}
                 </p>
                 <progress
                   className="catalogue-progress"
@@ -150,17 +160,18 @@ const BagDrawer = () => {
             <div className="flex-1 overflow-y-auto px-6 py-2">
               {items.length === 0 ? (
                 <div className="h-full flex flex-col items-center justify-center text-center py-12">
+                  <span className="emoji-circle mb-3" aria-hidden="true">🛍️</span>
                   <p className="specimen-stamp mb-2">Empty tray</p>
-                  <p className="font-display text-2xl mb-2">Your parcel bag is empty.</p>
+                  <p className="font-display text-2xl mb-2">Your shopping bag is empty.</p>
                   <p className="text-sm mb-6 max-w-xs ink-muted">
-                    Browse the numbered plates and place a piece on your tray to begin.
+                    Explore our hand-finished gold and pearl works to begin curating your box.
                   </p>
                   <Link
                     to="/collections"
                     onClick={closeDrawer}
                     className="btn-primary"
                   >
-                    Open catalogue
+                    ✨ Explore collection
                   </Link>
                 </div>
               ) : (
@@ -186,7 +197,7 @@ const BagDrawer = () => {
                           >
                             <img
                               src={getProductImageSrc(product)}
-                              alt={specimen.title}
+                              alt={product.name || specimen.title}
                               width="80"
                               height="100"
                               referrerPolicy="no-referrer"
@@ -201,13 +212,13 @@ const BagDrawer = () => {
                                 onClick={closeDrawer}
                                 className="font-display text-lg leading-snug hover:underline truncate"
                               >
-                                {specimen.title}
+                                {product.name || specimen.title}
                               </Link>
                               <button
                                 type="button"
                                 onClick={() => removeItem(item._id)}
-                                aria-label={`Remove ${specimen.title}`}
-                                className="text-xs uppercase tracking-[0.12em] ink-oxblood"
+                                aria-label={`Remove ${product.name || specimen.title}`}
+                                className="text-xs uppercase tracking-[0.12em] ink-oxblood shrink-0"
                               >
                                 Remove
                               </button>
@@ -215,11 +226,11 @@ const BagDrawer = () => {
 
                             {item.variantSku && (
                               <p className="text-xs mt-0.5 ink-muted">
-                                Fit: {item.variantSku}
+                                Option: {item.variantSku}
                               </p>
                             )}
 
-                            <p className="text-sm font-medium mt-1">
+                            <p className="text-sm font-medium mt-1 text-[var(--emerald)]">
                               {formatPrice(item.price)}
                             </p>
 
@@ -246,7 +257,7 @@ const BagDrawer = () => {
                                 </button>
                               </div>
 
-                              <span className="text-xs font-medium ink-soft">
+                              <span className="text-xs font-semibold ink-soft">
                                 {formatPrice(Number(item.price || 0) * item.quantity)}
                               </span>
                             </div>
@@ -265,15 +276,15 @@ const BagDrawer = () => {
                       className="w-full flex items-center justify-between text-left bg-transparent border-0 cursor-pointer"
                     >
                       <div>
-                        <p className="label-caps">Gift Wrapping &amp; Note</p>
+                        <p className="label-caps">🎁 Gift Wrapping &amp; Note</p>
                         <p className="text-xs ink-muted mt-0.5">
                           {giftOptions.packaging === 'cedar_box'
-                            ? `Cedar Gift Box (+${formatPrice(CEDAR_BOX_FEE)})`
+                            ? `Cedar Gift Box (+${formatPrice(cedarBoxFee)})`
                             : 'Unbleached Cotton Pouch · Complimentary'}
                           {giftOptions.note ? ' · Note enclosed' : ''}
                         </p>
                       </div>
-                      <span className="text-xs uppercase tracking-[0.14em] ink-brass">
+                      <span className="text-xs uppercase tracking-[0.14em] ink-brass font-medium">
                         {giftPanelOpen ? 'Hide' : 'Edit'}
                       </span>
                     </button>
@@ -298,7 +309,7 @@ const BagDrawer = () => {
                           >
                             <span className="block text-xs font-medium">Cedar Gift Box</span>
                             <span className="block text-[11px] opacity-80">
-                              +{formatPrice(CEDAR_BOX_FEE)}
+                              +{formatPrice(cedarBoxFee)}
                             </span>
                           </button>
                         </div>
@@ -313,7 +324,7 @@ const BagDrawer = () => {
                             maxLength={280}
                             value={giftOptions.note}
                             onChange={(e) => setGiftOptions({ note: e.target.value })}
-                            placeholder="Write a brief dedication for the parcel card…"
+                            placeholder="Write a warm dedication for the parcel card…"
                             className="w-full px-3 py-2 text-xs"
                           />
                         </div>
@@ -330,10 +341,10 @@ const BagDrawer = () => {
                     )}
                   </div>
 
-                  {/* Complete the Tray Upsells */}
+                  {/* Complete the Look Upsells */}
                   {companionPlates.length > 0 && (
                     <div className="py-4">
-                      <p className="label-caps mb-2.5">Complete the tray</p>
+                      <p className="label-caps mb-2.5">✨ Pair with your selection</p>
                       <div className="space-y-2.5">
                         {companionPlates.map((piece) => (
                           <div key={piece._id} className="paper-box p-2.5 flex items-center gap-3">
@@ -382,14 +393,14 @@ const BagDrawer = () => {
                 )}
                 <div className="flex items-baseline justify-between">
                   <span className="text-xs uppercase tracking-[0.16em] ink-soft">
-                    Subtotal
+                    Subtotal (PKR)
                   </span>
-                  <span className="font-display text-2xl font-medium">
+                  <span className="font-display text-2xl font-semibold text-[var(--emerald)]">
                     {formatPrice(totalWithPackaging)}
                   </span>
                 </div>
                 <p className="text-xs ink-muted">
-                  COD verification and parcel dispatch timing confirmed at checkout.
+                  🔒 No login needed — COD &amp; Bank Transfer in PKR at checkout.
                 </p>
                 <div className="grid grid-cols-2 gap-3 pt-1">
                   <button
@@ -410,7 +421,7 @@ const BagDrawer = () => {
                     }}
                     className="btn-primary w-full"
                   >
-                    Checkout
+                    🔒 Checkout
                   </button>
                 </div>
               </div>

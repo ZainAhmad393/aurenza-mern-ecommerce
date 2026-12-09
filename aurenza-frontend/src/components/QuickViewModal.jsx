@@ -99,10 +99,10 @@ const QuickViewModal = ({ product, specimen: passedSpecimen, open, onClose }) =>
             <button
               type="button"
               onClick={onClose}
-              aria-label="Close specimen inspection"
+              aria-label="Close quick view"
               className="catalogue-modal-close"
             >
-              Close
+              ✕ Close
             </button>
 
             <div className="catalogue-modal-media">
@@ -142,16 +142,16 @@ const QuickViewModal = ({ product, specimen: passedSpecimen, open, onClose }) =>
 
             <div className="p-6 md:p-8 md:pt-14 pt-12 flex flex-col overflow-y-auto">
               <div className="flex items-center justify-between gap-2 pb-3 mb-4 border-b hairline-rule">
-                <span className="specimen-stamp">{specimen.plateNo} · {specimen.categoryLabel}</span>
+                <span className="specimen-stamp">💎 {specimen.categoryLabel}</span>
                 <span className="text-xs ink-muted">
-                  {stock > 0 ? `${stock} on bench` : 'Out of stock'}
+                  ⭐ {Number(product.rating || 4.9).toFixed(1)} · {stock > 0 ? `${stock} in studio` : 'Out of stock'}
                 </span>
               </div>
 
-              <h2 className="font-display text-3xl leading-tight mb-2">{specimen.title}</h2>
+              <h2 className="font-display text-3xl leading-tight mb-2">{product.name || specimen.title}</h2>
 
               <div className="flex items-baseline gap-3 mb-4">
-                <span className="text-lg font-medium">{formatPrice(price)}</span>
+                <span className="text-lg font-semibold text-[var(--emerald)]">{formatPrice(price)}</span>
                 {compareAt > price && (
                   <span className="text-sm line-through ink-muted">
                     {formatPrice(compareAt)}
@@ -173,7 +173,7 @@ const QuickViewModal = ({ product, specimen: passedSpecimen, open, onClose }) =>
               </dl>
 
               <div className="flex items-center justify-between gap-2 mb-5">
-                <p className="font-hand text-xl">
+                <p className="font-hand text-lg ink-soft">
                   “{specimen.benchNote}”
                 </p>
                 <button
@@ -181,7 +181,7 @@ const QuickViewModal = ({ product, specimen: passedSpecimen, open, onClose }) =>
                   onClick={() => setSizeGuideOpen(true)}
                   className="plate-link-btn shrink-0"
                 >
-                  Size &amp; fit guide
+                  📏 Size Guide
                 </button>
               </div>
 
@@ -240,17 +240,17 @@ const QuickViewModal = ({ product, specimen: passedSpecimen, open, onClose }) =>
                   onClick={handleAdd}
                   className="btn-primary flex-1"
                 >
-                  {added ? 'Added to bag' : stock < 1 ? 'Out of stock' : 'Add to bag'}
+                  {added ? '✓ Added to Bag' : stock < 1 ? 'Out of stock' : '🛍️ Add to Bag'}
                 </button>
 
                 <button
                   type="button"
                   onClick={() => toggleWishlist(product._id)}
                   aria-pressed={wished}
-                  aria-label={wished ? 'Remove from saved plates' : 'Save plate'}
+                  aria-label={wished ? 'Remove from wishlist' : 'Save to wishlist'}
                   className="btn-outline px-3.5"
                 >
-                  {wished ? 'Saved' : 'Save'}
+                  {wished ? '❤️ Saved' : '🤍 Save'}
                 </button>
               </div>
 
@@ -261,7 +261,7 @@ const QuickViewModal = ({ product, specimen: passedSpecimen, open, onClose }) =>
                     onClick={onClose}
                     className="hover:underline ink-soft"
                   >
-                    Portrait try-on →
+                    🪞 Portrait try-on →
                   </Link>
                 ) : (
                   <span />
@@ -271,7 +271,7 @@ const QuickViewModal = ({ product, specimen: passedSpecimen, open, onClose }) =>
                   onClick={onClose}
                   className="catalogue-hero-link"
                 >
-                  <span>Full plate page</span>
+                  <span>Full product page</span>
                   <span aria-hidden="true">→</span>
                 </Link>
               </div>

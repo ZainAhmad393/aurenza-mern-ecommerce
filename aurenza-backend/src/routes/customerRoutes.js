@@ -6,5 +6,5 @@ router.get('/wishlist',c.getWishlist);router.post('/wishlist',c.updateWishlist);
 router.get('/reviews',c.myReviews);router.post('/reviews',c.createReview);
 router.get('/customizations',c.listCustomizations);router.post('/customizations',c.createCustomization);
 router.get('/tickets',c.listTickets);router.post('/tickets',c.createTicket);router.get('/tickets/:id',c.getTicket);router.post('/tickets/:id/replies',c.replyTicket);
-router.get('/notifications',c.listNotifications);router.put('/notifications/:id/read',c.readNotification);
+router.get('/notifications',c.listNotifications);router.put('/notifications/read-all',c.readAllNotifications);router.put('/notifications/:id/read',c.readNotification);
 module.exports=router;

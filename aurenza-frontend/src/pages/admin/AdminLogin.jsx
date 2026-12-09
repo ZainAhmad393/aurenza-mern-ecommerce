@@ -1,52 +1,170 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
+import api from '../../api/axios';
 import { useAuth } from '../../context/AuthContext';
 
 const AdminLogin = () => {
-  const [form, setForm] = useState({ email: '', password: '' });
-  const { login } = useAuth();
+  const [statusLoading, setStatusLoading] = useState(true);
+  const [needsBootstrap, setNeedsBootstrap] = useState(false);
+  const [form, setForm] = useState({ name: '', email: '', password: '' });
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+  const { login, bootstrapAdmin } = useAuth();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    let active = true;
+    api
+      .get('/auth/admin-status')
+      .then((res) => {
+        if (!active) return;
+        setNeedsBootstrap(Boolean(res.data?.needsBootstrap));
+      })
+      .catch(() => {
+        if (active) setNeedsBootstrap(false);
+      })
+      .finally(() => {
+        if (active) setStatusLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setErrorMsg('');
+    setSubmitting(true);
     try {
+      if (needsBootstrap) {
+        if (form.password.length < 12) {
+          setErrorMsg('Administrator password must be at least 12 characters.');
+          return;
+        }
+        await bootstrapAdmin({
+          name: form.name.trim(),
+          email: form.email.trim(),
+          password: form.password,
+        });
+        toast.success('Studio administrator account activated.');
+        navigate('/admin/dashboard');
+        return;
+      }
+
       const data = await login(form.email, form.password);
       if (!['admin', 'staff'].includes(data.role)) {
-        toast.error('This account does not have admin access');
+        setErrorMsg('This account does not have studio admin access.');
+        toast.error('This account does not have admin access.');
         return;
       }
       navigate('/admin/dashboard');
-    } catch {
-      toast.error('Invalid admin credentials');
+    } catch (err) {
+      const msg =
+        err?.response?.data?.message ||
+        err?.userMessage ||
+        (needsBootstrap ? 'Could not claim admin account.' : 'Invalid admin credentials.');
+      setErrorMsg(msg);
+      toast.error(msg);
+    } finally {
+      setSubmitting(false);
     }
   };
 
   return (
     <div className="auth-screen">
-      <form onSubmit={handleSubmit} className="w-full max-w-sm paper-box p-8">
-        <p className="label-caps text-center mb-1">AURENZA</p>
-        <h1 className="text-center font-display text-3xl mb-8">Admin Ledger</h1>
-        <input
-          type="email"
-          placeholder="Admin Email"
-          required
-          value={form.email}
-          onChange={(e) => setForm({ ...form, email: e.target.value })}
-          className="w-full px-4 py-3 mb-4 text-sm"
-        />
-        <input
-          type="password"
-          placeholder="Password"
-          required
-          value={form.password}
-          onChange={(e) => setForm({ ...form, password: e.target.value })}
-          className="w-full px-4 py-3 mb-6 text-sm"
-        />
-        <button type="submit" className="btn-primary w-full">
-          Login to Dashboard
-        </button>
-      </form>
+      <div className="w-full max-w-md paper-box bg-[var(--ivory)] p-8 md:p-10">
+        <div className="text-center mb-7">
+          <div className="emoji-circle mx-auto mb-3" aria-hidden="true">
+            {needsBootstrap ? '🛡️' : '🔒'}
+          </div>
+          <p className="label-caps">AURENZA Atelier</p>
+          <h1 className="font-display text-3xl mt-1">
+            {needsBootstrap ? 'Claim Studio Admin' : 'Admin Workspace'}
+          </h1>
+          <p className="text-xs ink-muted mt-1.5">
+            {needsBootstrap
+              ? 'First-run setup: create the single master administrator account (12+ character password).'
+              : 'Sign in with authorized staff or administrator credentials.'}
+          </p>
+        </div>
+
+        {statusLoading ? (
+          <div className="py-10 text-center text-sm ink-muted">Verifying workspace status…</div>
+        ) : (
+          <form onSubmit={handleSubmit} className="space-y-4">
+            {errorMsg && (
+              <div role="alert" className="catalogue-alert-error text-xs">
+                {errorMsg}
+              </div>
+            )}
+
+            {needsBootstrap && (
+              <div>
+                <label htmlFor="admin-name" className="block label-caps mb-1.5">
+                  Administrator Full Name
+                </label>
+                <input
+                  id="admin-name"
+                  type="text"
+                  placeholder="Zain Ahmad"
+                  required
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  className="w-full px-4 py-3 text-sm"
+                />
+              </div>
+            )}
+
+            <div>
+              <label htmlFor="admin-email" className="block label-caps mb-1.5">
+                Admin Email
+              </label>
+              <input
+                id="admin-email"
+                type="email"
+                placeholder="admin@aurenza.pk"
+                required
+                value={form.email}
+                onChange={(e) => setForm({ ...form, email: e.target.value })}
+                className="w-full px-4 py-3 text-sm"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="admin-password" className="block label-caps mb-1.5">
+                {needsBootstrap ? 'Password (12+ Characters)' : 'Password'}
+              </label>
+              <input
+                id="admin-password"
+                type="password"
+                minLength={needsBootstrap ? 12 : undefined}
+                placeholder="••••••••••••"
+                required
+                value={form.password}
+                onChange={(e) => setForm({ ...form, password: e.target.value })}
+                className="w-full px-4 py-3 text-sm"
+              />
+            </div>
+
+            <button type="submit" disabled={submitting} className="btn-primary w-full mt-2">
+              {submitting
+                ? needsBootstrap
+                  ? 'Activating Admin…'
+                  : 'Signing in…'
+                : needsBootstrap
+                ? '🛡️ Claim Admin & Enter'
+                : '🔒 Sign In to Dashboard'}
+            </button>
+          </form>
+        )}
+
+        <div className="mt-6 pt-5 border-t hairline-rule text-center">
+          <Link to="/" className="text-xs uppercase tracking-[0.16em] ink-soft hover:text-[var(--emerald)]">
+            ← Return to Storefront
+          </Link>
+        </div>
+      </div>
     </div>
   );
 };

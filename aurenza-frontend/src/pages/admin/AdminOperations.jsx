@@ -1,21 +1,27 @@
 import { useEffect, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import api from '../../api/axios';
 import toast from 'react-hot-toast';
 import ConfirmDialog from '../../components/admin/products/ConfirmDialog';
+import { useStoreConfig } from '../../context/StoreConfigContext';
+import { DEFAULT_STORE_CONFIG } from '../../utils/storeConfigHelpers';
 
 const SECTIONS = [
-  ['coupons', 'Coupons'],
-  ['payments', 'Payment verification'],
-  ['inventory/movements', 'Stock movement history'],
-  ['restock-alerts', 'Restock alerts'],
-  ['reviews', 'Reviews'],
-  ['tickets', 'Support'],
-  ['customizations', 'Personalized requests'],
-  ['content', 'Store content'],
-  ['analytics', 'Analytics & reports'],
-  ['staff', 'Staff & permissions'],
-  ['audit-logs', 'Audit log'],
-  ['notifications', 'Notifications'],
+  ['coupons', '🏷️ Coupons'],
+  ['reviews', '⭐ Reviews'],
+  ['settings', '⚙️ Studio controls'],
+  ['emails', '✉️ Email Outbox'],
+  ['security', '🛡️ Security & Sessions'],
+  ['payments', '🔒 Payment verification'],
+  ['inventory/movements', '📦 Stock movements'],
+  ['restock-alerts', '🔔 Restock alerts'],
+  ['tickets', '💬 Support'],
+  ['customizations', '✨ Personalized requests'],
+  ['content', '🖼️ Store content'],
+  ['analytics', '📈 Analytics & reports'],
+  ['staff', '👥 Staff & permissions'],
+  ['audit-logs', '📜 Audit log'],
+  ['notifications', '🔔 Notifications'],
 ];
 
 const PERMISSIONS = [
@@ -34,11 +40,20 @@ const PERMISSIONS = [
 ];
 
 export default function AdminOperations() {
-  const [tab, setTab] = useState('coupons');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const { refreshStoreConfig } = useStoreConfig();
+
+  const initialTab = searchParams.get('tab');
+  const validTabIds = SECTIONS.map(([id]) => id);
+  const [tab, setTab] = useState(() =>
+    initialTab && validTabIds.includes(initialTab) ? initialTab : 'coupons'
+  );
   const [data, setData] = useState([]);
   const [summary, setSummary] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+
   const [coupon, setCoupon] = useState({
     code: '',
     type: 'percentage',
@@ -59,9 +74,37 @@ export default function AdminOperations() {
     password: '',
     permissions: ['products.read'],
   });
+  const [studioConfig, setStudioConfig] = useState({
+    ...DEFAULT_STORE_CONFIG,
+    adminAlertEmail: 'zainahmad3393@gmail.com',
+    marqueeText: DEFAULT_STORE_CONFIG.marqueeItems.join('\n'),
+    smtpConfigured: false,
+  });
+  const [savingSettings, setSavingSettings] = useState(false);
+
+  const [emailOutbox, setEmailOutbox] = useState({ items: [], total: 0, smtpConfigured: false });
+  const [testEmailTo, setTestEmailTo] = useState('');
+  const [sendingTestEmail, setSendingTestEmail] = useState(false);
+
+  const [securityState, setSecurityState] = useState({ controls: [], securityEvents: [], recentAudit: [], smtpConfigured: false });
+  const [confirmRevokeOpen, setConfirmRevokeOpen] = useState(false);
+  const [revoking, setRevoking] = useState(false);
+
   const [deleteCouponTarget, setDeleteCouponTarget] = useState(null);
   const [verifyTarget, setVerifyTarget] = useState(null);
   const [verifyReference, setVerifyReference] = useState('');
+
+  useEffect(() => {
+    const paramTab = searchParams.get('tab');
+    if (paramTab && validTabIds.includes(paramTab) && paramTab !== tab) {
+      setTab(paramTab);
+    }
+  }, [searchParams]);
+
+  const selectTab = (nextTab) => {
+    setTab(nextTab);
+    setSearchParams({ tab: nextTab }, { replace: true });
+  };
 
   const load = async () => {
     setLoading(true);
@@ -71,6 +114,38 @@ export default function AdminOperations() {
         const r = await api.get('/admin/ops/analytics');
         setSummary(r.data);
         setData([]);
+      } else if (tab === 'settings') {
+        const r = await api.get('/admin/ops/store-config');
+        const cfg = r.data || {};
+        setStudioConfig({
+          ...DEFAULT_STORE_CONFIG,
+          ...cfg,
+          marqueeText: Array.isArray(cfg.marqueeItems)
+            ? cfg.marqueeItems.join('\n')
+            : DEFAULT_STORE_CONFIG.marqueeItems.join('\n'),
+          smtpConfigured: Boolean(cfg.smtpConfigured),
+        });
+        setData([]);
+        setSummary(null);
+      } else if (tab === 'emails') {
+        const r = await api.get('/admin/ops/emails', { params: { limit: 40 } });
+        setEmailOutbox({
+          items: r.data.items || [],
+          total: r.data.total || 0,
+          smtpConfigured: Boolean(r.data.smtpConfigured),
+        });
+        setData(r.data.items || []);
+        setSummary({ total: r.data.total || 0 });
+      } else if (tab === 'security') {
+        const r = await api.get('/admin/ops/security');
+        setSecurityState({
+          controls: r.data.controls || [],
+          securityEvents: r.data.securityEvents || [],
+          recentAudit: r.data.recentAudit || [],
+          smtpConfigured: Boolean(r.data.smtpConfigured),
+        });
+        setData([]);
+        setSummary(null);
       } else {
         const endpoint = tab === 'payments' ? '/admin/ops/payments/pending' : `/admin/ops/${tab}`;
         const r = await api.get(endpoint);
@@ -88,6 +163,70 @@ export default function AdminOperations() {
   useEffect(() => {
     load();
   }, [tab]);
+
+  const saveAllSettings = async (e) => {
+    e.preventDefault();
+    setSavingSettings(true);
+    try {
+      const marqueeItems = String(studioConfig.marqueeText || '')
+        .split(/\r?\n/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const { marqueeText: _discard, smtpConfigured: _smtp, ...rest } = studioConfig;
+      const { data: saved } = await api.put('/admin/ops/store-config', {
+        ...rest,
+        freeShippingThreshold: Number(studioConfig.freeShippingThreshold),
+        standardShippingFee: Number(studioConfig.standardShippingFee),
+        cedarBoxFee: Number(studioConfig.cedarBoxFee),
+        marqueeItems: marqueeItems.length ? marqueeItems : DEFAULT_STORE_CONFIG.marqueeItems,
+      });
+      setStudioConfig({
+        ...DEFAULT_STORE_CONFIG,
+        ...saved,
+        marqueeText: Array.isArray(saved.marqueeItems)
+          ? saved.marqueeItems.join('\n')
+          : DEFAULT_STORE_CONFIG.marqueeItems.join('\n'),
+        smtpConfigured: Boolean(saved.smtpConfigured),
+      });
+      await refreshStoreConfig(saved);
+      toast.success('All studio & storefront controls saved and live!');
+    } catch (err) {
+      toast.error(err?.userMessage || 'Could not save studio settings.');
+    } finally {
+      setSavingSettings(false);
+    }
+  };
+
+  const handleSendTestEmail = async (e) => {
+    if (e) e.preventDefault();
+    setSendingTestEmail(true);
+    try {
+      const { data: res } = await api.post('/admin/ops/emails/test', {
+        to: testEmailTo.trim() || studioConfig.adminAlertEmail || undefined,
+      });
+      toast.success(res.message || 'Test email processed.');
+      if (tab === 'emails') load();
+    } catch (err) {
+      toast.error(err?.response?.data?.message || err?.userMessage || 'Could not process test email.');
+    } finally {
+      setSendingTestEmail(false);
+    }
+  };
+
+  const handleRevokeAllSessions = async () => {
+    setRevoking(true);
+    try {
+      const { data: res } = await api.post('/auth/revoke-sessions');
+      toast.success(res.message || 'All active sessions invalidated.');
+      setConfirmRevokeOpen(false);
+      navigate('/admin/login');
+    } catch (err) {
+      toast.error(err?.userMessage || 'Could not revoke sessions.');
+      setConfirmRevokeOpen(false);
+    } finally {
+      setRevoking(false);
+    }
+  };
 
   const createCoupon = async (e) => {
     e.preventDefault();
@@ -109,6 +248,7 @@ export default function AdminOperations() {
     e.preventDefault();
     try {
       await api.put('/admin/ops/content', content);
+      await refreshStoreConfig();
       toast.success('Content saved.');
       load();
     } catch (e) {
@@ -208,20 +348,39 @@ export default function AdminOperations() {
   const markRestockNotified = async (alertId) => {
     try {
       await api.put(`/admin/ops/restock-alerts/${alertId}`, { status: 'notified' });
-      toast.success('Waitlist entry marked notified.');
+      toast.success('Waitlist entry marked notified & email triggered.');
       load();
     } catch (e) {
       toast.error(e.userMessage || 'Could not update restock alert.');
     }
   };
 
+  const markNotificationRead = async (id) => {
+    try {
+      await api.put(`/admin/ops/notifications/${id}/read`);
+      setData((prev) => prev.map((n) => (n._id === id ? { ...n, isRead: true } : n)));
+    } catch {
+      // silent
+    }
+  };
+
+  const markAllNotificationsRead = async () => {
+    try {
+      await api.put('/admin/ops/notifications/read-all');
+      setData((prev) => prev.map((n) => ({ ...n, isRead: true })));
+      toast.success('All admin notifications marked read.');
+    } catch {
+      toast.error('Could not update notifications.');
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div>
-        <p className="label-caps">Operations</p>
-        <h1 className="mt-1 font-display text-3xl">Store management</h1>
+        <p className="label-caps">Operations &amp; Security</p>
+        <h1 className="mt-1 font-display text-3xl">Studio Control Center</h1>
         <p className="mt-1 text-sm ink-muted">
-          Live API-backed operational tools. Access depends on your assigned permissions.
+          Control storefront copy, PKR pricing thresholds, email notifications, and security audit logs from one panel.
         </p>
       </div>
 
@@ -230,7 +389,7 @@ export default function AdminOperations() {
           <button
             key={id}
             type="button"
-            onClick={() => setTab(id)}
+            onClick={() => selectTab(id)}
             aria-selected={tab === id}
             className={`chip ${tab === id ? 'is-selected' : ''}`}
           >
@@ -341,6 +500,530 @@ export default function AdminOperations() {
             )}
           </div>
         </>
+      )}
+
+      {tab === 'settings' && (
+        <form onSubmit={saveAllSettings} className="space-y-6">
+          {/* Group 1: Storefront Hero, Announcements & Offers */}
+          <section className="paper-box p-6 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b hairline-rule pb-4">
+              <div>
+                <h2 className="font-display text-2xl">✨ Storefront Hero, Announcement &amp; Offers</h2>
+                <p className="text-xs ink-muted mt-0.5">
+                  Control homepage text, announcement bar, active offer ribbon, and marquee benefits. Use *word* for italic gold accents.
+                </p>
+              </div>
+              <label className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.12em] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(studioConfig.announcementActive)}
+                  onChange={(e) =>
+                    setStudioConfig((s) => ({ ...s, announcementActive: e.target.checked }))
+                  }
+                />
+                <span>Announcement Bar Live</span>
+              </label>
+            </div>
+
+            <div className="grid md:grid-cols-2 gap-4">
+              <div>
+                <label htmlFor="cfg-ann-title" className="block label-caps mb-1.5">Announcement Title</label>
+                <input
+                  id="cfg-ann-title"
+                  value={studioConfig.announcementTitle}
+                  onChange={(e) => setStudioConfig((s) => ({ ...s, announcementTitle: e.target.value }))}
+                  className="w-full px-3 py-2.5 text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor="cfg-ann-text" className="block label-caps mb-1.5">Announcement Text</label>
+                <input
+                  id="cfg-ann-text"
+                  value={studioConfig.announcementText}
+                  onChange={(e) => setStudioConfig((s) => ({ ...s, announcementText: e.target.value }))}
+                  className="w-full px-3 py-2.5 text-sm"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="cfg-hero-eyebrow" className="block label-caps mb-1.5">Hero Eyebrow</label>
+                <input
+                  id="cfg-hero-eyebrow"
+                  value={studioConfig.heroEyebrow}
+                  onChange={(e) => setStudioConfig((s) => ({ ...s, heroEyebrow: e.target.value }))}
+                  className="w-full px-3 py-2.5 text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor="cfg-hero-seal" className="block label-caps mb-1.5">Rotating Seal Text</label>
+                <input
+                  id="cfg-hero-seal"
+                  value={studioConfig.heroSealText}
+                  onChange={(e) => setStudioConfig((s) => ({ ...s, heroSealText: e.target.value }))}
+                  className="w-full px-3 py-2.5 text-sm"
+                />
+              </div>
+
+              <div className="md:col-span-2">
+                <label htmlFor="cfg-hero-title" className="block label-caps mb-1.5">
+                  Hero Headline (wrap *italic words* in asterisks)
+                </label>
+                <input
+                  id="cfg-hero-title"
+                  value={studioConfig.heroTitle}
+                  onChange={(e) => setStudioConfig((s) => ({ ...s, heroTitle: e.target.value }))}
+                  className="w-full px-3 py-2.5 text-sm"
+                />
+              </div>
+
+              <div className="md:col-span-2">
+                <label htmlFor="cfg-hero-sub" className="block label-caps mb-1.5">Hero Subtitle</label>
+                <textarea
+                  id="cfg-hero-sub"
+                  rows={2}
+                  value={studioConfig.heroSubtitle}
+                  onChange={(e) => setStudioConfig((s) => ({ ...s, heroSubtitle: e.target.value }))}
+                  className="w-full px-3 py-2.5 text-sm"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="cfg-cta1" className="block label-caps mb-1.5">Primary CTA Label</label>
+                <input
+                  id="cfg-cta1"
+                  value={studioConfig.heroPrimaryCtaText}
+                  onChange={(e) => setStudioConfig((s) => ({ ...s, heroPrimaryCtaText: e.target.value }))}
+                  className="w-full px-3 py-2.5 text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor="cfg-cta2" className="block label-caps mb-1.5">Secondary CTA Label</label>
+                <input
+                  id="cfg-cta2"
+                  value={studioConfig.heroSecondaryCtaText}
+                  onChange={(e) => setStudioConfig((s) => ({ ...s, heroSecondaryCtaText: e.target.value }))}
+                  className="w-full px-3 py-2.5 text-sm"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="cfg-offer-banner" className="block label-caps mb-1.5">
+                  🎁 Active Promo Offer Strip (leave blank to hide)
+                </label>
+                <input
+                  id="cfg-offer-banner"
+                  placeholder="e.g. Eid Privilege: 15% off Bridal Suites across Pakistan"
+                  value={studioConfig.activeOfferBanner}
+                  onChange={(e) => setStudioConfig((s) => ({ ...s, activeOfferBanner: e.target.value }))}
+                  className="w-full px-3 py-2.5 text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor="cfg-offer-code" className="block label-caps mb-1.5">
+                  🏷️ Promo Coupon Code Highlight
+                </label>
+                <input
+                  id="cfg-offer-code"
+                  placeholder="e.g. AURENZA15"
+                  value={studioConfig.activeOfferCode}
+                  onChange={(e) =>
+                    setStudioConfig((s) => ({ ...s, activeOfferCode: e.target.value.toUpperCase() }))
+                  }
+                  className="w-full px-3 py-2.5 text-sm"
+                />
+              </div>
+
+              <div className="md:col-span-2">
+                <label htmlFor="cfg-marquee" className="block label-caps mb-1.5">
+                  Marquee Trust Ribbon Items (one per line)
+                </label>
+                <textarea
+                  id="cfg-marquee"
+                  rows={4}
+                  value={studioConfig.marqueeText}
+                  onChange={(e) => setStudioConfig((s) => ({ ...s, marqueeText: e.target.value }))}
+                  className="w-full px-3 py-2.5 text-sm"
+                />
+              </div>
+            </div>
+          </section>
+
+          {/* Group 2: PKR Delivery, Packaging & Settlement */}
+          <section className="paper-box p-6 space-y-5">
+            <div className="border-b hairline-rule pb-3">
+              <h2 className="font-display text-2xl">🚚 PKR Delivery, Packaging &amp; Bank Accounts</h2>
+              <p className="text-xs ink-muted mt-0.5">
+                Applied instantaneously across Bag Drawer, Cart, Express Checkout, and Order Settlement.
+              </p>
+            </div>
+
+            <div className="grid md:grid-cols-3 gap-4">
+              <div>
+                <label htmlFor="setting-free-ship" className="block label-caps mb-1.5">
+                  Free Shipping Threshold (PKR)
+                </label>
+                <input
+                  id="setting-free-ship"
+                  type="number"
+                  min="0"
+                  value={studioConfig.freeShippingThreshold}
+                  onChange={(e) =>
+                    setStudioConfig((s) => ({ ...s, freeShippingThreshold: e.target.value }))
+                  }
+                  className="w-full px-3 py-2.5 text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor="setting-std-ship" className="block label-caps mb-1.5">
+                  Standard Shipping Fee (PKR)
+                </label>
+                <input
+                  id="setting-std-ship"
+                  type="number"
+                  min="0"
+                  value={studioConfig.standardShippingFee}
+                  onChange={(e) =>
+                    setStudioConfig((s) => ({ ...s, standardShippingFee: e.target.value }))
+                  }
+                  className="w-full px-3 py-2.5 text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor="setting-cedar-fee" className="block label-caps mb-1.5">
+                  Cedar Gift Box Fee (PKR)
+                </label>
+                <input
+                  id="setting-cedar-fee"
+                  type="number"
+                  min="0"
+                  value={studioConfig.cedarBoxFee}
+                  onChange={(e) =>
+                    setStudioConfig((s) => ({ ...s, cedarBoxFee: e.target.value }))
+                  }
+                  className="w-full px-3 py-2.5 text-sm"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="bank-meezan-title" className="block label-caps mb-1.5">Meezan Account Title</label>
+                <input
+                  id="bank-meezan-title"
+                  value={studioConfig.bankMeezanTitle}
+                  onChange={(e) => setStudioConfig((s) => ({ ...s, bankMeezanTitle: e.target.value }))}
+                  className="w-full px-3 py-2.5 text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor="bank-meezan-acc" className="block label-caps mb-1.5">Meezan Account #</label>
+                <input
+                  id="bank-meezan-acc"
+                  value={studioConfig.bankMeezanAccount}
+                  onChange={(e) => setStudioConfig((s) => ({ ...s, bankMeezanAccount: e.target.value }))}
+                  className="w-full px-3 py-2.5 text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor="setting-iban" className="block label-caps mb-1.5">Meezan IBAN</label>
+                <input
+                  id="setting-iban"
+                  value={studioConfig.bankMeezanIban}
+                  onChange={(e) => setStudioConfig((s) => ({ ...s, bankMeezanIban: e.target.value }))}
+                  className="w-full px-3 py-2.5 text-sm"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="bank-hbl-title" className="block label-caps mb-1.5">HBL Title (Optional)</label>
+                <input
+                  id="bank-hbl-title"
+                  value={studioConfig.bankHblTitle}
+                  onChange={(e) => setStudioConfig((s) => ({ ...s, bankHblTitle: e.target.value }))}
+                  className="w-full px-3 py-2.5 text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor="bank-hbl-acc" className="block label-caps mb-1.5">HBL Account #</label>
+                <input
+                  id="bank-hbl-acc"
+                  value={studioConfig.bankHblAccount}
+                  onChange={(e) => setStudioConfig((s) => ({ ...s, bankHblAccount: e.target.value }))}
+                  className="w-full px-3 py-2.5 text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor="bank-hbl-iban" className="block label-caps mb-1.5">HBL IBAN</label>
+                <input
+                  id="bank-hbl-iban"
+                  value={studioConfig.bankHblIban}
+                  onChange={(e) => setStudioConfig((s) => ({ ...s, bankHblIban: e.target.value }))}
+                  className="w-full px-3 py-2.5 text-sm"
+                />
+              </div>
+
+              <div className="md:col-span-3">
+                <label htmlFor="bank-instr" className="block label-caps mb-1.5">Checkout Transfer Instructions</label>
+                <input
+                  id="bank-instr"
+                  value={studioConfig.bankInstructions}
+                  onChange={(e) => setStudioConfig((s) => ({ ...s, bankInstructions: e.target.value }))}
+                  className="w-full px-3 py-2.5 text-sm"
+                />
+              </div>
+            </div>
+          </section>
+
+          {/* Group 3: Concierge, Email Alerts & Socials */}
+          <section className="paper-box p-6 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b hairline-rule pb-3">
+              <div>
+                <h2 className="font-display text-2xl">✉️ Concierge, Email Alerts &amp; Footer</h2>
+                <p className="text-xs ink-muted mt-0.5">
+                  SMTP Status: {studioConfig.smtpConfigured ? 'Live SMTP active' : 'Outbox Preview Mode (emails recorded safely in Email Outbox)'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleSendTestEmail}
+                disabled={sendingTestEmail}
+                className="btn-outline py-1.5 px-4 min-h-[36px]"
+              >
+                {sendingTestEmail ? 'Sending…' : '✉️ Send Test Email'}
+              </button>
+            </div>
+
+            <div className="grid md:grid-cols-3 gap-4">
+              <div>
+                <label htmlFor="setting-whatsapp" className="block label-caps mb-1.5">Studio WhatsApp #</label>
+                <input
+                  id="setting-whatsapp"
+                  value={studioConfig.studioWhatsapp}
+                  onChange={(e) => setStudioConfig((s) => ({ ...s, studioWhatsapp: e.target.value }))}
+                  className="w-full px-3 py-2.5 text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor="cfg-support-email" className="block label-caps mb-1.5">Support Email</label>
+                <input
+                  id="cfg-support-email"
+                  type="email"
+                  value={studioConfig.supportEmail}
+                  onChange={(e) => setStudioConfig((s) => ({ ...s, supportEmail: e.target.value }))}
+                  className="w-full px-3 py-2.5 text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor="cfg-admin-alert-email" className="block label-caps mb-1.5">Admin Order Alert Email</label>
+                <input
+                  id="cfg-admin-alert-email"
+                  type="email"
+                  value={studioConfig.adminAlertEmail || ''}
+                  onChange={(e) => setStudioConfig((s) => ({ ...s, adminAlertEmail: e.target.value }))}
+                  className="w-full px-3 py-2.5 text-sm"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="cfg-ig" className="block label-caps mb-1.5">Instagram URL</label>
+                <input
+                  id="cfg-ig"
+                  type="url"
+                  placeholder="https://instagram.com/aurenza.atelier"
+                  value={studioConfig.instagramUrl}
+                  onChange={(e) => setStudioConfig((s) => ({ ...s, instagramUrl: e.target.value }))}
+                  className="w-full px-3 py-2.5 text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor="cfg-fb" className="block label-caps mb-1.5">Facebook URL</label>
+                <input
+                  id="cfg-fb"
+                  type="url"
+                  placeholder="https://facebook.com/aurenza"
+                  value={studioConfig.facebookUrl}
+                  onChange={(e) => setStudioConfig((s) => ({ ...s, facebookUrl: e.target.value }))}
+                  className="w-full px-3 py-2.5 text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor="cfg-tt" className="block label-caps mb-1.5">TikTok URL</label>
+                <input
+                  id="cfg-tt"
+                  type="url"
+                  placeholder="https://tiktok.com/@aurenza"
+                  value={studioConfig.tiktokUrl}
+                  onChange={(e) => setStudioConfig((s) => ({ ...s, tiktokUrl: e.target.value }))}
+                  className="w-full px-3 py-2.5 text-sm"
+                />
+              </div>
+
+              <div className="md:col-span-3">
+                <label htmlFor="cfg-footer-tagline" className="block label-caps mb-1.5">Footer Brand Tagline</label>
+                <input
+                  id="cfg-footer-tagline"
+                  value={studioConfig.footerTagline}
+                  onChange={(e) => setStudioConfig((s) => ({ ...s, footerTagline: e.target.value }))}
+                  className="w-full px-3 py-2.5 text-sm"
+                />
+              </div>
+
+              <label className="flex items-center gap-2 text-xs font-medium cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(studioConfig.emailOrderAlertsEnabled)}
+                  onChange={(e) =>
+                    setStudioConfig((s) => ({ ...s, emailOrderAlertsEnabled: e.target.checked }))
+                  }
+                />
+                <span>Send Order Alerts &amp; Status Emails</span>
+              </label>
+              <label className="flex items-center gap-2 text-xs font-medium cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(studioConfig.emailBroadcastEnabled)}
+                  onChange={(e) =>
+                    setStudioConfig((s) => ({ ...s, emailBroadcastEnabled: e.target.checked }))
+                  }
+                />
+                <span>Enable Promotional Offer Broadcasts</span>
+              </label>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t hairline-rule">
+              <span className="text-xs ink-muted">🔒 Currency strictly locked to PKR (Rs.)</span>
+              <button type="submit" disabled={savingSettings} className="btn-primary">
+                {savingSettings ? 'Saving…' : '✓ Save Studio Controls'}
+              </button>
+            </div>
+          </section>
+        </form>
+      )}
+
+      {tab === 'emails' && (
+        <div className="space-y-5">
+          <div className="paper-box p-6 flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <h2 className="font-display text-2xl">✉️ Atelier Email Dispatch Outbox ({emailOutbox.total})</h2>
+              <p className="text-xs ink-muted mt-1">
+                {emailOutbox.smtpConfigured
+                  ? 'Live SMTP transport is configured and delivering outbound emails.'
+                  : 'SMTP env credentials are not set — every order receipt, welcome, restock alert, and offer broadcast is recorded here cleanly.'}
+              </p>
+            </div>
+            <form onSubmit={handleSendTestEmail} className="flex flex-wrap items-center gap-2">
+              <input
+                type="email"
+                placeholder={studioConfig.adminAlertEmail || 'zainahmad3393@gmail.com'}
+                value={testEmailTo}
+                onChange={(e) => setTestEmailTo(e.target.value)}
+                className="px-3 py-2 text-sm min-w-[220px]"
+              />
+              <button type="submit" disabled={sendingTestEmail} className="btn-primary py-2 px-4 min-h-[40px]">
+                {sendingTestEmail ? 'Sending…' : 'Send Test Email'}
+              </button>
+            </form>
+          </div>
+
+          <div className="paper-box p-6">
+            {emailOutbox.items.length === 0 ? (
+              <p className="text-sm ink-muted">No outbound email dispatches recorded yet.</p>
+            ) : (
+              <div className="divide-y hairline-rule">
+                {emailOutbox.items.map((log) => {
+                  const recipientsText = Array.isArray(log.to)
+                    ? `${log.to.slice(0, 3).join(', ')}${log.to.length > 3 ? ` (+${log.to.length - 3} more)` : ''}`
+                    : String(log.to || '—');
+                  const previewLine = log.previewText || log.preview || '';
+                  const recipientCount = Number(log.recipientCount) || 1;
+                  return (
+                  <div key={log._id} className="py-4 flex flex-wrap items-start justify-between gap-3 text-sm">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <strong className="font-medium">{log.subject}</strong>
+                        <span className="catalogue-badge-ink text-[10px]">{log.type}</span>
+                      </div>
+                      <p className="text-xs ink-muted mt-1">
+                        To: {recipientsText} ({recipientCount} recipient{recipientCount === 1 ? '' : 's'})
+                      </p>
+                      {previewLine && (
+                        <p className="text-xs ink-soft mt-1.5 line-clamp-2">{previewLine}</p>
+                      )}
+                    </div>
+                    <div className="text-right shrink-0 space-y-1">
+                      <span
+                        className={
+                          log.status === 'sent'
+                            ? 'catalogue-badge-green'
+                            : log.status === 'failed'
+                            ? 'catalogue-badge-oxblood'
+                            : 'catalogue-badge-brass'
+                        }
+                      >
+                        {log.status === 'logged_no_smtp' ? 'Logged (Preview)' : log.status}
+                      </span>
+                      <p className="text-[11px] ink-muted">
+                        {new Date(log.createdAt).toLocaleString()}
+                      </p>
+                    </div>
+                  </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {tab === 'security' && (
+        <div className="space-y-6">
+          <section className="paper-box p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b hairline-rule pb-4">
+              <div>
+                <h2 className="font-display text-2xl">🛡️ Active Security Safeguards</h2>
+                <p className="text-xs ink-muted mt-0.5">
+                  Real-time server protections guarding sessions, admin actions, checkouts, and forms.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setConfirmRevokeOpen(true)}
+                className="btn-danger"
+              >
+                🔒 Revoke All Active Sessions
+              </button>
+            </div>
+
+            <div className="grid sm:grid-cols-2 gap-4">
+              {(securityState.controls || []).map((ctrl) => (
+                <div key={ctrl.id} className="p-4 border hairline-rule rounded-lg flex items-start justify-between gap-3">
+                  <div>
+                    <p className="font-medium text-sm">{ctrl.label}</p>
+                    <p className="text-xs ink-muted mt-1">{ctrl.detail}</p>
+                  </div>
+                  <span className="catalogue-badge-green shrink-0">Active</span>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <section className="paper-box p-6 space-y-3">
+            <h3 className="font-display text-xl">🚨 Security Events &amp; Lockouts</h3>
+            {securityState.securityEvents?.length ? (
+              <div className="divide-y hairline-rule">
+                {securityState.securityEvents.map((ev) => (
+                  <div key={ev._id} className="py-3 text-sm flex flex-wrap justify-between gap-2">
+                    <div>
+                      <strong className="ink-oxblood">{ev.action}</strong>
+                      <p className="ink-soft text-xs mt-0.5">{ev.summary}</p>
+                    </div>
+                    <span className="text-xs ink-muted">{new Date(ev.createdAt).toLocaleString()}</span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-sm ink-muted">No failed login or lockout security incidents recorded.</p>
+            )}
+          </section>
+        </div>
       )}
 
       {tab === 'payments' && (
@@ -794,13 +1477,38 @@ export default function AdminOperations() {
 
       {tab === 'notifications' && (
         <div className="paper-box p-5">
-          <h2 className="mb-3 font-display text-2xl">Admin notifications</h2>
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+            <h2 className="font-display text-2xl">Admin notifications</h2>
+            {data.some((n) => !n.isRead) && (
+              <button type="button" onClick={markAllNotificationsRead} className="btn-outline py-1.5 px-4 min-h-[34px]">
+                Mark all read
+              </button>
+            )}
+          </div>
           {data.length ? (
             data.map((n) => (
-              <div key={n._id} className="border-t hairline-rule py-3">
-                <strong>{n.title}</strong>
-                <p className="text-sm ink-soft">{n.message}</p>
-                <p className="text-xs ink-muted">{new Date(n.createdAt).toLocaleString()}</p>
+              <div
+                key={n._id}
+                className={`border-t hairline-rule py-3 flex flex-wrap items-center justify-between gap-3 ${
+                  !n.isRead ? 'bg-[color-mix(in_srgb,var(--blush)_40%,transparent)] px-3 -mx-3 rounded' : ''
+                }`}
+              >
+                <div>
+                  <strong className="font-medium">{n.title}</strong>
+                  <p className="text-sm ink-soft">{n.message}</p>
+                  <p className="text-xs ink-muted">{new Date(n.createdAt).toLocaleString()}</p>
+                </div>
+                {!n.isRead ? (
+                  <button
+                    type="button"
+                    onClick={() => markNotificationRead(n._id)}
+                    className="btn-outline py-1 px-3 min-h-[32px] text-xs"
+                  >
+                    Mark read
+                  </button>
+                ) : (
+                  <span className="catalogue-badge-ink text-[10px]">Read</span>
+                )}
               </div>
             ))
           ) : (
@@ -817,6 +1525,16 @@ export default function AdminOperations() {
         danger
         onCancel={() => setDeleteCouponTarget(null)}
         onConfirm={confirmDeleteCoupon}
+      />
+
+      <ConfirmDialog
+        open={confirmRevokeOpen}
+        title="Revoke all active sessions?"
+        message="Every signed-in administrator and customer token will be invalidated immediately, and you will need to sign back in."
+        confirmLabel={revoking ? 'Revoking…' : 'Revoke all sessions'}
+        danger
+        onCancel={() => setConfirmRevokeOpen(false)}
+        onConfirm={handleRevokeAllSessions}
       />
 
       {verifyTarget && (

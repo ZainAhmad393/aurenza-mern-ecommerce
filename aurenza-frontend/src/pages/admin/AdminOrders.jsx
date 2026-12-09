@@ -37,6 +37,8 @@ export default function AdminOrders() {
     trackingNumber: '',
   });
   const [savingDispatch, setSavingDispatch] = useState(false);
+  const [paymentRef, setPaymentRef] = useState('');
+  const [verifyingPayment, setVerifyingPayment] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -67,6 +69,7 @@ export default function AdminOrders() {
 
   const openInspect = (order) => {
     setInspectOrder(order);
+    setPaymentRef(order.paymentReference || '');
     setDispatchForm({
       orderStatus: order.orderStatus || 'pending',
       courier: order.courier || '',
@@ -149,17 +152,38 @@ export default function AdminOrders() {
     }
   };
 
+  const handleVerifyPayment = async () => {
+    if (!inspectOrder) return;
+    if (inspectOrder.paymentMethod === 'bank_transfer' && paymentRef.trim().length < 3) {
+      toast.error('Enter the bank transfer reference (at least 3 characters).');
+      return;
+    }
+    setVerifyingPayment(true);
+    try {
+      const { data } = await api.post(`/admin/ops/payments/${inspectOrder._id}/verify`, {
+        reference: paymentRef.trim() || undefined,
+      });
+      setInspectOrder(data.order || { ...inspectOrder, paymentStatus: 'paid', paymentReference: paymentRef.trim() });
+      toast.success('Payment verified cleanly.');
+      load();
+    } catch (err) {
+      toast.error(err?.response?.data?.message || err.userMessage || 'Could not verify payment.');
+    } finally {
+      setVerifyingPayment(false);
+    }
+  };
+
   return (
     <div>
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4 no-print">
         <div>
-          <h1 className="text-3xl font-display">Orders</h1>
+          <h1 className="text-3xl font-display">📦 Orders</h1>
           <p className="mt-1 text-sm ink-muted">
             Inspect parcels, record courier waybills, and print workshop packing slips.
           </p>
         </div>
         <button type="button" onClick={load} className="btn-outline">
-          Refresh
+          ↻ Refresh
         </button>
       </div>
 
@@ -225,7 +249,7 @@ export default function AdminOrders() {
                 <p className="font-display text-xl">{o.orderNumber}</p>
                 {o.isGuestOrder && <span className="catalogue-badge-green">Guest</span>}
                 {o.giftPackaging === 'cedar_box' && (
-                  <span className="catalogue-badge-brass">Cedar Box</span>
+                  <span className="catalogue-badge-brass">🎁 Cedar Box</span>
                 )}
               </div>
               <p className="text-sm ink-soft mt-0.5">
@@ -259,7 +283,7 @@ export default function AdminOrders() {
                 onClick={() => openInspect(o)}
                 className="btn-outline px-3 py-1.5 min-h-[36px]"
               >
-                Inspect &amp; dispatch
+                🚚 Inspect &amp; dispatch
               </button>
               {o.paymentStatus === 'paid' && (
                 <button
@@ -388,14 +412,14 @@ export default function AdminOrders() {
                   onClick={() => window.print()}
                   className="btn-outline px-3 py-1.5 min-h-[36px]"
                 >
-                  Print slip
+                  🖨️ Print slip
                 </button>
                 <button
                   type="button"
                   onClick={() => setInspectOrder(null)}
                   className="btn-outline px-3 py-1.5 min-h-[36px]"
                 >
-                  Close
+                  ✕ Close
                 </button>
               </div>
             </div>
@@ -513,6 +537,49 @@ export default function AdminOrders() {
                 </button>
               </div>
             </form>
+
+            {/* Direct Payment Verification Workflow */}
+            {inspectOrder.paymentStatus === 'pending' && inspectOrder.orderStatus !== 'cancelled' && (
+              <div className="pt-4 border-t hairline-rule space-y-3 no-print">
+                <p className="label-caps">🔒 PKR Payment Verification</p>
+                {inspectOrder.paymentMethod === 'bank_transfer' ? (
+                  <div className="flex flex-wrap gap-3 items-center">
+                    <input
+                      value={paymentRef}
+                      onChange={(e) => setPaymentRef(e.target.value)}
+                      placeholder="Bank transfer reference / IBFT ID"
+                      className="flex-1 min-w-[200px] px-3 py-2 text-sm"
+                    />
+                    <button
+                      type="button"
+                      disabled={verifyingPayment}
+                      onClick={handleVerifyPayment}
+                      className="btn-primary px-4 py-2 min-h-[38px]"
+                    >
+                      {verifyingPayment ? 'Verifying…' : '✓ Verify Bank Transfer'}
+                    </button>
+                  </div>
+                ) : inspectOrder.paymentMethod === 'cod' ? (
+                  inspectOrder.orderStatus === 'delivered' ? (
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-xs ink-soft">Parcel marked delivered — confirm COD PKR settlement received.</span>
+                      <button
+                        type="button"
+                        disabled={verifyingPayment}
+                        onClick={handleVerifyPayment}
+                        className="btn-primary px-4 py-2 min-h-[38px]"
+                      >
+                        {verifyingPayment ? 'Saving…' : '✓ Confirm COD Paid'}
+                      </button>
+                    </div>
+                  ) : (
+                    <p className="text-xs ink-muted">
+                      COD payments can be marked Paid here once order status is updated to Delivered.
+                    </p>
+                  )
+                ) : null}
+              </div>
+            )}
           </div>
         </div>
       )}

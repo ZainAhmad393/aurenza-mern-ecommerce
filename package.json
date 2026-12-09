@@ -12,5 +12,8 @@
     "build:frontend": "npm run build --workspace=aurenza-frontend",
     "start": "node aurenza-backend/src/server.js",
     "lint": "npm run check --workspace=aurenza-backend"
+  },
+  "dependencies": {
+    "recharts": "2.15.3"
   }
 }

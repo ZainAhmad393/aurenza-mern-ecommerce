@@ -1,27 +1,21 @@
-import solsticePendantImg from '../assets/generated/jewellery_solstice_pendant_1796451477988.jpg';
-import pearlEarringsImg from '../assets/generated/jewellery_pearl_earrings_1796451479609.jpg';
-import goldenBanglesImg from '../assets/generated/jewellery_golden_bangles_1796451478836.jpg';
-import bridalKundanImg from '../assets/generated/jewellery_bridal_kundan_set_1796451479940.jpg';
-import emeraldRingImg from '../assets/generated/jewellery_emerald_ring_1796451480433.jpg';
-import tryonPortraitImg from '../assets/generated/tryon_editorial_portrait_1796451479392.jpg';
-
 const ASSET = '/assets/';
 
-export const TRYON_MODEL_PORTRAIT = tryonPortraitImg;
+export const TRYON_MODEL_PORTRAIT = `${ASSET}tryon_editorial_portrait_1796451479392.jpg`;
+export const TRYON_MODEL_HAND = `${ASSET}tryon-hand-pose.jpg`;
 
 export const STORE_IMAGES = {
-  hero: solsticePendantImg,
+  hero: `${ASSET}aurenza-hero-necklace-pearls.webp`,
   editorial: `${ASSET}aurenza-editorial-jewellery-styling.webp`,
-  earrings: pearlEarringsImg,
-  pearlDrop: pearlEarringsImg,
-  solsticePendant: solsticePendantImg,
-  goldenHour: goldenBanglesImg,
-  celebrationSet: bridalKundanImg,
-  emeraldRing: emeraldRingImg,
-  rings: emeraldRingImg,
-  necklaces: solsticePendantImg,
-  bracelets: goldenBanglesImg,
-  sets: bridalKundanImg,
+  earrings: `${ASSET}pearl-drop-earrings.webp`,
+  pearlDrop: `${ASSET}pearl-drop-earrings.webp`,
+  solsticePendant: `${ASSET}solstice-pendant-necklace.webp`,
+  goldenHour: `${ASSET}golden-hour-bangles.webp`,
+  celebrationSet: `${ASSET}celebration-jewellery-set.webp`,
+  emeraldRing: `${ASSET}jewellery_emerald_ring_1796451480433.jpg`,
+  rings: `${ASSET}jewellery_emerald_ring_1796451480433.jpg`,
+  necklaces: `${ASSET}solstice-pendant-necklace.webp`,
+  bracelets: `${ASSET}golden-hour-bangles.webp`,
+  sets: `${ASSET}celebration-jewellery-set.webp`,
   eid: `${ASSET}occasion-eid-jewellery.webp`,
   mehndi: `${ASSET}occasion-mehndi-jewellery.webp`,
   nikkah: `${ASSET}occasion-nikkah-jewellery.webp`,
@@ -29,11 +23,11 @@ export const STORE_IMAGES = {
 };
 
 const FALLBACKS = [
-  solsticePendantImg,
-  pearlEarringsImg,
-  goldenBanglesImg,
-  bridalKundanImg,
-  emeraldRingImg,
+  `${ASSET}solstice-pendant-necklace.webp`,
+  `${ASSET}pearl-drop-earrings.webp`,
+  `${ASSET}golden-hour-bangles.webp`,
+  `${ASSET}celebration-jewellery-set.webp`,
+  `${ASSET}jewellery_emerald_ring_1796451480433.jpg`,
 ];
 
 export function normalizeImage(image) {
@@ -102,4 +96,3 @@ export function hasGemstoneHighlight(product) {
   const blob = `${product?.name || ''} ${product?.description || ''} ${product?.material || ''} ${category}`.toLowerCase();
   return /pearl|emerald|kundan|crystal|diamond|gem|polki|solitaire|stone|ruby|sapphire/.test(blob);
 }
-

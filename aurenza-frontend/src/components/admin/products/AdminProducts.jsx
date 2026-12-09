@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import api from '../../../api/axios';
 import useProducts from '../../../hooks/useProducts';
@@ -8,20 +9,36 @@ import ProductTable from './ProductTable';
 import ConfirmDialog from './ConfirmDialog';
 
 const AdminProducts = () => {
+  const [searchParams, setSearchParams] = useSearchParams();
   const {
-    products, meta, filters, loading,
-    updateFilters, createProduct, updateProduct, deleteProduct, bulkSetActive,
+    products,
+    meta,
+    filters,
+    loading,
+    updateFilters,
+    createProduct,
+    updateProduct,
+    deleteProduct,
+    bulkSetActive,
   } = useProducts();
 
   const [categories, setCategories] = useState([]);
-  const [editing, setEditing] = useState(null); // null = create mode, object = edit mode
+  const [editing, setEditing] = useState(null);
+  const [formOpen, setFormOpen] = useState(() => searchParams.get('new') === '1');
   const [submitting, setSubmitting] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [formKey, setFormKey] = useState(0);
 
   useEffect(() => {
-    api.get('/categories').then((res) => setCategories(res.data)).catch(() => { });
+    api.get('/categories').then((res) => setCategories(res.data)).catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (searchParams.get('new') === '1') {
+      setEditing(null);
+      setFormOpen(true);
+    }
+  }, [searchParams]);
 
   const handleSubmit = async (payload) => {
     setSubmitting(true);
@@ -32,7 +49,12 @@ const AdminProducts = () => {
         await createProduct(payload);
       }
       setEditing(null);
+      setFormOpen(false);
       setFormKey((k) => k + 1);
+      if (searchParams.get('new')) {
+        searchParams.delete('new');
+        setSearchParams(searchParams, { replace: true });
+      }
     } catch (err) {
       toast.error(err.response?.data?.message || 'Save failed');
     } finally {
@@ -46,7 +68,28 @@ const AdminProducts = () => {
       category: product.category?._id || product.category,
       eventTags: (product.eventTags || []).join(', '),
     });
+    setFormOpen(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleQuickEditSave = async (product, updates) => {
+    await updateProduct(product._id, {
+      name: product.name,
+      description: product.description,
+      category: product.category?._id || product.category,
+      material: product.material || '18k Gold Plated Brass',
+      price: Number(updates.price),
+      compareAtPrice: updates.compareAtPrice ? Number(updates.compareAtPrice) : 0,
+      stock: Number(updates.stock),
+      isActive: Boolean(updates.isActive),
+      images: product.images || [],
+      sku: product.sku || undefined,
+      tags: product.tags || [],
+      eventTags: product.eventTags || [],
+      variants: product.variants || [],
+      isFeatured: Boolean(product.isFeatured),
+      tryOnType: product.tryOnType || 'none',
+    });
   };
 
   const confirmDelete = async () => {
@@ -56,17 +99,37 @@ const AdminProducts = () => {
   };
 
   return (
-    <div>
-      <h1 className="text-3xl font-display mb-8">Products</h1>
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="label-caps">💍 Catalogue Management</p>
+          <h1 className="text-3xl font-display mt-1">Products</h1>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            if (editing) setEditing(null);
+            setFormOpen((v) => !v);
+          }}
+          className={formOpen ? 'btn-outline' : 'btn-primary'}
+        >
+          {formOpen ? '✕ Close Form' : '✨ + Add New Product'}
+        </button>
+      </div>
 
-      <ProductForm
-        key={editing?._id || formKey}
-        initialValue={editing || emptyForm}
-        categories={categories}
-        onSubmit={handleSubmit}
-        onCancel={() => setEditing(null)}
-        submitting={submitting}
-      />
+      {formOpen && (
+        <ProductForm
+          key={editing?._id || formKey}
+          initialValue={editing || emptyForm}
+          categories={categories}
+          onSubmit={handleSubmit}
+          onCancel={() => {
+            setEditing(null);
+            setFormOpen(false);
+          }}
+          submitting={submitting}
+        />
+      )}
 
       <ProductFilters filters={filters} categories={categories} onChange={updateFilters} />
 
@@ -76,6 +139,7 @@ const AdminProducts = () => {
         loading={loading}
         onPageChange={(page) => updateFilters({ page })}
         onEdit={handleEdit}
+        onQuickSave={handleQuickEditSave}
         onDeleteRequest={setDeleteTarget}
         onBulkSetActive={bulkSetActive}
       />
@@ -83,7 +147,7 @@ const AdminProducts = () => {
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         title="Delete product"
-        message={`Are you sure you want to delete "${deleteTarget?.name}"? This also removes its images from Cloudinary and cannot be undone.`}
+        message={`Are you sure you want to delete "${deleteTarget?.name}"? This cannot be undone.`}
         confirmLabel="Delete"
         danger
         onConfirm={confirmDelete}

@@ -1,24 +1,61 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import toast from 'react-hot-toast';
 import api from '../api/axios';
 import { useCart } from '../context/CartContext';
-import { initTryOnModels, getFaceAnchors, getHandAnchors } from '../utils/tryOnEngine';
+import { useCurrency } from '../context/CurrencyContext';
+import {
+  initTryOnModels,
+  detectFaceLandmarks,
+  detectHandLandmarks,
+  createJewelryCutoutCanvas,
+  drawFittedPiece,
+  computeEarringPlacements,
+  computeNecklacePlacement,
+  computeRingPlacement,
+  computeBraceletPlacement,
+} from '../utils/tryOnEngine';
 import { Page, PageHeader, EASE } from '../components/ui/Primitives';
-import { getProductImageSrc, TRYON_MODEL_PORTRAIT } from '../utils/productImages';
+import { getProductImageSrc, TRYON_MODEL_PORTRAIT, TRYON_MODEL_HAND } from '../utils/productImages';
 import { normalizeApiList } from '../utils/normalizeApiList';
 
 const DEFAULT_MODELS = [
-  { id: 'model-1', label: 'Studio Portrait', img: TRYON_MODEL_PORTRAIT },
+  { id: 'studio-portrait', label: '🪞 Portrait (Earrings & Necklaces)', img: TRYON_MODEL_PORTRAIT, mode: 'face' },
+  { id: 'studio-hand', label: '🖐️ Hand & Wrist (Rings & Bangles)', img: TRYON_MODEL_HAND, mode: 'hand' },
 ];
+
 const TYPES = [
-  { key: '', label: 'All' },
-  { key: 'earrings', label: 'Earrings' },
-  { key: 'necklace', label: 'Necklaces' },
-  { key: 'ring', label: 'Rings' },
-  { key: 'bracelet', label: 'Bracelets' },
+  { key: '', label: '✨ All' },
+  { key: 'earrings', label: '💎 Earrings' },
+  { key: 'necklace', label: '📿 Necklaces' },
+  { key: 'ring', label: '💍 Rings' },
+  { key: 'bracelet', label: '✨ Bracelets' },
 ];
+
+const FINGERS = [
+  { key: 'ring', label: 'Ring' },
+  { key: 'index', label: 'Index' },
+  { key: 'middle', label: 'Middle' },
+  { key: 'pinky', label: 'Pinky' },
+];
+
+const EAR_SIDES = [
+  { key: 'both', label: 'Both Ears' },
+  { key: 'left', label: 'Left' },
+  { key: 'right', label: 'Right' },
+];
+
+const DEFAULT_ADJUST = {
+  scale: 1,
+  rotationDeg: 0,
+  offsetX: 0,
+  offsetY: 0,
+  finger: 'ring',
+  earSide: 'both',
+  removeBg: true,
+  tolerance: 48,
+};
 
 const loadImage = (src) =>
   new Promise((resolve, reject) => {
@@ -33,132 +70,334 @@ const VirtualTryOn = () => {
   const [searchParams] = useSearchParams();
   const productId = searchParams.get('productId');
   const { addToCart } = useCart();
+  const { formatPrice } = useCurrency();
 
-  const [product, setProduct] = useState(null);
   const [products, setProducts] = useState([]);
+  const [activeProduct, setActiveProduct] = useState(null);
+  const [layeredItems, setLayeredItems] = useState([]); // Array of { product, adjust }
   const [filter, setFilter] = useState('');
+
+  const [sourcePresetId, setSourcePresetId] = useState('studio-portrait');
   const [sourceImage, setSourceImage] = useState(DEFAULT_MODELS[0].img);
-  const [modelsReady, setModelsReady] = useState(false);
+  const [adjust, setAdjust] = useState(DEFAULT_ADJUST);
+
+  const [modelsState, setModelsState] = useState({ calibrating: true, fallbackOnly: false });
   const [processing, setProcessing] = useState(false);
   const [resultReady, setResultReady] = useState(false);
   const [showOriginal, setShowOriginal] = useState(false);
+  const [cameraOpen, setCameraOpen] = useState(false);
 
   const imgRef = useRef(null);
   const canvasRef = useRef(null);
-  const objectUrl = useRef(null);
+  const videoRef = useRef(null);
+  const streamRef = useRef(null);
+  const objectUrlRef = useRef(null);
+  const dragRef = useRef(null);
+  const landmarkCacheRef = useRef({ key: '', face: null, hand: null });
+  const overlayCacheRef = useRef(new Map());
 
   useEffect(() => {
-    initTryOnModels()
-      .then(() => setModelsReady(true))
-      .catch((err) => {
-        console.error(err);
-        toast.error('Couldn’t load the try-on models. Check your connection and refresh.');
-      });
-    return () => objectUrl.current && URL.revokeObjectURL(objectUrl.current);
+    initTryOnModels().then((res) => {
+      setModelsState({ calibrating: false, fallbackOnly: Boolean(res?.fallbackOnly) });
+    });
+    return () => {
+      if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((t) => t.stop());
+      }
+    };
   }, []);
 
   useEffect(() => {
     api
       .get('/products')
-      .then((res) => setProducts(normalizeApiList(res.data).filter((p) => p.tryOnType && p.tryOnType !== 'none')))
+      .then((res) => {
+        const tryable = normalizeApiList(res.data).filter((p) => p.tryOnType && p.tryOnType !== 'none');
+        setProducts(tryable);
+        if (!productId && tryable.length > 0) {
+          setActiveProduct((prev) => prev || tryable.find((p) => p.tryOnType === 'earrings') || tryable[0]);
+        }
+      })
       .catch(() => setProducts([]));
-  }, []);
-
-  useEffect(() => {
-    if (productId) api.get(`/products/${productId}`).then((res) => setProduct(res.data)).catch(() => {});
   }, [productId]);
 
-  const changeSource = (src) => {
-    setSourceImage(src);
+  useEffect(() => {
+    if (!productId) return;
+    api
+      .get(`/products/${productId}`)
+      .then((res) => {
+        if (res.data) {
+          const p = res.data;
+          setActiveProduct(p);
+          if (p.tryOnType === 'ring' || p.tryOnType === 'bracelet') {
+            setSourcePresetId('studio-hand');
+            setSourceImage(DEFAULT_MODELS[1].img);
+          }
+        }
+      })
+      .catch(() => {});
+  }, [productId]);
+
+  const stopCamera = useCallback(() => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    }
+    setCameraOpen(false);
+  }, []);
+
+  const startCamera = async () => {
+    try {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        return toast.error('Camera capture is not supported in this browser.');
+      }
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user', width: { ideal: 960 }, height: { ideal: 960 } },
+      });
+      streamRef.current = stream;
+      setCameraOpen(true);
+      requestAnimationFrame(() => {
+        if (videoRef.current) videoRef.current.srcObject = stream;
+      });
+    } catch {
+      toast.error('Camera access was blocked or unavailable. Please upload a photo instead.');
+    }
+  };
+
+  const captureCameraFrame = () => {
+    const video = videoRef.current;
+    if (!video || !video.videoWidth) return;
+    const temp = document.createElement('canvas');
+    temp.width = video.videoWidth;
+    temp.height = video.videoHeight;
+    temp.getContext('2d').drawImage(video, 0, 0);
+    const dataUrl = temp.toDataURL('image/jpeg', 0.92);
+    stopCamera();
+    landmarkCacheRef.current = { key: '', face: null, hand: null };
+    setSourcePresetId(null);
+    setSourceImage(dataUrl);
     setResultReady(false);
-    setShowOriginal(false);
+  };
+
+  const selectPresetModel = (preset) => {
+    stopCamera();
+    landmarkCacheRef.current = { key: '', face: null, hand: null };
+    setSourcePresetId(preset.id);
+    setSourceImage(preset.img);
+    setAdjust((a) => ({ ...a, offsetX: 0, offsetY: 0, rotationDeg: 0 }));
+    setResultReady(false);
   };
 
   const handleUpload = (e) => {
-    const file = e.target.files[0];
+    const file = e.target.files?.[0];
     if (!file) return;
-    if (objectUrl.current) URL.revokeObjectURL(objectUrl.current);
-    objectUrl.current = URL.createObjectURL(file);
-    changeSource(objectUrl.current);
+    stopCamera();
+    if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
+    objectUrlRef.current = URL.createObjectURL(file);
+    landmarkCacheRef.current = { key: '', face: null, hand: null };
+    setSourcePresetId(null);
+    setSourceImage(objectUrlRef.current);
+    setAdjust((a) => ({ ...a, offsetX: 0, offsetY: 0, rotationDeg: 0 }));
+    setResultReady(false);
     e.target.value = '';
   };
 
   const pickProduct = (p) => {
-    setProduct(p);
-    setResultReady(false);
+    setActiveProduct(p);
+    setAdjust((prev) => ({
+      ...DEFAULT_ADJUST,
+      removeBg: prev.removeBg,
+      tolerance: prev.tolerance,
+    }));
+    // Automatically switch to matching Studio model when using curated models
+    if (sourcePresetId) {
+      const needsHand = p.tryOnType === 'ring' || p.tryOnType === 'bracelet';
+      const targetPreset = needsHand ? DEFAULT_MODELS[1] : DEFAULT_MODELS[0];
+      if (targetPreset.id !== sourcePresetId) {
+        landmarkCacheRef.current = { key: '', face: null, hand: null };
+        setSourcePresetId(targetPreset.id);
+        setSourceImage(targetPreset.img);
+      }
+    }
   };
 
-  const runTryOn = async () => {
-    if (!product) return toast.error('Choose a piece to try on first.');
-    if (!modelsReady) return toast.error('Still calibrating — try again in a moment.');
+  const renderComposite = useCallback(async () => {
+    const itemsToRender = [
+      ...layeredItems,
+      ...(activeProduct ? [{ product: activeProduct, adjust }] : []),
+    ];
+    if (itemsToRender.length === 0) return;
+
+    const img = imgRef.current;
+    const canvas = canvasRef.current;
+    if (!img || !canvas) return;
 
     setProcessing(true);
-    setResultReady(false);
-    setShowOriginal(false);
     try {
-      const img = imgRef.current;
-      if (!img) throw new Error('The preview image is not ready. Please try again.');
       if (!img.complete || !img.naturalWidth) {
         await new Promise((resolve, reject) => {
-          const onLoad = () => {
-            cleanup();
+          const done = () => {
+            img.removeEventListener('load', done);
+            img.removeEventListener('error', fail);
             resolve();
           };
-          const onError = () => {
-            cleanup();
-            reject(new Error('Could not load the preview photo. Please choose another photo.'));
+          const fail = () => {
+            img.removeEventListener('load', done);
+            img.removeEventListener('error', fail);
+            reject(new Error('Could not load preview photo.'));
           };
-          const cleanup = () => {
-            img.removeEventListener('load', onLoad);
-            img.removeEventListener('error', onError);
-          };
-          img.addEventListener('load', onLoad, { once: true });
-          img.addEventListener('error', onError, { once: true });
+          img.addEventListener('load', done, { once: true });
+          img.addEventListener('error', fail, { once: true });
         });
       }
-      if (!img.naturalWidth || !img.naturalHeight) {
-        throw new Error('The preview photo is invalid. Please choose another photo.');
+
+      const w = img.naturalWidth;
+      const h = img.naturalHeight;
+      if (!w || !h) return;
+
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, w, h);
+      ctx.drawImage(img, 0, 0, w, h);
+
+      // Detect or reuse cached landmarks for the current source image
+      const cacheKey = `${sourceImage}::${modelsState.calibrating ? 'cal' : 'rdy'}`;
+      if (landmarkCacheRef.current.key !== cacheKey) {
+        landmarkCacheRef.current = {
+          key: cacheKey,
+          face: detectFaceLandmarks(img, sourcePresetId),
+          hand: detectHandLandmarks(img, sourcePresetId),
+        };
       }
 
-      const canvas = canvasRef.current;
-      if (!canvas) throw new Error('The preview canvas is not available. Please refresh and try again.');
-      canvas.width = img.naturalWidth;
-      canvas.height = img.naturalHeight;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) throw new Error('Your browser could not start the image preview.');
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.drawImage(img, 0, 0);
+      const faceData = landmarkCacheRef.current.face;
+      const handData = landmarkCacheRef.current.hand;
 
-      const overlay = await loadImage(product.tryOnImage || getProductImageSrc(product));
+      let missingLandmarkMsg = '';
 
-      if (product.tryOnType === 'earrings') {
-        const a = getFaceAnchors(img);
-        if (!a) throw new Error('No face found. Try a clear, front-facing photo.');
-        const size = a.faceWidth * 0.18;
-        [a.leftEar, a.rightEar].forEach((pt) =>
-          ctx.drawImage(overlay, pt.x - size / 2, pt.y - size / 4, size, size * 1.4)
-        );
-      } else if (product.tryOnType === 'necklace') {
-        const a = getFaceAnchors(img);
-        if (!a) throw new Error('No face found. Try a clear, front-facing photo.');
-        const w = a.faceWidth * 1.3;
-        ctx.drawImage(overlay, a.neckPoint.x - w / 2, a.neckPoint.y, w, w * 0.6);
-      } else if (product.tryOnType === 'ring') {
-        const a = getHandAnchors(img);
-        if (!a) throw new Error('No hand found. Try a clear photo of your hand.');
-        const size = a.handWidth * 0.45;
-        ctx.drawImage(overlay, a.ringFingerJoint.x - size / 2, a.ringFingerJoint.y - size / 2, size, size);
-      } else if (product.tryOnType === 'bracelet') {
-        const a = getHandAnchors(img);
-        if (!a) throw new Error('No wrist found. Try a photo that shows your wrist.');
-        const w = a.handWidth * 1.1;
-        ctx.drawImage(overlay, a.wrist.x - w / 2, a.wrist.y - w * 0.2, w, w * 0.5);
+      for (const entry of itemsToRender) {
+        const piece = entry.product;
+        const cfg = entry.adjust;
+        const overlaySrc = piece.tryOnImage || getProductImageSrc(piece);
+
+        let rawImg = overlayCacheRef.current.get(overlaySrc);
+        if (!rawImg) {
+          rawImg = await loadImage(overlaySrc);
+          overlayCacheRef.current.set(overlaySrc, rawImg);
+        }
+
+        const cutout = createJewelryCutoutCanvas(rawImg, {
+          tolerance: cfg.tolerance,
+          removeBg: cfg.removeBg,
+          clearInteriorHoles: piece.tryOnType === 'ring' || piece.tryOnType === 'bracelet',
+        });
+
+        const opts = {
+          scale: cfg.scale,
+          offsetX: cfg.offsetX,
+          offsetY: cfg.offsetY,
+          extraRotationDeg: cfg.rotationDeg,
+          earSide: cfg.earSide,
+        };
+
+        if (piece.tryOnType === 'earrings') {
+          if (!faceData?.landmarks) {
+            missingLandmarkMsg = 'No clear face detected in this photo. Switch to Portrait or upload a front-facing photo.';
+            continue;
+          }
+          const earRes = computeEarringPlacements(faceData.landmarks, w, h, opts);
+          earRes?.placements?.forEach((pl) => drawFittedPiece(ctx, cutout, pl, 'earrings'));
+        } else if (piece.tryOnType === 'necklace') {
+          if (!faceData?.landmarks) {
+            missingLandmarkMsg = 'No clear face/neck detected. Try a front-facing portrait showing your collarbone.';
+            continue;
+          }
+          const neckPl = computeNecklacePlacement(faceData.landmarks, w, h, opts);
+          drawFittedPiece(ctx, cutout, neckPl, 'necklace');
+        } else if (piece.tryOnType === 'ring') {
+          if (!handData?.landmarks) {
+            missingLandmarkMsg = 'No hand detected in this portrait. Switch to Studio Hand & Wrist or upload a clear hand photo.';
+            continue;
+          }
+          const ringPl = computeRingPlacement(handData.landmarks, w, h, cfg.finger, opts);
+          drawFittedPiece(ctx, cutout, ringPl, 'ring');
+        } else if (piece.tryOnType === 'bracelet') {
+          if (!handData?.landmarks) {
+            missingLandmarkMsg = 'No wrist detected. Switch to Studio Hand & Wrist or upload a clear photo showing your wrist.';
+            continue;
+          }
+          const wristPl = computeBraceletPlacement(handData.landmarks, w, h, opts);
+          drawFittedPiece(ctx, cutout, wristPl, 'bracelet');
+        }
+      }
+
+      if (missingLandmarkMsg) {
+        toast.error(missingLandmarkMsg, { id: 'tryon-landmark-warn' });
       }
       setResultReady(true);
     } catch (err) {
-      toast.error(err?.message || 'We couldn’t process this photo. Try another one.');
+      toast.error(err?.message || 'Unable to render piece on this photo.');
     } finally {
       setProcessing(false);
+    }
+  }, [activeProduct, adjust, layeredItems, modelsState.calibrating, sourceImage, sourcePresetId]);
+
+  // Auto-render live whenever piece, pose, or fitting sliders change
+  useEffect(() => {
+    if (!activeProduct) return;
+    const id = requestAnimationFrame(() => {
+      renderComposite();
+    });
+    return () => cancelAnimationFrame(id);
+  }, [activeProduct, adjust, layeredItems, sourceImage, modelsState.calibrating, renderComposite]);
+
+  // Interactive direct drag on canvas to nudge active piece cleanly in image pixel space
+  const handleCanvasPointerDown = (e) => {
+    if (!resultReady || showOriginal || !canvasRef.current) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const rect = canvasRef.current.getBoundingClientRect();
+    dragRef.current = {
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      startOffsetX: adjust.offsetX,
+      startOffsetY: adjust.offsetY,
+      scaleX: canvasRef.current.width / Math.max(1, rect.width),
+      scaleY: canvasRef.current.height / Math.max(1, rect.height),
+    };
+  };
+
+  const handleCanvasPointerMove = (e) => {
+    if (!dragRef.current) return;
+    const d = dragRef.current;
+    const dx = (e.clientX - d.startClientX) * d.scaleX;
+    const dy = (e.clientY - d.startClientY) * d.scaleY;
+    setAdjust((prev) => ({
+      ...prev,
+      offsetX: Math.round(d.startOffsetX + dx),
+      offsetY: Math.round(d.startOffsetY + dy),
+    }));
+  };
+
+  const handleCanvasPointerUp = () => {
+    dragRef.current = null;
+  };
+
+  const pinActiveLayer = () => {
+    if (!activeProduct) return;
+    setLayeredItems((prev) => {
+      const next = prev.filter((item) => item.product._id !== activeProduct._id);
+      return [...next, { product: activeProduct, adjust: { ...adjust } }];
+    });
+    toast.success(`Pinned ${activeProduct.name} to your look — pick another piece to layer!`);
+  };
+
+  const addLookToBag = async () => {
+    const pieces = new Map();
+    layeredItems.forEach((l) => pieces.set(l.product._id, l.product));
+    if (activeProduct) pieces.set(activeProduct._id, activeProduct);
+    for (const p of pieces.values()) {
+      await addToCart(p);
     }
   };
 
@@ -166,38 +405,71 @@ const VirtualTryOn = () => {
     try {
       const a = document.createElement('a');
       a.href = canvasRef.current.toDataURL('image/png');
-      a.download = `aurenza-try-on-${product?.slug || 'look'}.png`;
+      a.download = `aurenza-try-on-${activeProduct?.slug || 'look'}.png`;
       a.click();
     } catch {
       toast.error('Your browser blocked saving this image. Try a screenshot instead.');
     }
   };
 
-  const shown = products.filter((p) => !filter || p.tryOnType === filter);
-  const canvasVisible = resultReady && !showOriginal;
+  const shown = useMemo(
+    () => products.filter((p) => !filter || p.tryOnType === filter),
+    [products, filter]
+  );
+
+  const canvasVisible = resultReady && !showOriginal && !cameraOpen;
 
   return (
     <Page narrow>
       <PageHeader
-        eyebrow="Fitting Mirror"
-        title="Virtual try-on"
-        text="Select the studio portrait or upload a clear front-facing photo. Processing runs strictly inside your browser."
+        eyebrow="Anatomical Fitting Mirror"
+        title="Virtual Try-On Studio"
+        text="Rings align to your finger, bangles curve smoothly around the wrist, and earrings lock to the earlobe with background-free studio cutouts. Drag directly on the photo to fine-tune."
       />
 
-      <div className="grid lg:grid-cols-2 gap-10 lg:gap-14">
+      <div className="grid lg:grid-cols-2 gap-8 lg:gap-12 items-start">
         <div>
-          <div className="tryon-frame">
-            <img
-              ref={imgRef}
-              src={sourceImage}
-              crossOrigin="anonymous"
-              alt="Photo to try jewellery on"
-              className={`w-full h-full object-cover ${canvasVisible ? 'hidden' : 'block'}`}
-            />
-            <canvas
-              ref={canvasRef}
-              className={`w-full h-full object-cover ${canvasVisible ? 'block' : 'hidden'}`}
-            />
+          <div className="tryon-frame relative select-none">
+            {cameraOpen ? (
+              <div className="relative w-full h-full bg-black">
+                <video
+                  ref={videoRef}
+                  autoPlay
+                  playsInline
+                  muted
+                  className="w-full h-full object-cover"
+                />
+                <div className="absolute bottom-4 inset-x-4 flex justify-center gap-3">
+                  <button type="button" onClick={captureCameraFrame} className="btn-primary">
+                    📸 Capture Pose
+                  </button>
+                  <button type="button" onClick={stopCamera} className="btn-outline bg-[var(--ivory)]">
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <img
+                  ref={imgRef}
+                  src={sourceImage}
+                  crossOrigin="anonymous"
+                  alt="Model or uploaded photo for virtual jewellery fitting"
+                  className={`w-full h-full object-cover ${canvasVisible ? 'hidden' : 'block'}`}
+                />
+                <canvas
+                  ref={canvasRef}
+                  onPointerDown={handleCanvasPointerDown}
+                  onPointerMove={handleCanvasPointerMove}
+                  onPointerUp={handleCanvasPointerUp}
+                  onPointerCancel={handleCanvasPointerUp}
+                  title="Drag directly on the jewellery to fine-tune placement"
+                  className={`w-full h-full object-cover touch-none cursor-grab active:cursor-grabbing ${
+                    canvasVisible ? 'block' : 'hidden'
+                  }`}
+                />
+              </>
+            )}
 
             <AnimatePresence>
               {processing && (
@@ -205,19 +477,27 @@ const VirtualTryOn = () => {
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
-                  className="tryon-processing"
+                  className="tryon-processing pointer-events-none"
                 >
                   <motion.div
                     className="tryon-scan-band"
                     animate={{ top: ['-10%', '100%'] }}
-                    transition={{ duration: 1.4, repeat: Infinity, ease: 'easeInOut' }}
+                    transition={{ duration: 1.2, repeat: Infinity, ease: 'easeInOut' }}
                   />
                 </motion.div>
               )}
             </AnimatePresence>
 
+            {resultReady && !cameraOpen && (
+              <div className="absolute top-3 left-3 flex flex-wrap gap-2">
+                <span className="text-[11px] uppercase tracking-[0.14em] px-3 py-1 rounded-full bg-[var(--emerald)] text-[var(--ivory)]">
+                  ✋ Drag to adjust
+                </span>
+              </div>
+            )}
+
             <AnimatePresence>
-              {resultReady && (
+              {resultReady && !cameraOpen && (
                 <motion.button
                   type="button"
                   initial={{ opacity: 0, y: 10 }}
@@ -228,35 +508,66 @@ const VirtualTryOn = () => {
                   onPointerLeave={() => setShowOriginal(false)}
                   className="tryon-compare-btn"
                 >
-                  Hold to compare original
+                  👁️ Hold to compare
                 </motion.button>
               )}
             </AnimatePresence>
           </div>
 
-          <div className="flex gap-2.5 flex-wrap items-center">
+          <div className="flex gap-2 flex-wrap items-center">
             {DEFAULT_MODELS.map((m) => (
               <button
                 type="button"
                 key={m.id}
-                onClick={() => changeSource(m.img)}
-                className={sourceImage === m.img ? 'btn-primary' : 'btn-outline'}
+                onClick={() => selectPresetModel(m)}
+                className={sourcePresetId === m.id ? 'btn-primary text-xs px-3.5 py-2' : 'btn-outline text-xs px-3.5 py-2'}
               >
                 {m.label}
               </button>
             ))}
-            <label className="btn-outline cursor-pointer inline-flex items-center gap-2">
-              Upload photo
+            <button
+              type="button"
+              onClick={startCamera}
+              className="btn-outline text-xs px-3.5 py-2"
+            >
+              📸 Camera
+            </button>
+            <label className="btn-outline cursor-pointer inline-flex items-center gap-1.5 text-xs px-3.5 py-2">
+              📤 Upload Photo
               <input type="file" accept="image/*" onChange={handleUpload} className="sr-only" />
             </label>
           </div>
-          <p className="text-xs mt-3 ink-muted">
-            Note: Use even front lighting. For rings &amp; bracelets, hold your hand open clearly toward the camera.
-          </p>
+
+          {layeredItems.length > 0 && (
+            <div className="mt-4 paper-box p-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap gap-1.5 items-center">
+                <span className="label-caps mr-1">Layered Stack:</span>
+                {layeredItems.map((item) => (
+                  <button
+                    key={item.product._id}
+                    type="button"
+                    onClick={() =>
+                      setLayeredItems((prev) => prev.filter((x) => x.product._id !== item.product._id))
+                    }
+                    className="chip text-xs px-2.5 py-1"
+                  >
+                    {item.product.name} ✕
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => setLayeredItems([])}
+                className="text-xs underline ink-oxblood bg-transparent border-0 cursor-pointer"
+              >
+                Clear stack
+              </button>
+            </div>
+          )}
         </div>
 
-        <div>
-          <div className="flex gap-2 flex-wrap mb-5" role="tablist" aria-label="Jewellery type">
+        <div className="space-y-5">
+          <div className="flex gap-2 flex-wrap" role="tablist" aria-label="Jewellery type">
             {TYPES.map((t) => (
               <button
                 type="button"
@@ -271,14 +582,14 @@ const VirtualTryOn = () => {
             ))}
           </div>
 
-          <div className="grid grid-cols-3 sm:grid-cols-4 gap-3 mb-6 max-h-72 overflow-y-auto pr-1">
+          <div className="grid grid-cols-3 sm:grid-cols-4 gap-3 max-h-60 overflow-y-auto pr-1">
             {shown.length === 0 && (
               <p className="col-span-full text-sm ink-muted">
                 No try-on plates in this type yet.
               </p>
             )}
             {shown.map((p) => {
-              const active = product?._id === p._id;
+              const active = activeProduct?._id === p._id;
               return (
                 <motion.button
                   type="button"
@@ -290,7 +601,12 @@ const VirtualTryOn = () => {
                   aria-pressed={active}
                   className={`tryon-swatch ${active ? 'is-active' : ''}`}
                 >
-                  <img src={getProductImageSrc(p)} alt="" loading="lazy" className="w-full aspect-square object-cover" />
+                  <img
+                    src={getProductImageSrc(p)}
+                    alt=""
+                    loading="lazy"
+                    className="w-full aspect-square object-cover"
+                  />
                 </motion.button>
               );
             })}
@@ -298,69 +614,174 @@ const VirtualTryOn = () => {
 
           <AnimatePresence mode="wait">
             <motion.div
-              key={product?._id || 'none'}
-              initial={{ opacity: 0, y: 8 }}
+              key={activeProduct?._id || 'none'}
+              initial={{ opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0 }}
-              transition={{ duration: 0.3, ease: EASE }}
-              className="mb-6 min-h-[64px]"
+              transition={{ duration: 0.25, ease: EASE }}
+              className="paper-box p-4 flex flex-wrap items-center justify-between gap-3"
             >
-              <h2 className="font-display text-2xl">
-                {product ? product.name : 'Choose a plate to preview'}
-              </h2>
-              {product && (
-                <p className="font-medium ink-brass">
-                  Rs. {Number(product.price || 0).toLocaleString('en-PK')}
-                </p>
+              <div>
+                <p className="label-caps">Selected Piece</p>
+                <h2 className="font-display text-2xl mt-0.5">
+                  {activeProduct ? activeProduct.name : 'Choose a piece above'}
+                </h2>
+                {activeProduct && (
+                  <p className="font-medium text-sm text-[var(--rose-gold)]">
+                    {formatPrice(activeProduct.price)}
+                  </p>
+                )}
+              </div>
+              {activeProduct && (
+                <button
+                  type="button"
+                  onClick={pinActiveLayer}
+                  className="btn-outline text-xs px-3 py-2"
+                >
+                  ✨ + Pin to Stack
+                </button>
               )}
             </motion.div>
           </AnimatePresence>
 
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.98 }}
-            onClick={runTryOn}
-            disabled={processing || !modelsReady || !product}
-            className="btn-primary w-full"
-          >
-            {!modelsReady
-              ? 'Calibrating mirror…'
-              : processing
-              ? 'Placing piece…'
-              : resultReady
-              ? 'Try again'
-              : 'Preview on portrait'}
-          </motion.button>
+          {activeProduct && (
+            <div className="paper-box p-5 space-y-4">
+              <div className="flex items-center justify-between">
+                <p className="label-caps">📐 Precision Fit Controls</p>
+                <button
+                  type="button"
+                  onClick={() => setAdjust((prev) => ({ ...DEFAULT_ADJUST, removeBg: prev.removeBg }))}
+                  className="text-xs underline ink-brass bg-transparent border-0 cursor-pointer"
+                >
+                  Re-center Auto Fit
+                </button>
+              </div>
 
-          <AnimatePresence>
-            {resultReady && product && (
-              <motion.div
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: 'auto' }}
-                exit={{ opacity: 0, height: 0 }}
-                className="overflow-hidden"
-              >
-                <div className="grid grid-cols-3 gap-3 pt-4">
-                  <button type="button" onClick={() => addToCart(product)} className="btn-outline col-span-3 sm:col-span-1">
-                    Add to bag
-                  </button>
-                  <button type="button" onClick={download} className="btn-outline">
-                    Save
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setResultReady(false);
-                      setShowOriginal(false);
-                    }}
-                    className="btn-outline"
-                  >
-                    Reset
-                  </button>
+              {activeProduct.tryOnType === 'ring' && (
+                <div>
+                  <p className="text-xs ink-soft mb-1.5">Finger Selection</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {FINGERS.map((f) => (
+                      <button
+                        type="button"
+                        key={f.key}
+                        aria-selected={adjust.finger === f.key}
+                        onClick={() => setAdjust((a) => ({ ...a, finger: f.key, offsetX: 0, offsetY: 0 }))}
+                        className="chip text-xs px-3 py-1.5"
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
+              )}
+
+              {activeProduct.tryOnType === 'earrings' && (
+                <div>
+                  <p className="text-xs ink-soft mb-1.5">Ear Placement</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {EAR_SIDES.map((s) => (
+                      <button
+                        type="button"
+                        key={s.key}
+                        aria-selected={adjust.earSide === s.key}
+                        onClick={() => setAdjust((a) => ({ ...a, earSide: s.key }))}
+                        className="chip text-xs px-3 py-1.5"
+                      >
+                        {s.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="grid sm:grid-cols-2 gap-4">
+                <label className="block text-xs">
+                  <div className="flex justify-between mb-1">
+                    <span className="ink-soft">Size Scale</span>
+                    <span className="font-medium">{Math.round(adjust.scale * 100)}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="0.55"
+                    max="1.65"
+                    step="0.05"
+                    value={adjust.scale}
+                    onChange={(e) => setAdjust((a) => ({ ...a, scale: Number(e.target.value) }))}
+                    className="w-full accent-[var(--emerald)]"
+                  />
+                </label>
+
+                <label className="block text-xs">
+                  <div className="flex justify-between mb-1">
+                    <span className="ink-soft">Tilt Angle</span>
+                    <span className="font-medium">{adjust.rotationDeg > 0 ? `+${adjust.rotationDeg}` : adjust.rotationDeg}°</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="-45"
+                    max="45"
+                    step="1"
+                    value={adjust.rotationDeg}
+                    onChange={(e) => setAdjust((a) => ({ ...a, rotationDeg: Number(e.target.value) }))}
+                    className="w-full accent-[var(--emerald)]"
+                  />
+                </label>
+              </div>
+
+              <div className="pt-2 border-t hairline-rule flex flex-wrap items-center justify-between gap-3">
+                <label className="flex items-center gap-2 text-xs ink-soft cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={adjust.removeBg}
+                    onChange={(e) => setAdjust((a) => ({ ...a, removeBg: e.target.checked }))}
+                  />
+                  <span>Auto background cutout</span>
+                </label>
+                {adjust.removeBg && (
+                  <label className="flex items-center gap-2 text-xs">
+                    <span className="ink-muted">Edge Trim</span>
+                    <input
+                      type="range"
+                      min="24"
+                      max="74"
+                      step="2"
+                      value={adjust.tolerance}
+                      onChange={(e) => setAdjust((a) => ({ ...a, tolerance: Number(e.target.value) }))}
+                      className="w-24 accent-[var(--emerald)]"
+                    />
+                  </label>
+                )}
+              </div>
+            </div>
+          )}
+
+          <div className="grid grid-cols-3 gap-3">
+            <button
+              type="button"
+              onClick={addLookToBag}
+              disabled={!activeProduct && layeredItems.length === 0}
+              className="btn-primary col-span-3 sm:col-span-1"
+            >
+              🛍️ Add to Bag
+            </button>
+            <button
+              type="button"
+              onClick={download}
+              disabled={!resultReady}
+              className="btn-outline"
+            >
+              💾 Save Look
+            </button>
+            <button
+              type="button"
+              onClick={renderComposite}
+              disabled={processing || !activeProduct}
+              className="btn-outline"
+            >
+              {processing ? 'Fitting…' : '✨ Refit'}
+            </button>
+          </div>
         </div>
       </div>
     </Page>

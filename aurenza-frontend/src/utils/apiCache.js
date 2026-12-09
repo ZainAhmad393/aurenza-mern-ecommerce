@@ -67,11 +67,32 @@ export function invalidateApiCache(prefix = '') {
   }
 }
 
-export async function cachedFetch(key, fetcher, { ttlMs = DEFAULT_TTL_MS, force = false } = {}) {
+export async function cachedFetch(
+  key,
+  fetcher,
+  { ttlMs = DEFAULT_TTL_MS, staleWhileRevalidateMs = ttlMs * 3, force = false } = {}
+) {
   if (!force) {
     const cached = getCachedSync(key, ttlMs);
     if (cached !== null) {
       return cached;
+    }
+    const stale = getCachedSync(key, staleWhileRevalidateMs);
+    if (stale !== null) {
+      if (!inFlight.has(key)) {
+        const bg = Promise.resolve()
+          .then(() => fetcher())
+          .then((data) => {
+            setCachedValue(key, data);
+            return data;
+          })
+          .catch(() => stale)
+          .finally(() => {
+            inFlight.delete(key);
+          });
+        inFlight.set(key, bg);
+      }
+      return stale;
     }
   }
 

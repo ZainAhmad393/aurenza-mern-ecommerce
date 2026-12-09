@@ -1,23 +1,28 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import api from '../api/axios';
 import { useCurrency } from '../context/CurrencyContext';
+import { getGuestOrderReceipts, saveGuestOrderReceipt } from '../utils/guestOrders';
 import { Page, PageHeader } from '../components/ui/Primitives';
 
 const STEPS = ['pending', 'confirmed', 'processing', 'shipped', 'delivered'];
 
 export default function TrackOrder() {
+  const [searchParams] = useSearchParams();
   const { formatPrice } = useCurrency();
-  const [orderNumber, setOrderNumber] = useState('');
-  const [email, setEmail] = useState('');
+  const [orderNumber, setOrderNumber] = useState(() => searchParams.get('order') || '');
+  const [contact, setContact] = useState(() => searchParams.get('contact') || searchParams.get('email') || '');
   const [order, setOrder] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [recentOrders, setRecentOrders] = useState(() => getGuestOrderReceipts());
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (!orderNumber.trim() || !email.trim()) {
-      toast.error('Please enter both your order number and email address.');
+  const lookupOrder = useCallback(async (num, contactValue, silent = false) => {
+    const cleanNum = String(num || '').trim().toUpperCase();
+    const cleanContact = String(contactValue || '').trim();
+    if (!cleanNum || !cleanContact) {
+      if (!silent) toast.error('Enter both your order number and email or phone number.');
       return;
     }
     setLoading(true);
@@ -25,21 +30,53 @@ export default function TrackOrder() {
     setOrder(null);
     try {
       const { data } = await api.post('/orders/track', {
-        orderNumber: orderNumber.trim(),
-        email: email.trim(),
+        orderNumber: cleanNum,
+        contact: cleanContact,
       });
       setOrder(data.order);
-      toast.success('Order record located.');
+      saveGuestOrderReceipt(data.order, cleanContact);
+      setRecentOrders(getGuestOrderReceipts());
+      if (!silent) toast.success('Order record located.');
     } catch (err) {
-      setError(err.userMessage || 'No matching order found. Please check your order number and email.');
+      setError(
+        err.response?.data?.message ||
+          err.userMessage ||
+          'No matching order found. Please check your order number and email or phone.'
+      );
     } finally {
       setLoading(false);
     }
+  }, []);
+
+  useEffect(() => {
+    const qOrder = searchParams.get('order');
+    const qContact = searchParams.get('contact') || searchParams.get('email');
+    if (qOrder && qContact) {
+      setOrderNumber(qOrder.toUpperCase());
+      setContact(qContact);
+      lookupOrder(qOrder, qContact, true);
+    }
+  }, [searchParams, lookupOrder]);
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    lookupOrder(orderNumber, contact, false);
   };
 
   const fillDemo = () => {
     setOrderNumber('AUR-260301-DEMO');
-    setEmail('demo@aurenza.pk');
+    setContact('demo@aurenza.pk');
+    lookupOrder('AUR-260301-DEMO', 'demo@aurenza.pk', true);
+  };
+
+  const copyOrderNumber = async () => {
+    if (!order?.orderNumber) return;
+    try {
+      await navigator.clipboard.writeText(order.orderNumber);
+      toast.success(`Copied ${order.orderNumber}`);
+    } catch {
+      toast.error('Copy blocked by browser.');
+    }
   };
 
   const currentStepIndex = order ? STEPS.indexOf(order.orderStatus) : -1;
@@ -47,18 +84,43 @@ export default function TrackOrder() {
   return (
     <Page narrow>
       <PageHeader
-        eyebrow="Dispatch Ledger"
+        eyebrow="📦 Dispatch Ledger"
         title="Track Your Order"
-        text="Check dispatch progress and payment status for any customer or guest order."
+        text="Check real-time dispatch progress using your order number and email or phone — no account required."
       />
+
+      {recentOrders.length > 0 && (
+        <div className="mb-6">
+          <p className="label-caps mb-2.5">Recent orders on this device</p>
+          <div className="flex flex-wrap gap-2">
+            {recentOrders.map((rec) => (
+              <button
+                type="button"
+                key={rec.orderNumber}
+                onClick={() => {
+                  setOrderNumber(rec.orderNumber);
+                  setContact(rec.contact);
+                  lookupOrder(rec.orderNumber, rec.contact, true);
+                }}
+                aria-selected={order?.orderNumber === rec.orderNumber}
+                className="chip text-xs px-3.5 py-2"
+              >
+                <span className="font-semibold">{rec.orderNumber}</span>
+                <span className="opacity-75"> · {formatPrice(rec.totalPrice)}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       <form onSubmit={handleSubmit} className="paper-box p-6 md:p-8 mb-8">
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <label className="block label-caps mb-1.5">
+            <label htmlFor="track-order-number" className="block label-caps mb-1.5">
               Order Number
             </label>
             <input
+              id="track-order-number"
               type="text"
               placeholder="e.g. AUR-260301-DEMO"
               value={orderNumber}
@@ -68,14 +130,15 @@ export default function TrackOrder() {
             />
           </div>
           <div>
-            <label className="block label-caps mb-1.5">
-              Email Address
+            <label htmlFor="track-contact" className="block label-caps mb-1.5">
+              Email or Phone Number
             </label>
             <input
-              type="email"
-              placeholder="you@example.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              id="track-contact"
+              type="text"
+              placeholder="you@example.com or 03001234567"
+              value={contact}
+              onChange={(e) => setContact(e.target.value)}
               required
               className="w-full px-4 py-3 text-sm"
             />
@@ -92,7 +155,7 @@ export default function TrackOrder() {
           </button>
 
           <button type="submit" disabled={loading} className="btn-primary w-full sm:w-auto">
-            {loading ? 'Searching…' : 'Track Order'}
+            {loading ? 'Searching…' : '📦 Track Order'}
           </button>
         </div>
       </form>
@@ -108,7 +171,16 @@ export default function TrackOrder() {
           <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b hairline-rule">
             <div>
               <span className="label-caps">Verified Ledger Entry</span>
-              <h2 className="text-2xl font-display mt-1">{order.orderNumber}</h2>
+              <div className="flex items-center gap-3 mt-1">
+                <h2 className="text-2xl font-display">{order.orderNumber}</h2>
+                <button
+                  type="button"
+                  onClick={copyOrderNumber}
+                  className="text-xs px-3 py-1 rounded-full border border-[var(--border-hairline)] hover:border-[var(--emerald)] cursor-pointer bg-transparent"
+                >
+                  Copy #
+                </button>
+              </div>
               <p className="text-xs mt-1 ink-muted">
                 Placed on {new Date(order.createdAt).toLocaleDateString()} · Payment:{' '}
                 <span className="capitalize font-medium">{order.paymentStatus}</span> (
@@ -116,8 +188,8 @@ export default function TrackOrder() {
               </p>
             </div>
             <div className="text-right">
-              <span className="text-xs ink-muted">Total</span>
-              <p className="text-2xl font-display ink-brass">
+              <span className="text-xs ink-muted">Total (PKR)</span>
+              <p className="text-2xl font-display text-[var(--emerald)]">
                 {formatPrice(order.totalPrice)}
               </p>
             </div>
@@ -145,7 +217,7 @@ export default function TrackOrder() {
                         data-done={isDone}
                         data-current={isCurrent}
                       >
-                        {idx + 1}
+                        {isDone ? '✓' : idx + 1}
                       </div>
                       <span className={`capitalize ${isDone ? 'font-medium' : 'ink-muted'}`}>
                         {step}
@@ -189,7 +261,7 @@ export default function TrackOrder() {
             <div className="pt-4 border-t hairline-rule grid sm:grid-cols-2 gap-4 text-xs">
               {(order.courier || order.trackingNumber) && (
                 <div className="paper-box p-4">
-                  <p className="label-caps mb-1">Courier Dispatch</p>
+                  <p className="label-caps mb-1">🚚 Courier Dispatch</p>
                   <p className="text-sm font-medium">{order.courier || 'Partner Courier'}</p>
                   {order.trackingNumber && (
                     <p className="mt-0.5 ink-soft">Waybill #{order.trackingNumber}</p>
@@ -203,7 +275,7 @@ export default function TrackOrder() {
               )}
 
               <div className="paper-box p-4">
-                <p className="label-caps mb-1">Parcel Presentation</p>
+                <p className="label-caps mb-1">🎁 Parcel Presentation</p>
                 <p className="text-sm font-medium">
                   {order.giftPackaging === 'cedar_box'
                     ? 'Lahore Cedar Gift Box'

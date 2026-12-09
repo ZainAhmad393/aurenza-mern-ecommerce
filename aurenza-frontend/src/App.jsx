@@ -6,11 +6,12 @@ import Footer from './components/Footer';
 import WhatsAppButton from './components/WhatsAppButton';
 import ProtectedRoute from './components/ProtectedRoute';
 import AdminRoute from './components/AdminRoute';
+import PageLoader from './components/PageLoader';
+import CursorGlow from './components/CursorGlow';
 
 import Home from './pages/Home';
 import ProductDetail from './pages/ProductDetail';
 
-const AIAssistant = lazy(() => import('./components/AIAssistant'));
 const Collections = lazy(() => import('./pages/Collections'));
 const Cart = lazy(() => import('./pages/Cart'));
 const Checkout = lazy(() => import('./pages/Checkout'));
@@ -40,7 +41,7 @@ const AdminHero = lazy(() => import('./pages/admin/AdminHero'));
 
 const RouteLoader = () => (
   <div className="route-loader">
-    Opening ledger…
+    ✨ Preparing AURENZA Atelier…
   </div>
 );
 
@@ -50,13 +51,16 @@ function App() {
 
   return (
     <MotionConfig reducedMotion="user">
+      <PageLoader />
+      {!isAdminRoute && <CursorGlow />}
       {!isAdminRoute && <Navbar />}
       <Suspense fallback={<RouteLoader />}>
         <motion.div
           key={location.pathname}
+          className="relative"
           initial={{ opacity: 0.01 }}
           animate={{ opacity: 1 }}
-          transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+          transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
         >
           <Routes>
             <Route path="/" element={<Home />} />
@@ -95,11 +99,6 @@ function App() {
       </Suspense>
       {!isAdminRoute && <Footer />}
       {!isAdminRoute && <WhatsAppButton />}
-      {!isAdminRoute && (
-        <Suspense fallback={null}>
-          <AIAssistant />
-        </Suspense>
-      )}
     </MotionConfig>
   );
 }

@@ -1,15 +1,23 @@
-const WHATSAPP_NUMBER = '923000000000';
+import { useStoreConfig } from '../context/StoreConfigContext';
+import { formatWhatsappHref } from '../utils/storeConfigHelpers';
 
 const WhatsAppButton = () => {
+  const { config } = useStoreConfig();
+  const href = formatWhatsappHref(
+    config?.studioWhatsapp,
+    'Hi AURENZA ✨ I have a question about a piece in the collection.'
+  );
+
   return (
     <a
-      href={`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent('Hi Aurenza! I have a question about one of your plates.')}`}
+      href={href}
       target="_blank"
       rel="noopener noreferrer"
       className="atelier-float-whatsapp"
-      aria-label="WhatsApp bench"
+      aria-label="Message AURENZA concierge on WhatsApp"
     >
-      WhatsApp
+      <span aria-hidden="true">💬</span>
+      <span>Concierge</span>
     </a>
   );
 };

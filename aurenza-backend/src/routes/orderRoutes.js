@@ -13,10 +13,11 @@ const {
 } = require('../controllers/orderController');
 const { protect } = require('../middleware/auth');
 const admin = require('../middleware/admin');
+const { orderLimiter, trackLimiter } = require('../middleware/rateLimit');
 
-// Public routes
-router.post('/guest', createGuestOrder);
-router.post('/track', trackOrder);
+// Public routes with abuse rate limiting
+router.post('/guest', orderLimiter, createGuestOrder);
+router.post('/track', trackLimiter, trackOrder);
 
 // Protected routes
 router.use(protect);

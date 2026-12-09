@@ -2,31 +2,22 @@
 export default {
   content: ['./index.html', './src/**/*.{js,jsx}'],
   theme: {
-    borderRadius: {
-      none: '0px',
-      sm: '0px',
-      DEFAULT: '0px',
-      md: '0px',
-      lg: '0px',
-      xl: '0px',
-      '2xl': '0px',
-      full: '0px',
-    },
-    boxShadow: {
-      none: 'none',
-      sm: 'none',
-      DEFAULT: 'none',
-      md: 'none',
-      lg: 'none',
-      xl: 'none',
-    },
     fontFamily: {
-      display: ['Outfit', 'system-ui', 'sans-serif'],
-      sans: ['Plus Jakarta Sans', 'system-ui', 'sans-serif'],
-      body: ['Plus Jakarta Sans', 'system-ui', 'sans-serif'],
-      hand: ['Plus Jakarta Sans', 'system-ui', 'sans-serif'],
+      display: ['Playfair Display', 'Cormorant Garamond', 'Georgia', 'serif'],
+      sans: ['Jost', 'system-ui', 'sans-serif'],
+      body: ['Jost', 'system-ui', 'sans-serif'],
+      hand: ['Playfair Display', 'Georgia', 'serif'],
     },
-    extend: {},
+    extend: {
+      colors: {
+        ivory: '#FBF7F2',
+        blush: '#F4E4DE',
+        emerald: '#0F3D33',
+        rosegold: '#C98B7B',
+        champagne: '#E8D5B0',
+        espresso: '#231B17',
+      },
+    },
   },
   plugins: [],
 };

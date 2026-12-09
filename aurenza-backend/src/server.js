@@ -1,58 +1,77 @@
 require('dotenv').config();
 const path = require('path');
 const fs = require('fs');
+const zlib = require('zlib');
 const express = require('express');
 const cors = require('cors');
 const morgan = require('morgan');
 const { connectDB } = require('./config/db');
 const { notFound, errorHandler } = require('./middleware/errorHandler');
 const { apiLimiter } = require('./middleware/rateLimit');
+const { isTrustedOrigin, sanitizeRequestMiddleware, originCsrfGuard } = require('./middleware/security');
 
 const app = express();
-const allowedOrigins = [
-  process.env.CLIENT_URL || 'http://localhost:3000',
-  'http://localhost:5173',
-  process.env.ADMIN_CLIENT_URL,
-].filter(Boolean);
 
 app.disable('x-powered-by');
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
   if (process.env.NODE_ENV === 'test') {
     res.setHeader('X-Frame-Options', 'DENY');
   }
   res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=()');
-  if (process.env.NODE_ENV === 'production') res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  if (process.env.NODE_ENV === 'production') {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
   next();
 });
 
+// Lightweight zero-dependency gzip compression for API JSON & text bundles
+app.use((req, res, next) => {
+  const accept = String(req.headers['accept-encoding'] || '');
+  if (!/\bgzip\b/i.test(accept) || req.method === 'HEAD') return next();
+  const origJson = res.json.bind(res);
+  res.json = (body) => {
+    const json = JSON.stringify(body);
+    if (!json || json.length < 1024 || res.headersSent) {
+      return origJson(body);
+    }
+    return zlib.gzip(Buffer.from(json), (err, compressed) => {
+      if (err || res.headersSent) return origJson(body);
+      res.setHeader('Content-Encoding', 'gzip');
+      res.setHeader('Vary', 'Accept-Encoding');
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      return res.send(compressed);
+    });
+  };
+  return next();
+});
+
 app.use(
-  cors({
-    origin(origin, callback) {
-      if (
-        !origin ||
-        allowedOrigins.includes(origin) ||
-        /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin) ||
-        /\.run\.app$/.test(origin)
-      ) {
-        return callback(null, true);
-      }
-      return callback(null, true);
-    },
-    credentials: true,
+  cors((req, callback) => {
+    const origin = req.headers.origin;
+    const hostHeader = req.headers['x-forwarded-host'] || req.headers.host || '';
+    if (isTrustedOrigin(origin, hostHeader)) {
+      return callback(null, { origin: true, credentials: true });
+    }
+    return callback(null, { origin: false, credentials: false });
   })
 );
 
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
+app.use(sanitizeRequestMiddleware);
+app.use(originCsrfGuard);
 if (process.env.NODE_ENV !== 'production' && process.env.NODE_ENV !== 'test') app.use(morgan('dev'));
 
 app.get('/health', (req, res) => res.json({ status: 'ok' }));
 app.use('/api/v1', apiLimiter);
 app.use('/api/v1', (req, res, next) => {
-  if (req.method === 'GET' && /^\/(products|categories|content|combos)(\/|$)/.test(req.path)) {
-    res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+  if (req.method === 'GET' && /^\/(products|categories|combos)(\/|$)/.test(req.path)) {
+    res.setHeader('Cache-Control', 'public, max-age=30, stale-while-revalidate=180');
+  } else if (req.method === 'GET' && /^\/content(\/|$)/.test(req.path)) {
+    res.setHeader('Cache-Control', 'no-store');
   }
   next();
 });
@@ -72,13 +91,24 @@ app.use('/api/v1/customer', require('./routes/customerRoutes'));
 app.use('/api/v1/coupons', require('./routes/couponRoutes'));
 app.use('/api/v1/reviews', require('./routes/reviewRoutes'));
 app.use('/api/v1/content', require('./routes/contentRoutes'));
+app.use('/api/v1/newsletter', require('./routes/newsletterRoutes'));
 app.use('/api/v1/upload', require('./routes/uploadRoutes'));
 app.use('/api', require('./routes/heroRoutes'));
 app.use('/api', notFound);
 
 const frontendDist = path.resolve(__dirname, '../../aurenza-frontend/dist');
 if (fs.existsSync(frontendDist)) {
-  app.use(express.static(frontendDist));
+  app.use(
+    express.static(frontendDist, {
+      maxAge: '7d',
+      etag: true,
+      setHeaders: (res, filePath) => {
+        if (/[\\/]assets[\\/].*\.(js|css|webp|jpg|png|woff2)$/.test(filePath)) {
+          res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
+        }
+      },
+    })
+  );
   app.get('*', (req, res, next) => {
     if (req.path.startsWith('/api')) return next();
     return res.sendFile(path.join(frontendDist, 'index.html'));
@@ -107,7 +137,7 @@ app.use((err, req, res, next) => {
     return res.status(503).json({
       success: false,
       error: 'Service temporarily unavailable (database offline)',
-      message: 'Database is offline. Configure MONGODB_URI in aurenza-backend/.env for account and live DB actions.',
+      message: 'Database is offline. Configure MONGODB_URI in aurenza-backend/.env for live persistence.',
     });
   }
   return next(err);
@@ -133,4 +163,3 @@ if (require.main === module) {
   startServer();
 }
 module.exports = app;
-

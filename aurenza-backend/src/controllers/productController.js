@@ -124,6 +124,8 @@ const deleteProduct = asyncHandler(async (req, res) => {
   await product.deleteOne(); await AuditLog.create({actor:req.user._id,actorRole:req.user.role,action:'product.delete',resourceType:'Product',resourceId:String(product._id),summary:`Deleted product ${product.name}`,ip:req.ip}).catch(()=>{}); res.json({ message: 'Product deleted.' });
 });
 
+const { createNotificationSafe } = require('../utils/offlineOpsStore');
+
 const requestRestockAlert = asyncHandler(async (req, res) => {
   const rawContact = String(req.body?.contact || '').trim();
   const channel = req.body?.channel === 'whatsapp' ? 'whatsapp' : 'email';
@@ -155,6 +157,13 @@ const requestRestockAlert = asyncHandler(async (req, res) => {
         status: 'waiting',
         createdAt: new Date().toISOString(),
       });
+      await createNotificationSafe({
+        audience: 'admin',
+        title: 'Restock waitlist request',
+        message: `${contact} requested ${product.name}${variantSku ? ` (${variantSku})` : ''} restock alert.`,
+        type: 'system',
+        link: '/admin/operations?tab=restock-alerts',
+      });
     }
     return res.status(201).json({ success: true, message: 'Restock alert saved for the next kiln batch.' });
   }
@@ -168,12 +177,13 @@ const requestRestockAlert = asyncHandler(async (req, res) => {
     { upsert: true, new: true }
   );
 
-  await Notification.create({
+  await createNotificationSafe({
     audience: 'admin',
     title: 'Restock waitlist request',
     message: `${contact} requested ${product.name}${variantSku ? ` (${variantSku})` : ''} restock alert.`,
     type: 'system',
-  }).catch(() => {});
+    link: '/admin/operations?tab=restock-alerts',
+  });
 
   res.status(201).json({ success: true, message: 'Restock alert saved for the next kiln batch.' });
 });

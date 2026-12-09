@@ -1,8 +1,18 @@
 const asyncHandler = require('express-async-handler');
 const Cart = require('../models/Cart');
 const Product = require('../models/Product');
-const getCart = asyncHandler(async (req, res) => { let cart = await Cart.findOne({ user: req.user._id }).populate('items.product'); if (!cart) cart = await Cart.create({ user: req.user._id, items: [] }); res.json(cart); });
+const { isDbReady } = require('../utils/offlineCatalog');
+
+const isOfflineCartContext = (req) => !isDbReady() || req.user?._id === 'offline-admin';
+
+const getCart = asyncHandler(async (req, res) => {
+  if (isOfflineCartContext(req)) return res.json({ items: [] });
+  let cart = await Cart.findOne({ user: req.user._id }).populate('items.product');
+  if (!cart) cart = await Cart.create({ user: req.user._id, items: [] });
+  res.json(cart);
+});
 const addToCart = asyncHandler(async (req, res) => {
+  if (isOfflineCartContext(req)) return res.status(200).json({ items: [] });
   const { productId, variantSku } = req.body || {}; const quantity = Number(req.body?.quantity ?? 1);
   if (!productId || !Number.isInteger(quantity) || quantity < 1 || quantity > 50) return res.status(400).json({ success: false, message: 'Choose a valid product and quantity between 1 and 50.' });
   const product = await Product.findOne({ _id: productId, isActive: true }); if (!product) return res.status(404).json({ success: false, message: 'Product not found.' });
@@ -15,6 +25,7 @@ const addToCart = asyncHandler(async (req, res) => {
   await cart.save(); res.status(201).json(await cart.populate('items.product'));
 });
 const updateCartItem = asyncHandler(async (req, res) => {
+  if (isOfflineCartContext(req)) return res.json({ items: [] });
   const quantity = Number(req.body?.quantity); if (!Number.isInteger(quantity) || quantity < 1 || quantity > 50) return res.status(400).json({ success: false, message: 'Quantity must be an integer between 1 and 50.' });
   const cart = await Cart.findOne({ user: req.user._id }); if (!cart) return res.status(404).json({ success: false, message: 'Cart not found.' });
   const item = cart.items.id(req.params.itemId); if (!item) return res.status(404).json({ success: false, message: 'Item not found in cart.' });
@@ -22,10 +33,11 @@ const updateCartItem = asyncHandler(async (req, res) => {
   const hasVariants=product.variants.some(v=>v.isActive); if(hasVariants&&!item.variantSku)return res.status(409).json({success:false,message:'Choose a variant for this product and add it to your cart again.'}); const variant = item.variantSku ? product.variants.find(v=>v.sku===item.variantSku&&v.isActive) : null; if(item.variantSku&&!variant)return res.status(409).json({success:false,message:'This product variant is no longer available.'}); const availableStock=variant?variant.stock:product.stock; if(quantity>availableStock)return res.status(409).json({success:false,message:'Requested quantity exceeds available stock.'});
   item.quantity = quantity; item.price = variant?.price ?? product.price; await cart.save(); res.json(await cart.populate('items.product'));
 });
-const removeCartItem = asyncHandler(async (req, res) => { const cart = await Cart.findOne({ user: req.user._id }); if (!cart) return res.status(404).json({ success: false, message: 'Cart not found.' }); cart.items = cart.items.filter((i) => i._id.toString() !== req.params.itemId); await cart.save(); res.json(await cart.populate('items.product')); });
-const clearCart = asyncHandler(async (req, res) => { const cart = await Cart.findOne({ user: req.user._id }); if (cart) { cart.items = []; await cart.save(); } res.json({ message: 'Cart cleared.' }); });
+const removeCartItem = asyncHandler(async (req, res) => { if (isOfflineCartContext(req)) return res.json({ items: [] }); const cart = await Cart.findOne({ user: req.user._id }); if (!cart) return res.status(404).json({ success: false, message: 'Cart not found.' }); cart.items = cart.items.filter((i) => i._id.toString() !== req.params.itemId); await cart.save(); res.json(await cart.populate('items.product')); });
+const clearCart = asyncHandler(async (req, res) => { if (isOfflineCartContext(req)) return res.json({ message: 'Cart cleared.' }); const cart = await Cart.findOne({ user: req.user._id }); if (cart) { cart.items = []; await cart.save(); } res.json({ message: 'Cart cleared.' }); });
 
 const mergeCart = asyncHandler(async (req, res) => {
+  if (isOfflineCartContext(req)) return res.json({ items: [] });
   const items = Array.isArray(req.body?.items) ? req.body.items : [];
   let cart = await Cart.findOne({ user: req.user._id });
   if (!cart) cart = await Cart.create({ user: req.user._id, items: [] });

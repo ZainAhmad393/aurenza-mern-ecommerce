@@ -81,8 +81,8 @@ const PRODUCTS = [
     compareAtPrice: 10200,
     stock: 28,
     images: [
-      '/assets/jewellery_solstice_pendant_1796451477988.jpg',
       '/assets/solstice-pendant-necklace.webp',
+      '/assets/jewellery_solstice_pendant_1796451477988.jpg',
     ],
     tryOnImage: '/assets/tryon-overlay-solstice-pendant.webp',
     tryOnType: 'necklace',
@@ -112,8 +112,8 @@ const PRODUCTS = [
     compareAtPrice: 7800,
     stock: 34,
     images: [
-      '/assets/jewellery_pearl_earrings_1796451479609.jpg',
       '/assets/pearl-drop-earrings.webp',
+      '/assets/jewellery_pearl_earrings_1796451479609.jpg',
     ],
     tryOnImage: '/assets/tryon-overlay-pearl-drop-earrings.webp',
     tryOnType: 'earrings',
@@ -140,8 +140,8 @@ const PRODUCTS = [
     compareAtPrice: 13500,
     stock: 20,
     images: [
-      '/assets/jewellery_golden_bangles_1796451478836.jpg',
       '/assets/golden-hour-bangles.webp',
+      '/assets/jewellery_golden_bangles_1796451478836.jpg',
     ],
     tryOnImage: '/assets/tryon-overlay-golden-hour-bangles.webp',
     tryOnType: 'bracelet',
@@ -171,8 +171,8 @@ const PRODUCTS = [
     compareAtPrice: 26800,
     stock: 12,
     images: [
-      '/assets/jewellery_bridal_kundan_set_1796451479940.jpg',
       '/assets/celebration-jewellery-set.webp',
+      '/assets/jewellery_bridal_kundan_set_1796451479940.jpg',
     ],
     tryOnImage: '/assets/tryon-overlay-celebration-set.webp',
     tryOnType: 'necklace',
@@ -201,7 +201,7 @@ const PRODUCTS = [
     images: [
       '/assets/jewellery_emerald_ring_1796451480433.jpg',
     ],
-    tryOnImage: '/assets/jewellery_emerald_ring_1796451480433.jpg',
+    tryOnImage: '/assets/tryon-overlay-emerald-ring.jpg',
     tryOnType: 'ring',
     tags: ['ring', 'emerald', 'solitaire', 'gold'],
     eventTags: ['general', 'eid', 'nikkah'],
@@ -660,6 +660,9 @@ function createOfflineGuestOrder({
   giftPackaging,
   giftNote,
   hideGiftPrice,
+  freeShippingThreshold = 8000,
+  standardShippingFee = 250,
+  cedarBoxFee = 450,
 }) {
   const resolved = [];
   for (const reqItem of requestedItems) {
@@ -693,8 +696,10 @@ function createOfflineGuestOrder({
   }
 
   const packaging = giftPackaging === 'cedar_box' ? 'cedar_box' : 'cotton_pouch';
-  const packagingFee = packaging === 'cedar_box' ? 450 : 0;
-  const shippingPrice = itemsPrice - discountAmount >= 5000 ? 0 : 250;
+  const packagingFee = packaging === 'cedar_box' ? Number(cedarBoxFee || 450) : 0;
+  const threshold = Number(freeShippingThreshold ?? 8000);
+  const fee = Number(standardShippingFee ?? 250);
+  const shippingPrice = itemsPrice - discountAmount >= threshold ? 0 : fee;
   const orderNumber = `AUR-${Date.now().toString().slice(-6)}-${uuidv4().slice(0, 4).toUpperCase()}`;
   const order = {
     _id: `65e${uuidv4().replace(/-/g, '').slice(0, 21)}`,
@@ -725,6 +730,89 @@ function createOfflineGuestOrder({
   return order;
 }
 
+function normalizePhoneTail(raw = '') {
+  const digits = String(raw || '').replace(/\D+/g, '');
+  return digits.length > 9 ? digits.slice(-10) : digits;
+}
+
+function findOfflineTrackOrder(orderNumber, contact) {
+  const order = offlineOrders.get(String(orderNumber || '').trim().toUpperCase());
+  if (!order) return null;
+  const q = String(contact || '').trim().toLowerCase();
+  if (!q) return null;
+  const emailMatch = String(order.guestInfo?.email || '').toLowerCase() === q;
+  const qPhone = normalizePhoneTail(q);
+  const phoneMatch =
+    Boolean(qPhone && qPhone.length >= 7) &&
+    (normalizePhoneTail(order.guestInfo?.phone) === qPhone ||
+      normalizePhoneTail(order.shippingAddress?.phone) === qPhone);
+  return emailMatch || phoneMatch ? order : null;
+}
+
+function queryOfflineOrders(query = {}) {
+  const { q, orderStatus, paymentStatus, page = '1', limit = '25' } = query;
+  let list = Array.from(offlineOrders.values()).sort(
+    (a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0)
+  );
+  if (orderStatus) list = list.filter((o) => o.orderStatus === orderStatus);
+  if (paymentStatus) list = list.filter((o) => o.paymentStatus === paymentStatus);
+  if (q && String(q).trim()) {
+    const term = String(q).trim().toLowerCase();
+    list = list.filter((o) =>
+      `${o.orderNumber || ''} ${o.guestInfo?.name || ''} ${o.guestInfo?.email || ''}`
+        .toLowerCase()
+        .includes(term)
+    );
+  }
+  const pageNum = Math.max(1, parseInt(page, 10) || 1);
+  const pageSize = Math.max(1, Math.min(100, parseInt(limit, 10) || 25));
+  const total = list.length;
+  const items = list.slice((pageNum - 1) * pageSize, pageNum * pageSize);
+  return { items, total, page: pageNum, limit: pageSize, pages: Math.max(1, Math.ceil(total / pageSize)) };
+}
+
+function findOfflineOrderByIdOrNumber(idOrNum) {
+  if (!idOrNum) return null;
+  if (offlineOrders.has(idOrNum)) return offlineOrders.get(idOrNum);
+  for (const order of offlineOrders.values()) {
+    if (String(order._id) === String(idOrNum) || String(order.orderNumber) === String(idOrNum)) {
+      return order;
+    }
+  }
+  return null;
+}
+
+function getOfflineDashboardStats() {
+  const orders = Array.from(offlineOrders.values()).sort(
+    (a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0)
+  );
+  const paidOrders = orders.filter(
+    (o) => o.paymentStatus === 'paid' && !['cancelled', 'returned'].includes(o.orderStatus)
+  );
+  const totalRevenue = paidOrders.reduce((s, o) => s + Number(o.totalPrice || 0), 0);
+  const pendingOrders = orders.filter((o) => o.orderStatus === 'pending').length;
+  const processingOrders = orders.filter((o) => o.orderStatus === 'processing').length;
+  const statusBreakdown = {};
+  for (const o of orders) {
+    statusBreakdown[o.orderStatus] = (statusBreakdown[o.orderStatus] || 0) + 1;
+  }
+  const lowStockProducts = PRODUCTS.filter((p) => p.isActive && p.stock > 0 && p.stock <= 5);
+  const outOfStockProducts = PRODUCTS.filter((p) => p.isActive && p.stock <= 0).length;
+  return {
+    totalOrders: orders.length,
+    totalCustomers: 0,
+    totalProducts: PRODUCTS.filter((p) => p.isActive).length,
+    totalRevenue,
+    pendingOrders,
+    processingOrders,
+    lowStockProducts,
+    outOfStockProducts,
+    recentOrders: orders.slice(0, 8),
+    bestSellers: [],
+    statusBreakdown,
+  };
+}
+
 module.exports = {
   isDbReady,
   CATEGORIES,
@@ -739,4 +827,8 @@ module.exports = {
   queryOfflineProducts,
   validateOfflineCoupon,
   createOfflineGuestOrder,
+  findOfflineTrackOrder,
+  queryOfflineOrders,
+  findOfflineOrderByIdOrNumber,
+  getOfflineDashboardStats,
 };

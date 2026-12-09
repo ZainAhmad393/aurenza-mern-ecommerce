@@ -11,6 +11,11 @@ const Notification = require('../models/Notification');
 const CustomizationRequest = require('../models/CustomizationRequest');
 const AuditLog = require('../models/AuditLog');
 const { sendEmail } = require('../utils/sendEmail');
+const {
+  listCustomerNotificationsSafe,
+  markCustomerNotificationReadSafe,
+  markAllCustomerNotificationsReadSafe,
+} = require('../utils/offlineOpsStore');
 const pageArgs = (q) => ({ page: Math.max(1, Number.parseInt(q.page,10)||1), limit: Math.min(50,Math.max(1,Number.parseInt(q.limit,10)||10)) });
 const createNotification = (user,title,message,type='system',link) => Notification.create({user,title,message,type,link});
 
@@ -72,5 +77,6 @@ exports.createTicket = asyncHandler(async(req,res)=>{const {subject,category,mes
 exports.listTickets = asyncHandler(async(req,res)=>res.json(await SupportTicket.find({user:req.user._id}).sort({updatedAt:-1})));
 exports.getTicket = asyncHandler(async(req,res)=>{const t=await SupportTicket.findOne({_id:req.params.id,user:req.user._id}).populate('messages.author','name role');if(!t)return res.status(404).json({message:'Support ticket not found.'});res.json(t);});
 exports.replyTicket = asyncHandler(async(req,res)=>{const {message}=req.body||{};if(typeof message!=='string'||message.trim().length<2)return res.status(400).json({message:'Reply cannot be empty.'});const t=await SupportTicket.findOne({_id:req.params.id,user:req.user._id});if(!t)return res.status(404).json({message:'Support ticket not found.'});if(['resolved','closed'].includes(t.status))return res.status(400).json({message:'This ticket is closed. Create a new ticket if you need more help.'});t.messages.push({author:req.user._id,authorRole:'customer',body:message.trim().slice(0,5000)});t.status='open';await t.save();res.json(t);});
-exports.listNotifications = asyncHandler(async(req,res)=>{const {page,limit}=pageArgs(req.query);const filter={user:req.user._id};const [items,total,unread]=await Promise.all([Notification.find(filter).sort({createdAt:-1}).skip((page-1)*limit).limit(limit),Notification.countDocuments(filter),Notification.countDocuments({...filter,readAt:null})]);res.json({items,total,unread,page,limit,pages:Math.ceil(total/limit)});});
-exports.readNotification = asyncHandler(async(req,res)=>{const n=await Notification.findOneAndUpdate({_id:req.params.id,user:req.user._id,readAt:null},{$set:{readAt:new Date()}},{new:true});if(!n)return res.status(404).json({message:'Notification not found or already read.'});res.json(n);});
+exports.listNotifications = asyncHandler(async(req,res)=>{const {page,limit}=pageArgs(req.query);res.json(await listCustomerNotificationsSafe(req.user._id,{page,limit}));});
+exports.readNotification = asyncHandler(async(req,res)=>{const n=await markCustomerNotificationReadSafe(req.params.id,req.user._id);if(!n)return res.status(404).json({message:'Notification not found or already read.'});res.json(n);});
+exports.readAllNotifications = asyncHandler(async(req,res)=>{res.json(await markAllCustomerNotificationsReadSafe(req.user._id));});

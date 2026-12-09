@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import api from '../api/axios';
 import { useAuth } from './AuthContext';
+import { useStoreConfig } from './StoreConfigContext';
 
 const CartContext = createContext();
 const GUEST_CART_KEY = 'aurenza_guest_cart';
@@ -39,6 +40,7 @@ const readGiftOptions = () => {
 
 export const CartProvider = ({ children }) => {
   const { user } = useAuth();
+  const { config } = useStoreConfig();
   const [cart, setCart] = useState({ items: [] });
   const [loading, setLoading] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -90,7 +92,7 @@ export const CartProvider = ({ children }) => {
   };
 
   useEffect(() => {
-    if (user) {
+    if (user && !['admin', 'staff'].includes(user.role)) {
       mergeGuestCartIntoServer();
     } else {
       loadGuestCart();
@@ -227,9 +229,10 @@ export const CartProvider = ({ children }) => {
     setCart({ items: [] });
   };
 
+  const cedarBoxFee = Number(config?.cedarBoxFee ?? CEDAR_BOX_FEE);
   const cartCount = cart.items?.reduce((sum, i) => sum + i.quantity, 0) || 0;
   const cartTotal = cart.items?.reduce((sum, i) => sum + i.quantity * i.price, 0) || 0;
-  const packagingFee = cartCount > 0 && giftOptions.packaging === 'cedar_box' ? CEDAR_BOX_FEE : 0;
+  const packagingFee = cartCount > 0 && giftOptions.packaging === 'cedar_box' ? cedarBoxFee : 0;
 
   return (
     <CartContext.Provider
@@ -247,6 +250,7 @@ export const CartProvider = ({ children }) => {
         cartCount,
         cartTotal,
         packagingFee,
+        cedarBoxFee,
         giftOptions,
         setGiftOptions,
         resetGiftOptions,

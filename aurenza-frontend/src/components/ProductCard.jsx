@@ -8,7 +8,7 @@ import { useCurrency } from '../context/CurrencyContext';
 import QuickViewModal from './QuickViewModal';
 import { getPlateSpecimen } from '../utils/cataloguePlates';
 import { getProductImageSrc, getSecondaryHoverImage } from '../utils/productImages';
-import { ATELIER_EASE, VIEWPORT_ONCE, getStaggerDelay } from '../utils/motionPresets';
+import { ATELIER_EASE, VIEWPORT_ONCE, folioFadeUp, getStaggerDelay } from '../utils/motionPresets';
 
 const optimizeImg = (url, width = 760) => {
   if (!url || typeof url !== 'string') return url;
@@ -18,7 +18,7 @@ const optimizeImg = (url, width = 760) => {
   return url;
 };
 
-const ProductCard = ({ product, index = 0, uniform = false }) => {
+const ProductCard = ({ product, index = 0 }) => {
   const { addToCart } = useCart();
   const { isWished, toggleWishlist } = useAuth();
   const { formatPrice } = useCurrency();
@@ -51,6 +51,18 @@ const ProductCard = ({ product, index = 0, uniform = false }) => {
     secondaryRaw && secondaryRaw !== primaryImage ? optimizeImg(secondaryRaw) : '';
   const fallbackImage = getProductImageSrc({ ...product, images: [], image: '', imageUrl: '' });
 
+  let badge = null;
+  if (soldOut) {
+    badge = { text: 'Sold Out', sale: false };
+  } else if (specimen.compareAtPrice > specimen.price) {
+    badge = { text: '✨ Sale', sale: true };
+  } else if (product.isFeatured) {
+    badge = { text: '✨ Bestseller', sale: false };
+  }
+
+  const rating = Number(product.rating || 4.8).toFixed(1);
+  const reviewCount = Number(product.numReviews || 12);
+
   const handleAction = async () => {
     if (busy || soldOut) return;
     if (hasVariants) {
@@ -70,23 +82,44 @@ const ProductCard = ({ product, index = 0, uniform = false }) => {
   return (
     <>
       <motion.article
-        className={`plate ${uniform ? 'plate-uniform' : specimen.slotClass}`}
-        initial={{ opacity: 0, y: 20 }}
-        whileInView={{ opacity: 1, y: 0 }}
+        className="plate"
+        variants={folioFadeUp}
+        initial="hidden"
+        whileInView="visible"
         viewport={VIEWPORT_ONCE}
-        transition={{
-          duration: 0.54,
-          delay: getStaggerDelay(index % 4, 0.06, 0.24),
-          ease: ATELIER_EASE,
-        }}
+        custom={getStaggerDelay(index % 4, 0.045, 0.2)}
       >
         <div className="plate-frame">
-          <Link to={`/product/${product.slug}`} aria-label={`View ${specimen.title}`}>
+          {badge && (
+            <span className={`plate-badge ${badge.sale ? 'plate-badge--sale' : ''}`}>
+              {badge.text}
+            </span>
+          )}
+
+          <button
+            type="button"
+            onClick={() => toggleWishlist(product._id)}
+            aria-pressed={wished}
+            aria-label={wished ? `Remove ${product.name || specimen.title} from wishlist` : `Save ${product.name || specimen.title} to wishlist`}
+            className="plate-wishlist-fab"
+          >
+            <motion.span
+              key={String(wished)}
+              initial={{ scale: 0.72 }}
+              animate={{ scale: [0.72, 1.22, 1] }}
+              transition={{ duration: 0.28, ease: ATELIER_EASE }}
+              aria-hidden="true"
+            >
+              {wished ? '❤️' : '🤍'}
+            </motion.span>
+          </button>
+
+          <Link to={`/product/${product.slug}`} aria-label={`View ${product.name || specimen.title}`}>
             {primaryImage || fallbackImage ? (
               <>
                 <img
                   src={imageFailed ? fallbackImage : primaryImage}
-                  alt={specimen.title}
+                  alt={product.name || specimen.title}
                   width="560"
                   height="700"
                   loading="lazy"
@@ -113,40 +146,42 @@ const ProductCard = ({ product, index = 0, uniform = false }) => {
                 )}
               </>
             ) : (
-              <div className="plate-placeholder">
+              <div className="w-full h-full grid place-items-center bg-[var(--blush)]">
                 <span className="font-display text-2xl tracking-[0.2em]">AURENZA</span>
               </div>
             )}
           </Link>
+
+          <div className="plate-quickview-bar">
+            <button
+              type="button"
+              onClick={() => setQuickViewOpen(true)}
+              className="plate-quickview-btn"
+              aria-label={`Quick view ${product.name || specimen.title}`}
+            >
+              👁️ Quick View
+            </button>
+          </div>
         </div>
 
         <div className="plate-label">
           <div className="plate-label-top">
-            <span className="specimen-stamp">{specimen.plateNo}</span>
-            <span className={`text-[11px] uppercase tracking-[0.16em] ${soldOut ? 'ink-oxblood' : stock !== null && stock <= 4 ? 'ink-brass' : 'ink-muted'}`}>
-              {soldOut
-                ? 'Out of stock'
-                : stock !== null && stock <= 4
-                ? `Only ${stock} left`
-                : specimen.categoryLabel}
+            <span className="specimen-stamp">{specimen.categoryLabel}</span>
+            <span className="text-xs font-medium ink-muted">
+              ⭐ {rating} ({reviewCount})
             </span>
           </div>
 
           <Link to={`/product/${product.slug}`} className="plate-title">
-            {specimen.title}
+            {product.name || specimen.title}
           </Link>
 
-          <dl className="plate-specs">
-            <dt>Metal</dt>
-            <dd>{specimen.metal}</dd>
-            <dt>Weight</dt>
-            <dd>{specimen.weight}</dd>
-            <dt>Size</dt>
-            <dd>{specimen.size}</dd>
-          </dl>
+          <p className="text-xs ink-muted line-clamp-1 mb-1">
+            💎 {specimen.metal} · {specimen.weight}
+          </p>
 
           <div className="plate-foot">
-            <div>
+            <div className="flex flex-wrap items-baseline">
               <span className="plate-price">
                 {formatPrice(specimen.price)}
               </span>
@@ -157,35 +192,14 @@ const ProductCard = ({ product, index = 0, uniform = false }) => {
               )}
             </div>
 
-            <div className="plate-actions">
-              <button
-                type="button"
-                onClick={() => setQuickViewOpen(true)}
-                className="plate-link-btn"
-                aria-label={`Inspect ${specimen.title}`}
-              >
-                Inspect
-              </button>
-
-              <button
-                type="button"
-                onClick={() => toggleWishlist(product._id)}
-                aria-pressed={wished}
-                aria-label={wished ? `Remove ${specimen.humanName} from saved` : `Save ${specimen.humanName}`}
-                className={`plate-link-btn ${wished ? 'plate-link-btn--saved' : ''}`}
-              >
-                {wished ? 'Saved' : 'Save'}
-              </button>
-
-              <button
-                type="button"
-                onClick={handleAction}
-                disabled={busy || soldOut}
-                className="plate-link-btn"
-              >
-                {soldOut ? 'Sold' : hasVariants ? 'Options' : busy ? 'Adding…' : 'Add to bag'}
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={handleAction}
+              disabled={busy || soldOut}
+              className="plate-link-btn"
+            >
+              {soldOut ? 'Sold Out' : hasVariants ? 'Options →' : busy ? 'Adding…' : '🛍️ Add'}
+            </button>
           </div>
         </div>
       </motion.article>

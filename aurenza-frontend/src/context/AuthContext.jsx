@@ -61,6 +61,13 @@ export const AuthProvider = ({ children }) => {
     return data;
   };
 
+  const bootstrapAdmin = async (payload) => {
+    const { data } = await api.post('/auth/admin-bootstrap', payload);
+    invalidateApiCache('auth:');
+    setUser(data);
+    return data;
+  };
+
   const logout = async () => {
     try {
       await api.post('/auth/logout');
@@ -131,6 +138,7 @@ export const AuthProvider = ({ children }) => {
         loading,
         login,
         register,
+        bootstrapAdmin,
         logout,
         refreshUser: loadUser,
         wishlistIds,

@@ -4,27 +4,26 @@ const Order = require('../models/Order');
 const Cart = require('../models/Cart');
 const Product = require('../models/Product');
 const { sendEmail } = require('../utils/sendEmail');
+const {
+  buildOrderConfirmationEmail,
+  buildOrderStatusEmail,
+  buildRefundConfirmationEmail,
+  buildAdminAlertEmail,
+} = require('../utils/emailTemplates');
 const Coupon = require('../models/Coupon');
 const InventoryMovement = require('../models/InventoryMovement');
 const Notification = require('../models/Notification');
 const AuditLog = require('../models/AuditLog');
-const StoreSettings = require('../models/StoreSettings');
 const User = require('../models/User');
-const { isDbReady, offlineOrders, createOfflineGuestOrder } = require('../utils/offlineCatalog');
-
-async function getShippingConfig() {
-  try {
-    const settings = await StoreSettings.find({
-      key: { $in: ['freeShippingThreshold', 'standardShippingFee'] },
-    }).lean();
-    const map = new Map(settings.map((s) => [s.key, s.value]));
-    const threshold = Number(map.get('freeShippingThreshold')) || 10000;
-    const fee = Number(map.get('standardShippingFee')) || 250;
-    return { threshold, fee };
-  } catch {
-    return { threshold: 10000, fee: 250 };
-  }
-}
+const { getStoreConfig } = require('../utils/storeConfig');
+const { createNotificationSafe, recordAuditSafe } = require('../utils/offlineOpsStore');
+const {
+  isDbReady,
+  createOfflineGuestOrder,
+  findOfflineTrackOrder,
+  queryOfflineOrders,
+  findOfflineOrderByIdOrNumber,
+} = require('../utils/offlineCatalog');
 
 async function calculateCoupon(code, subtotal, userId, items = []) {
   if (!code) return { code: undefined, discount: 0, coupon: null };
@@ -74,6 +73,46 @@ async function calculateCoupon(code, subtotal, userId, items = []) {
 const generateOrderNumber = () => `AUR-${Date.now().toString().slice(-6)}-${uuidv4().slice(0, 4).toUpperCase()}`;
 const allowedPayments = ['bank_transfer', 'cod'];
 
+function dispatchOrderPlacedSideEffects({ order, customerEmail, customerName, storeConfig }) {
+  if (storeConfig?.emailOrderAlertsEnabled !== false && customerEmail) {
+    Promise.resolve(
+      sendEmail({
+        to: customerEmail,
+        subject: `Order Received — ${order.orderNumber} (PKR)`,
+        type: 'order_confirmation',
+        html: buildOrderConfirmationEmail({ order, customerName, storeConfig }),
+      })
+    ).catch(() => {});
+  }
+
+  Promise.resolve(
+    createNotificationSafe({
+      audience: 'admin',
+      title: `New PKR Order ${order.orderNumber}`,
+      message: `${customerName || 'Guest'} placed an order for Rs. ${Number(order.totalPrice || 0).toLocaleString('en-PK')} (${order.paymentMethod === 'bank_transfer' ? 'Bank Transfer' : 'COD'}).`,
+      type: 'order',
+      link: '/admin/orders',
+    })
+  ).catch(() => {});
+
+  if (storeConfig?.emailOrderAlertsEnabled !== false && storeConfig?.adminAlertEmail) {
+    Promise.resolve(
+      sendEmail({
+        to: storeConfig.adminAlertEmail,
+        subject: `New AURENZA Order Alert — ${order.orderNumber}`,
+        type: 'admin_alert',
+        html: buildAdminAlertEmail({
+          title: `New Order Received (${order.orderNumber})`,
+          message: `A customer placed a ${order.paymentMethod === 'bank_transfer' ? 'Bank Transfer' : 'Cash on Delivery'} order in PKR.`,
+          orderNumber: order.orderNumber,
+          customerName,
+          totalPrice: order.totalPrice,
+        }),
+      })
+    ).catch(() => {});
+  }
+}
+
 const createOrder = asyncHandler(async (req, res) => {
   const { shippingAddress, paymentMethod, couponCode, giftPackaging, giftNote, hideGiftPrice } = req.body || {};
   const idempotencyKey = String(req.get('Idempotency-Key') || req.body?.requestId || '').slice(0, 120);
@@ -98,6 +137,7 @@ const createOrder = asyncHandler(async (req, res) => {
     return res.status(400).json({ success: false, message: 'Your cart is empty.' });
   }
 
+  const storeConfig = await getStoreConfig({ includePrivate: true });
   const reserved = [];
   let order;
   let couponUsed = null;
@@ -149,10 +189,11 @@ const createOrder = asyncHandler(async (req, res) => {
 
     const itemsPrice = items.reduce((sum, i) => sum + i.price * i.quantity, 0);
     const coupon = await calculateCoupon(couponCode, itemsPrice, req.user._id, items);
-    const shipping = await getShippingConfig();
-    const shippingPrice = itemsPrice - coupon.discount >= shipping.threshold ? 0 : shipping.fee;
+    const threshold = Number(storeConfig.freeShippingThreshold ?? 8000);
+    const standardFee = Number(storeConfig.standardShippingFee ?? 250);
+    const shippingPrice = itemsPrice - coupon.discount >= threshold ? 0 : standardFee;
     const packaging = giftPackaging === 'cedar_box' ? 'cedar_box' : 'cotton_pouch';
-    const packagingFee = packaging === 'cedar_box' ? 450 : 0;
+    const packagingFee = packaging === 'cedar_box' ? Number(storeConfig.cedarBoxFee ?? 450) : 0;
 
     order = await Order.create({
       user: req.user._id,
@@ -214,10 +255,11 @@ const createOrder = asyncHandler(async (req, res) => {
 
     await Notification.create({
       user: req.user._id,
+      audience: 'customer',
       title: 'Order received',
-      message: `Order ${order.orderNumber} has been received.`,
+      message: `Order ${order.orderNumber} (Rs. ${Number(order.totalPrice || 0).toLocaleString('en-PK')}) has been received.`,
       type: 'order',
-      link: `/orders/${order._id}`,
+      link: '/orders',
     }).catch(() => {});
 
     cart.items = [];
@@ -237,13 +279,12 @@ const createOrder = asyncHandler(async (req, res) => {
     throw err;
   }
 
-  Promise.resolve(
-    sendEmail({
-      to: req.user.email,
-      subject: `Order Received - ${order.orderNumber}`,
-      html: `<h2>Thank you for your order, ${String(req.user.name || '').replace(/[<>]/g, '')}!</h2><p>Your order <strong>${order.orderNumber}</strong> has been received.</p><p>Total: Rs. ${order.totalPrice.toLocaleString()}</p><p>Payment status: Pending verification/payment.</p>`,
-    })
-  ).catch(() => {});
+  dispatchOrderPlacedSideEffects({
+    order,
+    customerEmail: req.user.email,
+    customerName: req.user.name,
+    storeConfig,
+  });
 
   res.status(201).json(order);
 });
@@ -262,7 +303,7 @@ const createGuestOrder = asyncHandler(async (req, res) => {
     hideGiftPrice,
   } = req.body || {};
   const idempotencyKey = String(req.get('Idempotency-Key') || req.body?.requestId || '').slice(0, 120);
-  if (idempotencyKey) {
+  if (idempotencyKey && isDbReady()) {
     const existing = await Order.findOne({
       idempotencyKey,
       isGuestOrder: true,
@@ -289,6 +330,8 @@ const createGuestOrder = asyncHandler(async (req, res) => {
     return res.status(400).json({ success: false, message: 'Choose a supported payment method.' });
   }
 
+  const storeConfig = await getStoreConfig({ includePrivate: true });
+
   if (!isDbReady()) {
     const order = createOfflineGuestOrder({
       items: requestedItems,
@@ -301,6 +344,15 @@ const createGuestOrder = asyncHandler(async (req, res) => {
       giftPackaging,
       giftNote,
       hideGiftPrice,
+      freeShippingThreshold: storeConfig.freeShippingThreshold,
+      standardShippingFee: storeConfig.standardShippingFee,
+      cedarBoxFee: storeConfig.cedarBoxFee,
+    });
+    dispatchOrderPlacedSideEffects({
+      order,
+      customerEmail: order.guestInfo.email,
+      customerName: order.guestInfo.name,
+      storeConfig,
     });
     return res.status(201).json(order);
   }
@@ -359,10 +411,11 @@ const createGuestOrder = asyncHandler(async (req, res) => {
 
     const itemsPrice = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
     const coupon = await calculateCoupon(couponCode, itemsPrice, null, items);
-    const shipping = await getShippingConfig();
-    const shippingPrice = itemsPrice - coupon.discount >= shipping.threshold ? 0 : shipping.fee;
+    const threshold = Number(storeConfig.freeShippingThreshold ?? 8000);
+    const standardFee = Number(storeConfig.standardShippingFee ?? 250);
+    const shippingPrice = itemsPrice - coupon.discount >= threshold ? 0 : standardFee;
     const packaging = giftPackaging === 'cedar_box' ? 'cedar_box' : 'cotton_pouch';
-    const packagingFee = packaging === 'cedar_box' ? 450 : 0;
+    const packagingFee = packaging === 'cedar_box' ? Number(storeConfig.cedarBoxFee ?? 450) : 0;
 
     order = await Order.create({
       isGuestOrder: true,
@@ -417,13 +470,12 @@ const createGuestOrder = asyncHandler(async (req, res) => {
       }).catch(() => {});
     }
 
-    Promise.resolve(
-      sendEmail({
-        to: order.guestInfo.email,
-        subject: `Order Received - ${order.orderNumber}`,
-        html: `<h2>Thank you for your order, ${order.guestInfo.name.replace(/[<>]/g, '')}!</h2><p>Your order <strong>${order.orderNumber}</strong> has been received.</p><p>Total: Rs. ${order.totalPrice.toLocaleString()}</p><p>Payment status: Pending payment/verification.</p>`,
-      })
-    ).catch(() => {});
+    dispatchOrderPlacedSideEffects({
+      order,
+      customerEmail: order.guestInfo.email,
+      customerName: order.guestInfo.name,
+      storeConfig,
+    });
 
     return res.status(201).json(order);
   } catch (err) {
@@ -467,6 +519,9 @@ const getOrderById = asyncHandler(async (req, res) => {
 });
 
 const getAllOrders = asyncHandler(async (req, res) => {
+  if (!isDbReady()) {
+    return res.json(queryOfflineOrders(req.query));
+  }
   const page = Math.max(1, parseInt(req.query.page, 10) || 1);
   const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 25));
   const filter = {};
@@ -496,6 +551,45 @@ const transitions = {
 };
 
 const updateOrderStatus = asyncHandler(async (req, res) => {
+  if (!isDbReady()) {
+    const offlineOrder = findOfflineOrderByIdOrNumber(req.params.id);
+    if (!offlineOrder) return res.status(404).json({ success: false, message: 'Order not found.' });
+    const oldStatus = offlineOrder.orderStatus;
+    const nextStatus = req.body?.orderStatus;
+    if (nextStatus && nextStatus !== offlineOrder.orderStatus && !(transitions[offlineOrder.orderStatus] || []).includes(nextStatus)) {
+      return res.status(400).json({ success: false, message: `Invalid order status transition: ${offlineOrder.orderStatus} → ${nextStatus}.` });
+    }
+    if (nextStatus) offlineOrder.orderStatus = nextStatus;
+    if (typeof req.body?.courier === 'string') offlineOrder.courier = req.body.courier.trim().slice(0, 80);
+    if (typeof req.body?.trackingNumber === 'string') offlineOrder.trackingNumber = req.body.trackingNumber.trim().slice(0, 100);
+    if (offlineOrder.orderStatus === 'shipped' && !offlineOrder.shippedAt) offlineOrder.shippedAt = new Date().toISOString();
+    if (offlineOrder.orderStatus === 'delivered' && !offlineOrder.deliveredAt) offlineOrder.deliveredAt = new Date().toISOString();
+    if (offlineOrder.orderStatus === 'returned' && !offlineOrder.returnedAt) offlineOrder.returnedAt = new Date().toISOString();
+
+    if (oldStatus !== offlineOrder.orderStatus) {
+      await recordAuditSafe({
+        actor: req.user._id,
+        actorRole: req.user.role,
+        action: 'order.status',
+        resourceType: 'Order',
+        resourceId: String(offlineOrder._id),
+        summary: `Order ${offlineOrder.orderNumber} changed from ${oldStatus} to ${offlineOrder.orderStatus}`,
+        ip: req.ip,
+      });
+      if (offlineOrder.guestInfo?.email) {
+        Promise.resolve(
+          sendEmail({
+            to: offlineOrder.guestInfo.email,
+            subject: `Order Update — ${offlineOrder.orderNumber} (${offlineOrder.orderStatus.toUpperCase()})`,
+            type: 'order_status',
+            html: buildOrderStatusEmail({ order: offlineOrder, customerName: offlineOrder.guestInfo.name }),
+          })
+        ).catch(() => {});
+      }
+    }
+    return res.json(offlineOrder);
+  }
+
   const order = await Order.findById(req.params.id).populate('user', 'name email');
   if (!order) return res.status(404).json({ success: false, message: 'Order not found.' });
 
@@ -523,7 +617,6 @@ const updateOrderStatus = asyncHandler(async (req, res) => {
   if (order.orderStatus === 'returned' && !order.returnedAt) order.returnedAt = new Date();
   await order.save();
 
-  // Inventory restocking on cancellation or return
   if ((order.orderStatus === 'cancelled' || order.orderStatus === 'returned') && oldStatus !== order.orderStatus) {
     const kind = order.orderStatus === 'returned' ? 'return' : 'cancellation';
     const reason = `Admin marked order ${order.orderStatus}`;
@@ -581,19 +674,22 @@ const updateOrderStatus = asyncHandler(async (req, res) => {
     if (order.user?._id) {
       await Notification.create({
         user: order.user._id,
-        title: 'Order status updated',
-        message: `Order ${order.orderNumber} is now ${order.orderStatus}.`,
+        audience: 'customer',
+        title: `Order ${order.orderNumber} updated`,
+        message: `Your order status is now ${order.orderStatus}${order.trackingNumber ? ` (${order.courier || 'Courier'} #${order.trackingNumber})` : ''}.`,
         type: 'order',
-        link: `/orders/${order._id}`,
+        link: '/orders',
       }).catch(() => {});
     }
     const recipient = order.user?.email || order.guestInfo?.email;
+    const recipientName = order.user?.name || order.guestInfo?.name;
     if (recipient) {
       Promise.resolve(
         sendEmail({
           to: recipient,
-          subject: `Order Update - ${order.orderNumber}`,
-          html: `<p>Your order <strong>${order.orderNumber}</strong> status is now <strong>${order.orderStatus}</strong>.</p>`,
+          subject: `Order Update — ${order.orderNumber} (${order.orderStatus.toUpperCase()})`,
+          type: 'order_status',
+          html: buildOrderStatusEmail({ order, customerName: recipientName }),
         })
       ).catch(() => {});
     }
@@ -601,51 +697,64 @@ const updateOrderStatus = asyncHandler(async (req, res) => {
   res.json(order);
 });
 
-/**
- * Public/Guest Order Tracking
- * Allows looking up an order by orderNumber + email.
- */
 const trackOrder = asyncHandler(async (req, res) => {
   const orderNumber = String(req.body?.orderNumber || req.query?.orderNumber || '').trim().toUpperCase();
-  const email = String(req.body?.email || req.query?.email || '').trim().toLowerCase();
+  const contactRaw = String(
+    req.body?.contact || req.body?.email || req.body?.phone || req.query?.contact || req.query?.email || ''
+  ).trim();
+  const contactLower = contactRaw.toLowerCase();
 
-  if (!orderNumber || !email) {
-    return res.status(400).json({ success: false, message: 'Order number and email are required to track an order.' });
+  if (!orderNumber || !contactRaw) {
+    return res.status(400).json({
+      success: false,
+      message: 'Order number and your email address or phone number are required to track an order.',
+    });
   }
 
   if (!isDbReady()) {
-    const offlineOrder = offlineOrders.get(orderNumber);
-    if (!offlineOrder || offlineOrder.guestInfo?.email !== email) {
-      return res.status(404).json({ success: false, message: 'No matching order found for this order number and email address.' });
+    const offlineOrder = findOfflineTrackOrder(orderNumber, contactRaw);
+    if (!offlineOrder) {
+      return res.status(404).json({
+        success: false,
+        message: 'No matching order found for this order number and contact detail.',
+      });
     }
     return res.json({ success: true, order: offlineOrder });
   }
 
-  const userAccount = await User.findOne({ email }).select('_id');
-  const query = {
-    orderNumber,
-    $or: [{ 'guestInfo.email': email }, ...(userAccount ? [{ user: userAccount._id }] : [])],
-  };
+  const orConditions = [{ 'guestInfo.email': contactLower }];
+  if (contactLower.includes('@')) {
+    const userAccount = await User.findOne({ email: contactLower }).select('_id');
+    if (userAccount) orConditions.push({ user: userAccount._id });
+  } else {
+    const digits = contactRaw.replace(/\D+/g, '');
+    const tail = digits.length > 9 ? digits.slice(-10) : digits;
+    if (digits.length >= 7) {
+      const candidates = Array.from(new Set([contactRaw, digits, `0${tail}`, `+92${tail}`, `92${tail}`]));
+      orConditions.push(
+        { 'guestInfo.phone': { $in: candidates } },
+        { 'shippingAddress.phone': { $in: candidates } }
+      );
+    }
+  }
 
-  const order = await Order.findOne(query)
+  const order = await Order.findOne({ orderNumber, $or: orConditions })
     .select('orderNumber orderStatus paymentStatus paymentMethod items shippingAddress itemsPrice shippingPrice discountAmount totalPrice giftPackaging hideGiftPrice courier trackingNumber shippedAt createdAt deliveredAt returnRequested returnedAt refundedAt')
     .lean();
 
   if (!order) {
-    return res.status(404).json({ success: false, message: 'No matching order found for this order number and email address.' });
+    return res.status(404).json({
+      success: false,
+      message: 'No matching order found for this order number and contact detail.',
+    });
   }
 
   res.json({ success: true, order });
 });
 
-/**
- * Admin Process Refund
- * Verifies payment was paid, marks paymentStatus as 'refunded', orderStatus as 'returned',
- * and optionally restocks inventory with audit logs and notification.
- */
 const processRefund = asyncHandler(async (req, res) => {
   const { reason, restock = true, refundAmount } = req.body || {};
-  const order = await Order.findById(req.params.id);
+  const order = await Order.findById(req.params.id).populate('user', 'name email');
   if (!order) return res.status(404).json({ success: false, message: 'Order not found.' });
 
   if (order.paymentStatus === 'refunded') {
@@ -715,23 +824,26 @@ const processRefund = asyncHandler(async (req, res) => {
     ip: req.ip,
   }).catch(() => {});
 
-  if (order.user) {
+  if (order.user?._id) {
     await Notification.create({
-      user: order.user,
+      user: order.user._id,
+      audience: 'customer',
       title: 'Refund processed',
-      message: `A refund of Rs. ${amount.toLocaleString()} was processed for order ${order.orderNumber}.`,
+      message: `A refund of Rs. ${amount.toLocaleString('en-PK')} was processed for order ${order.orderNumber}.`,
       type: 'order',
-      link: `/orders/${order._id}`,
+      link: '/orders',
     }).catch(() => {});
   }
 
   const recipient = order.user?.email || order.guestInfo?.email;
+  const recipientName = order.user?.name || order.guestInfo?.name;
   if (recipient) {
     Promise.resolve(
       sendEmail({
         to: recipient,
-        subject: `Refund Confirmation - ${order.orderNumber}`,
-        html: `<p>A refund of <strong>Rs. ${amount.toLocaleString()}</strong> has been processed for order <strong>${order.orderNumber}</strong>.</p>`,
+        subject: `Refund Confirmation — ${order.orderNumber}`,
+        type: 'refund',
+        html: buildRefundConfirmationEmail({ order, customerName: recipientName, amount }),
       })
     ).catch(() => {});
   }
@@ -739,10 +851,6 @@ const processRefund = asyncHandler(async (req, res) => {
   res.json({ success: true, message: 'Refund processed successfully.', order });
 });
 
-/**
- * Customer Request Return
- * Allows customer to request return for delivered orders within 14 days of delivery.
- */
 const requestReturn = asyncHandler(async (req, res) => {
   const { reason } = req.body || {};
   if (!reason || typeof reason !== 'string' || reason.trim().length < 5) {
@@ -774,12 +882,13 @@ const requestReturn = asyncHandler(async (req, res) => {
     ip: req.ip,
   }).catch(() => {});
 
-  await Notification.create({
+  await createNotificationSafe({
     audience: 'admin',
     title: 'Return requested',
     message: `Return requested for order ${order.orderNumber}: ${order.returnReason}`,
     type: 'order',
-  }).catch(() => {});
+    link: '/admin/orders',
+  });
 
   res.json({ success: true, message: 'Return request submitted. Our team will review it shortly.', order });
 });
