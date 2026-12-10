@@ -5,6 +5,7 @@ import api from '../api/axios';
 import { useCurrency } from '../context/CurrencyContext';
 import { useStoreConfig } from '../context/StoreConfigContext';
 import { getGuestOrderReceipts, saveGuestOrderReceipt } from '../utils/guestOrders';
+import { openAtelierAgent } from '../utils/agentEvents';
 import { Page, PageHeader } from '../components/ui/Primitives';
 
 const STEPS = [
@@ -212,13 +213,28 @@ export default function TrackOrder() {
         </div>
 
         <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-          <button
-            type="button"
-            onClick={fillDemo}
-            className="text-xs underline ink-brass bg-transparent border-0 cursor-pointer"
-          >
-            Preview sample order (AUR-260301-DEMO)
-          </button>
+          <div className="flex flex-wrap items-center gap-4">
+            <button
+              type="button"
+              onClick={fillDemo}
+              className="text-xs underline ink-brass bg-transparent border-0 cursor-pointer"
+            >
+              Preview sample order (AUR-260301-DEMO)
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                openAtelierAgent({
+                  prompt: orderNumber
+                    ? `Help me with order ${orderNumber}${contact ? ` (${contact})` : ''} — check its confirmation/delivery status or help resolve an issue.`
+                    : 'I need help tracking my order, confirming a pending order, or reporting an issue.',
+                })
+              }
+              className="text-xs underline text-[var(--emerald)] bg-transparent border-0 cursor-pointer"
+            >
+              ✨ Ask Auri for help
+            </button>
+          </div>
 
           <button type="submit" disabled={loading || confirmingToken} className="btn-primary w-full sm:w-auto">
             {confirmingToken ? 'Confirming Order…' : loading ? 'Searching…' : '📦 Track Order'}

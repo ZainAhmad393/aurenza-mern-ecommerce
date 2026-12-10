@@ -31,6 +31,7 @@ module.exports = {
   trackLimiter: limiter({ windowMs: 15 * 60 * 1000, max: 35 }),
   orderLimiter: limiter({ windowMs: 15 * 60 * 1000, max: 30 }),
   newsletterLimiter: limiter({ windowMs: 15 * 60 * 1000, max: 15 }),
+  aiLimiter: limiter({ windowMs: 10 * 60 * 1000, max: 35 }),
   _resetBuckets: () => {
     buckets.clear();
     _resetLoginThrottle();

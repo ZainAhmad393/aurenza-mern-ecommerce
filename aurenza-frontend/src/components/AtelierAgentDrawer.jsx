@@ -1,0 +1,518 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { AnimatePresence, motion } from 'framer-motion';
+import toast from 'react-hot-toast';
+import api from '../api/axios';
+import { useCart } from '../context/CartContext';
+import { useCurrency } from '../context/CurrencyContext';
+import { ATELIER_EASE, drawerSlideTransition } from '../utils/motionPresets';
+import { ATELIER_AGENT_EVENT } from '../utils/agentEvents';
+import { getProductImageSrc } from '../utils/productImages';
+
+const QUICK_PROMPTS = [
+  {
+    label: '💎 Eid pieces under Rs. 10,000',
+    text: 'Suggest AURENZA jewellery pieces for Eid under Rs. 10,000 with details.',
+  },
+  {
+    label: '💍 Help with ring & bangle sizing',
+    text: 'Explain AURENZA ring sizes, bangle sizes, and how to measure properly.',
+  },
+  {
+    label: '📦 Track or confirm my order',
+    text: 'How do I track my order or confirm a pending order?',
+  },
+  {
+    label: '🛠️ Report an order or item issue',
+    text: 'I am facing an issue with my AURENZA order or product and need help.',
+  },
+];
+
+function renderSafeFormattedLine(line, lineIdx) {
+  const parts = [];
+  const boldRegex = /\*\*([^*]+)\*\*/g;
+  let last = 0;
+  let match;
+  let keyIdx = 0;
+
+  while ((match = boldRegex.exec(line)) !== null) {
+    if (match.index > last) {
+      parts.push(<span key={`t-${lineIdx}-${keyIdx++}`}>{line.slice(last, match.index)}</span>);
+    }
+    parts.push(<strong key={`b-${lineIdx}-${keyIdx++}`}>{match[1]}</strong>);
+    last = boldRegex.lastIndex;
+  }
+  if (last < line.length) {
+    parts.push(<span key={`t-${lineIdx}-${keyIdx++}`}>{line.slice(last)}</span>);
+  }
+  return parts.length ? parts : line;
+}
+
+function FormattedAgentText({ text }) {
+  const lines = String(text || '').split(/\r?\n/);
+  return (
+    <div className="space-y-1.5 text-[13.5px] leading-relaxed">
+      {lines.map((line, i) => {
+        const trimmed = line.trim();
+        if (!trimmed) return <div key={`sp-${i}`} className="h-1" />;
+        return <p key={`ln-${i}`}>{renderSafeFormattedLine(trimmed, i)}</p>;
+      })}
+    </div>
+  );
+}
+
+const WELCOME_MSG = {
+  id: 'welcome',
+  role: 'assistant',
+  content:
+    "Assalam-o-Alaikum ✨ I'm Auri, your personal AURENZA Atelier stylist & concierge. Ask me for detailed jewellery specs, occasion styling & PKR suggestions, live order tracking, confirmation help, sizing, Virtual Try-On tips, or any issue you need resolved.",
+  cards: null,
+};
+
+export default function AtelierAgentDrawer({ offsetClass = '' }) {
+  const [open, setOpen] = useState(false);
+  const [messages, setMessages] = useState([WELCOME_MSG]);
+  const [input, setInput] = useState('');
+  const [sending, setSending] = useState(false);
+  const [errorBanner, setErrorBanner] = useState('');
+  const [addingId, setAddingId] = useState('');
+
+  const { pathname, search } = useLocation();
+  const { addToCart } = useCart();
+  const { formatPrice } = useCurrency();
+  const endRef = useRef(null);
+  const inputRef = useRef(null);
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
+
+  const pageContext = useMemo(() => {
+    const ctx = { pagePath: `${pathname}${search}` };
+    if (pathname.startsWith('/product/')) {
+      ctx.activeProductSlug = pathname.replace('/product/', '').split('/')[0];
+    }
+    const qOrder = new URLSearchParams(search).get('order');
+    if (qOrder) ctx.activeOrderNumber = qOrder.toUpperCase();
+    return ctx;
+  }, [pathname, search]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = (e) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    const focusTimer = setTimeout(() => inputRef.current?.focus(), 140);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      clearTimeout(focusTimer);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }, [messages, sending, errorBanner]);
+
+  const sendMessage = useCallback(
+    async (rawText, extraContext = {}) => {
+      const text = String(rawText || '').trim();
+      if (!text || sending) return;
+
+      setErrorBanner('');
+      const userEntry = {
+        id: `u-${Date.now()}`,
+        role: 'user',
+        content: text,
+      };
+      const historyPayload = messagesRef.current
+        .filter((m) => m.id !== 'welcome' && (m.role === 'user' || m.role === 'assistant'))
+        .slice(-10)
+        .map((m) => ({ role: m.role, content: m.content }));
+
+      setMessages((prev) => [...prev, userEntry]);
+      setInput('');
+      setSending(true);
+
+      try {
+        const { data } = await api.post('/ai/chat', {
+          message: text,
+          history: historyPayload,
+          context: { ...pageContext, ...extraContext },
+        });
+        const replyText = String(data?.reply || '').trim();
+        if (!replyText) {
+          throw new Error('Auri (AURENZA Concierge) returned an empty response.');
+        }
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `a-${Date.now()}`,
+            role: 'assistant',
+            content: replyText,
+            cards: data?.cards || null,
+          },
+        ]);
+      } catch (err) {
+        const errMsg =
+          err?.response?.data?.message ||
+          err?.userMessage ||
+          err?.message ||
+          'Unable to reach Auri right now.';
+        setErrorBanner(errMsg);
+      } finally {
+        setSending(false);
+      }
+    },
+    [sending, pageContext]
+  );
+
+  useEffect(() => {
+    const handler = (e) => {
+      const detail = e?.detail || {};
+      setOpen(true);
+      if (detail.prompt && typeof detail.prompt === 'string') {
+        if (detail.autoSend) {
+          sendMessage(detail.prompt, detail.context || {});
+        } else {
+          setInput(detail.prompt);
+        }
+      }
+    };
+    window.addEventListener(ATELIER_AGENT_EVENT, handler);
+    return () => window.removeEventListener(ATELIER_AGENT_EVENT, handler);
+  }, [sendMessage]);
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    sendMessage(input);
+  };
+
+  const handleQuickAdd = async (prod) => {
+    if (!prod?.id) return;
+    const defaultVariant = (prod.variants || []).find((v) => Number(v.stock || 0) > 0);
+    setAddingId(prod.id);
+    try {
+      await addToCart(
+        {
+          _id: prod.id,
+          name: prod.name,
+          slug: prod.slug,
+          price: prod.price,
+          images: prod.image ? [prod.image] : [],
+          stock: prod.stock,
+          variants: prod.variants,
+        },
+        1,
+        defaultVariant?.sku,
+        { openBag: false }
+      );
+      toast.success(`Added ${prod.name} to bag`);
+    } catch (err) {
+      toast.error(err?.userMessage || err?.message || 'Unable to add piece to bag.');
+    } finally {
+      setAddingId('');
+    }
+  };
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className={`atelier-float-agent ${offsetClass}`.trim()}
+        aria-label="Open Auri, AURENZA Atelier Concierge"
+        aria-expanded={open}
+      >
+        <span aria-hidden="true">✨</span>
+        <span>Ask Auri</span>
+      </button>
+
+      <AnimatePresence>
+        {open && (
+          <>
+            <motion.div
+              key="agent-backdrop"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.22, ease: ATELIER_EASE }}
+              onClick={() => setOpen(false)}
+              className="az-backdrop"
+              aria-hidden="true"
+            />
+
+            <motion.aside
+              key="agent-drawer-panel"
+              initial={{ x: '100%' }}
+              animate={{ x: 0 }}
+              exit={{ x: '100%' }}
+              transition={drawerSlideTransition}
+              className="bag-drawer agent-drawer"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Auri — AURENZA Atelier Concierge"
+            >
+              <div className="flex items-center justify-between px-5 py-4 border-b bag-drawer-head">
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="emoji-circle" aria-hidden="true">✨</span>
+                  <div className="min-w-0">
+                    <p className="specimen-stamp">AURENZA Atelier Stylist</p>
+                    <h2 className="font-display text-2xl leading-none mt-1 truncate">
+                      Auri
+                    </h2>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  {messages.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMessages([WELCOME_MSG]);
+                        setErrorBanner('');
+                      }}
+                      className="text-xs underline ink-muted bg-transparent border-0 cursor-pointer px-1.5"
+                    >
+                      Reset
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setOpen(false)}
+                    aria-label="Close Auri concierge"
+                    className="atelier-action-btn"
+                  >
+                    ✕ Close
+                  </button>
+                </div>
+              </div>
+
+              <div className="px-5 py-2.5 border-b hairline-rule bg-[var(--blush)]/45 flex gap-2 overflow-x-auto">
+                {QUICK_PROMPTS.map((q) => (
+                  <button
+                    key={q.label}
+                    type="button"
+                    disabled={sending}
+                    onClick={() => sendMessage(q.text)}
+                    className="chip text-[11px] px-3 py-1.5 whitespace-nowrap shrink-0"
+                  >
+                    {q.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+                {messages.map((msg) => (
+                  <div
+                    key={msg.id}
+                    className={`flex flex-col ${msg.role === 'user' ? 'items-end' : 'items-start'}`}
+                  >
+                    <div
+                      className={`agent-bubble ${
+                        msg.role === 'user' ? 'agent-bubble--user' : 'agent-bubble--bot'
+                      }`}
+                    >
+                      <FormattedAgentText text={msg.content} />
+                    </div>
+
+                    {msg.cards?.products?.length > 0 && (
+                      <div className="w-full mt-2.5 grid gap-2.5">
+                        {msg.cards.products.map((p) => (
+                          <div key={p.id} className="paper-box p-3 flex gap-3 items-center">
+                            <img
+                              src={getProductImageSrc(p)}
+                              alt={p.name}
+                              width="56"
+                              height="64"
+                              className="w-14 h-16 object-cover bag-drawer-thumb shrink-0"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <Link
+                                to={p.url || `/product/${p.slug}`}
+                                onClick={() => setOpen(false)}
+                                className="font-display text-base leading-tight hover:underline block truncate"
+                              >
+                                {p.name}
+                              </Link>
+                              <p className="text-xs font-semibold text-[var(--emerald)] mt-0.5">
+                                {formatPrice(p.price)}
+                                {p.material ? <span className="font-normal ink-muted"> · {p.material}</span> : ''}
+                              </p>
+                              <div className="flex flex-wrap gap-2 mt-2">
+                                <button
+                                  type="button"
+                                  disabled={!p.inStock || addingId === p.id}
+                                  onClick={() => handleQuickAdd(p)}
+                                  className="plate-link-btn text-[10px]"
+                                >
+                                  {addingId === p.id ? 'Adding…' : p.inStock ? '+ Add to Bag' : 'Out of Stock'}
+                                </button>
+                                <Link
+                                  to={p.url || `/product/${p.slug}`}
+                                  onClick={() => setOpen(false)}
+                                  className="text-[11px] underline ink-soft self-center"
+                                >
+                                  Details
+                                </Link>
+                                {p.tryOnType && p.tryOnType !== 'none' && (
+                                  <Link
+                                    to={`/try-on?productId=${p.id}`}
+                                    onClick={() => setOpen(false)}
+                                    className="text-[11px] underline ink-brass self-center"
+                                  >
+                                    💎 Try On
+                                  </Link>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {msg.cards?.combos?.length > 0 && (
+                      <div className="w-full mt-2.5 grid gap-2">
+                        {msg.cards.combos.map((c) => (
+                          <Link
+                            key={c.id}
+                            to={c.url || '/combos'}
+                            onClick={() => setOpen(false)}
+                            className="paper-box p-3 flex items-center justify-between gap-3 hover:border-[var(--emerald)]"
+                          >
+                            <div className="min-w-0">
+                              <p className="font-display text-base truncate">{c.name}</p>
+                              <p className="text-xs text-[var(--emerald)] font-medium">
+                                {formatPrice(c.comboPrice)}
+                                {c.savings > 0 && (
+                                  <span className="ink-brass ml-1.5">· Save {formatPrice(c.savings)}</span>
+                                )}
+                              </p>
+                            </div>
+                            <span className="text-xs uppercase tracking-[0.14em] shrink-0">Suite →</span>
+                          </Link>
+                        ))}
+                      </div>
+                    )}
+
+                    {msg.cards?.order && (
+                      <div className="w-full mt-2.5 paper-box p-3.5 space-y-2 border-[var(--rose-gold)]">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-display text-lg">{msg.cards.order.orderNumber}</span>
+                          <span
+                            className={
+                              msg.cards.order.orderStatus === 'pending'
+                                ? 'catalogue-badge-brass'
+                                : 'catalogue-badge-green'
+                            }
+                          >
+                            {msg.cards.order.orderStatus === 'pending'
+                              ? '⏳ Awaiting Confirmation'
+                              : msg.cards.order.orderStatus.toUpperCase()}
+                          </span>
+                        </div>
+                        <p className="text-xs ink-soft">
+                          Total: <strong>{formatPrice(msg.cards.order.totalPrice)}</strong> ·{' '}
+                          {msg.cards.order.confirmationLabel}
+                          {msg.cards.order.trackingNumber
+                            ? ` · ${msg.cards.order.courier || 'Courier'} #${msg.cards.order.trackingNumber}`
+                            : ''}
+                        </p>
+                        <div className="flex flex-wrap gap-2 pt-1">
+                          <Link
+                            to={msg.cards.order.trackUrl || '/track-order'}
+                            onClick={() => setOpen(false)}
+                            className="plate-link-btn text-[10px]"
+                          >
+                            📦 Open Full Tracker
+                          </Link>
+                          {msg.cards.order.whatsappConfirmUrl && (
+                            <a
+                              href={msg.cards.order.whatsappConfirmUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="plate-link-btn text-[10px]"
+                            >
+                              💬 Confirm on WhatsApp
+                            </a>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {msg.cards?.supportTicket && (
+                      <div className="w-full mt-2.5 paper-box p-3.5 space-y-1.5 border-[var(--emerald)]">
+                        <p className="label-caps">Support Reference Logged</p>
+                        <p className="font-display text-lg">{msg.cards.supportTicket.reference}</p>
+                        <p className="text-xs ink-soft">{msg.cards.supportTicket.subject}</p>
+                        {msg.cards.supportTicket.whatsappEscalationUrl && (
+                          <a
+                            href={msg.cards.supportTicket.whatsappEscalationUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-block text-xs underline text-[var(--emerald)] pt-1"
+                          >
+                            💬 Continue directly on WhatsApp →
+                          </a>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                ))}
+
+                {sending && (
+                  <div className="flex items-start">
+                    <div className="agent-bubble agent-bubble--bot text-xs ink-muted">
+                      ✨ Auri is checking the AURENZA Atelier…
+                    </div>
+                  </div>
+                )}
+
+                {errorBanner && (
+                  <div role="alert" className="catalogue-alert-error text-xs space-y-2">
+                    <p>{errorBanner}</p>
+                    <div className="flex flex-wrap gap-3 pt-1">
+                      <Link to="/collections" onClick={() => setOpen(false)} className="underline font-medium">
+                        Collections
+                      </Link>
+                      <Link to="/track-order" onClick={() => setOpen(false)} className="underline font-medium">
+                        Track Order
+                      </Link>
+                      <Link to="/try-on" onClick={() => setOpen(false)} className="underline font-medium">
+                        Virtual Try-On
+                      </Link>
+                    </div>
+                  </div>
+                )}
+
+                <div ref={endRef} />
+              </div>
+
+              <form onSubmit={handleSubmit} className="p-4 border-t bag-drawer-foot space-y-2">
+                <div className="flex gap-2">
+                  <input
+                    ref={inputRef}
+                    type="text"
+                    value={input}
+                    onChange={(e) => setInput(e.target.value)}
+                    maxLength={1500}
+                    placeholder="Ask Auri about pieces, order #, sizing, or issues…"
+                    aria-label="Message Auri, AURENZA Atelier Concierge"
+                    className="flex-1 px-3.5 py-2.5 text-sm"
+                  />
+                  <button
+                    type="submit"
+                    disabled={sending || !input.trim()}
+                    className="btn-primary px-4 py-2.5 text-xs shrink-0"
+                  >
+                    {sending ? '…' : 'Send'}
+                  </button>
+                </div>
+                <p className="text-[11px] ink-muted text-center">
+                  All prices in PKR · Order lookup verified by order # &amp; contact
+                </p>
+              </form>
+            </motion.aside>
+          </>
+        )}
+      </AnimatePresence>
+    </>
+  );
+}

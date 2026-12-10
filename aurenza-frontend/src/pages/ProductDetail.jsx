@@ -13,6 +13,7 @@ import SizeGuideModal from '../components/SizeGuideModal';
 import { getProductGalleryImages } from '../utils/productImages';
 import { normalizeApiList } from '../utils/normalizeApiList';
 import { cachedFetch, getCachedSync } from '../utils/apiCache';
+import { openAtelierAgent } from '../utils/agentEvents';
 
 const RECENT_KEY = 'aurenza_recent_products';
 
@@ -547,7 +548,7 @@ const ProductDetail = () => {
           {product.tryOnType && product.tryOnType !== 'none' && (
             <Link
               to={`/try-on?productId=${product._id}`}
-              className="group flex items-center justify-between p-4 mb-8 paper-box"
+              className="group flex items-center justify-between p-4 mb-3 paper-box"
             >
               <span>
                 <span className="block font-display text-xl">Try this piece virtually</span>
@@ -560,6 +561,27 @@ const ProductDetail = () => {
               </span>
             </Link>
           )}
+
+          <button
+            type="button"
+            onClick={() =>
+              openAtelierAgent({
+                prompt: `Tell me full details, sizing, styling suggestions, and care tips for "${product.name}".`,
+                autoSend: true,
+              })
+            }
+            className="w-full text-left group flex items-center justify-between p-4 mb-8 paper-box cursor-pointer"
+          >
+            <span>
+              <span className="block font-display text-xl">✨ Ask Auri about this piece</span>
+              <span className="text-xs ink-muted">
+                Materials, sizing, styling pairings, and delivery estimates
+              </span>
+            </span>
+            <span className="transition-transform group-hover:translate-x-1 ink-brass">
+              →
+            </span>
+          </button>
 
           <div className="border-t hairline-rule">
             <Accordion title="Details & Craft" defaultOpen>

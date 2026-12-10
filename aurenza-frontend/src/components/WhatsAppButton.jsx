@@ -1,7 +1,7 @@
 import { useStoreConfig } from '../context/StoreConfigContext';
 import { formatWhatsappHref } from '../utils/storeConfigHelpers';
 
-const WhatsAppButton = () => {
+const WhatsAppButton = ({ offsetClass = '' }) => {
   const { config } = useStoreConfig();
   const href = formatWhatsappHref(
     config?.studioWhatsapp,
@@ -13,7 +13,7 @@ const WhatsAppButton = () => {
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      className="atelier-float-whatsapp"
+      className={`atelier-float-whatsapp ${offsetClass}`.trim()}
       aria-label="Message AURENZA concierge on WhatsApp"
     >
       <span aria-hidden="true">💬</span>

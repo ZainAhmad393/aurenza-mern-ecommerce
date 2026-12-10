@@ -4,6 +4,7 @@ import { motion, MotionConfig } from 'framer-motion';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import WhatsAppButton from './components/WhatsAppButton';
+import AtelierAgentDrawer from './components/AtelierAgentDrawer';
 import ProtectedRoute from './components/ProtectedRoute';
 import AdminRoute from './components/AdminRoute';
 import PageLoader from './components/PageLoader';
@@ -48,6 +49,11 @@ const RouteLoader = () => (
 function App() {
   const location = useLocation();
   const isAdminRoute = location.pathname.startsWith('/admin');
+  const mobileFloatClass = location.pathname.startsWith('/product/')
+    ? 'is-above-pdp'
+    : location.pathname === '/build-your-bundle'
+      ? 'is-above-bundle'
+      : '';
 
   return (
     <MotionConfig reducedMotion="user">
@@ -98,7 +104,8 @@ function App() {
         </motion.div>
       </Suspense>
       {!isAdminRoute && <Footer />}
-      {!isAdminRoute && <WhatsAppButton />}
+      {!isAdminRoute && <AtelierAgentDrawer offsetClass={mobileFloatClass} />}
+      {!isAdminRoute && <WhatsAppButton offsetClass={mobileFloatClass} />}
     </MotionConfig>
   );
 }
