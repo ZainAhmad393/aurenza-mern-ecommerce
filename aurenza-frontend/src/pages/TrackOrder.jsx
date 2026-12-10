@@ -1,20 +1,37 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import api from '../api/axios';
 import { useCurrency } from '../context/CurrencyContext';
+import { useStoreConfig } from '../context/StoreConfigContext';
 import { getGuestOrderReceipts, saveGuestOrderReceipt } from '../utils/guestOrders';
 import { Page, PageHeader } from '../components/ui/Primitives';
 
-const STEPS = ['pending', 'confirmed', 'processing', 'shipped', 'delivered'];
+const STEPS = [
+  { key: 'pending', label: 'Awaiting Confirm' },
+  { key: 'confirmed', label: 'Confirmed' },
+  { key: 'processing', label: 'Crafting' },
+  { key: 'shipped', label: 'Shipped' },
+  { key: 'delivered', label: 'Delivered' },
+];
+
+const CHANNEL_LABELS = {
+  email_button: '✓ Confirmed via Email Link',
+  whatsapp: '💬 Confirmed via WhatsApp',
+  admin_manual: '✓ Confirmed by Studio',
+  customer_account: '✓ Confirmed in Account',
+};
 
 export default function TrackOrder() {
   const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
   const { formatPrice } = useCurrency();
+  const { config } = useStoreConfig();
   const [orderNumber, setOrderNumber] = useState(() => searchParams.get('order') || '');
   const [contact, setContact] = useState(() => searchParams.get('contact') || searchParams.get('email') || '');
   const [order, setOrder] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [confirmingToken, setConfirmingToken] = useState(false);
   const [error, setError] = useState('');
   const [recentOrders, setRecentOrders] = useState(() => getGuestOrderReceipts());
 
@@ -51,12 +68,52 @@ export default function TrackOrder() {
   useEffect(() => {
     const qOrder = searchParams.get('order');
     const qContact = searchParams.get('contact') || searchParams.get('email');
+    const qToken = searchParams.get('confirmToken');
+
+    if (qOrder && qToken) {
+      const cleanOrder = qOrder.toUpperCase();
+      setOrderNumber(cleanOrder);
+      if (qContact) setContact(qContact);
+      setConfirmingToken(true);
+      setError('');
+
+      api
+        .post('/orders/confirm', { orderNumber: cleanOrder, token: qToken, channel: 'email_button' })
+        .then(({ data }) => {
+          if (data?.order) {
+            setOrder(data.order);
+            if (qContact) {
+              saveGuestOrderReceipt(data.order, qContact);
+              setRecentOrders(getGuestOrderReceipts());
+            }
+            toast.success(
+              data.alreadyConfirmed
+                ? `Order ${cleanOrder} is already confirmed.`
+                : `Order ${cleanOrder} confirmed! Our atelier has queued it.`
+            );
+          }
+          const nextParams = new URLSearchParams(searchParams);
+          nextParams.delete('confirmToken');
+          navigate(`/track-order?${nextParams.toString()}`, { replace: true });
+        })
+        .catch((err) => {
+          setError(
+            err.response?.data?.message ||
+              err.userMessage ||
+              'Could not verify confirmation link.'
+          );
+          if (qContact) lookupOrder(cleanOrder, qContact, true);
+        })
+        .finally(() => setConfirmingToken(false));
+      return;
+    }
+
     if (qOrder && qContact) {
       setOrderNumber(qOrder.toUpperCase());
       setContact(qContact);
       lookupOrder(qOrder, qContact, true);
     }
-  }, [searchParams, lookupOrder]);
+  }, [searchParams, lookupOrder, navigate]);
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -79,14 +136,23 @@ export default function TrackOrder() {
     }
   };
 
-  const currentStepIndex = order ? STEPS.indexOf(order.orderStatus) : -1;
+  const currentStepIndex = order ? STEPS.findIndex((s) => s.key === order.orderStatus) : -1;
+  const studioWaDigits = String(config?.studioWhatsapp || '+923413651855').replace(/\D+/g, '');
+  const whatsappConfirmUrl =
+    order && studioWaDigits
+      ? `https://wa.me/${studioWaDigits}?text=${encodeURIComponent(
+          `Assalam-o-Alaikum AURENZA! Please CONFIRM my order ${order.orderNumber} (${formatPrice(
+            order.totalPrice
+          )}) placed under ${order.shippingAddress?.fullName || contact}.`
+        )}`
+      : '';
 
   return (
     <Page narrow>
       <PageHeader
         eyebrow="📦 Dispatch Ledger"
         title="Track Your Order"
-        text="Check real-time dispatch progress using your order number and email or phone — no account required."
+        text="Check real-time dispatch progress and confirm pending orders using your order number and email or phone."
       />
 
       {recentOrders.length > 0 && (
@@ -154,8 +220,8 @@ export default function TrackOrder() {
             Preview sample order (AUR-260301-DEMO)
           </button>
 
-          <button type="submit" disabled={loading} className="btn-primary w-full sm:w-auto">
-            {loading ? 'Searching…' : '📦 Track Order'}
+          <button type="submit" disabled={loading || confirmingToken} className="btn-primary w-full sm:w-auto">
+            {confirmingToken ? 'Confirming Order…' : loading ? 'Searching…' : '📦 Track Order'}
           </button>
         </div>
       </form>
@@ -170,7 +236,14 @@ export default function TrackOrder() {
         <div className="paper-box p-6 md:p-8 space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b hairline-rule">
             <div>
-              <span className="label-caps">Verified Ledger Entry</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="label-caps">Verified Ledger Entry</span>
+                {order.orderStatus === 'pending' ? (
+                  <span className="catalogue-badge-brass">⏳ Awaiting Customer Confirmation</span>
+                ) : CHANNEL_LABELS[order.confirmationChannel] ? (
+                  <span className="catalogue-badge-green">{CHANNEL_LABELS[order.confirmationChannel]}</span>
+                ) : null}
+              </div>
               <div className="flex items-center gap-3 mt-1">
                 <h2 className="text-2xl font-display">{order.orderNumber}</h2>
                 <button
@@ -195,6 +268,27 @@ export default function TrackOrder() {
             </div>
           </div>
 
+          {order.orderStatus === 'pending' && (
+            <div className="p-4 rounded-lg bg-[var(--blush)] border border-[var(--rose-gold)] flex flex-wrap items-center justify-between gap-4">
+              <div className="space-y-1">
+                <p className="font-display text-lg text-[var(--emerald)]">Action Required: Confirm Your Order</p>
+                <p className="text-xs ink-soft leading-relaxed max-w-xl">
+                  We have sent a <strong>Confirm My Order</strong> button to your email. You can also confirm right now via our concierge WhatsApp, or wait for manual confirmation by our team.
+                </p>
+              </div>
+              {whatsappConfirmUrl && (
+                <a
+                  href={whatsappConfirmUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn-primary text-xs px-4 py-2.5 shrink-0"
+                >
+                  💬 Confirm on WhatsApp
+                </a>
+              )}
+            </div>
+          )}
+
           <div>
             <p className="label-caps mb-3">Delivery Timeline</p>
             {order.orderStatus === 'cancelled' ? (
@@ -211,7 +305,7 @@ export default function TrackOrder() {
                   const isDone = currentStepIndex >= idx;
                   const isCurrent = currentStepIndex === idx;
                   return (
-                    <div key={step} className="flex flex-col items-center">
+                    <div key={step.key} className="flex flex-col items-center">
                       <div
                         className="track-dot mb-1.5"
                         data-done={isDone}
@@ -219,8 +313,8 @@ export default function TrackOrder() {
                       >
                         {isDone ? '✓' : idx + 1}
                       </div>
-                      <span className={`capitalize ${isDone ? 'font-medium' : 'ink-muted'}`}>
-                        {step}
+                      <span className={isDone ? 'font-medium' : 'ink-muted'}>
+                        {step.label}
                       </span>
                     </div>
                   );

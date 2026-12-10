@@ -177,7 +177,7 @@ const Checkout = () => {
       const trackingContact = user?.email || cleanEmail || cleanPhone;
       saveGuestOrderReceipt(order, trackingContact);
       resetGiftOptions();
-      toast.success(`Order ${order.orderNumber} confirmed!`);
+      toast.success(`Order ${order.orderNumber} placed — confirm via email or WhatsApp!`);
 
       if (user) {
         navigate('/orders');
@@ -212,7 +212,7 @@ const Checkout = () => {
       {!user && (
         <div className="paper-box px-5 py-3.5 mb-7 flex flex-wrap items-center justify-between gap-3 text-sm">
           <span className="ink-soft">
-            ✨ <strong>Guest Checkout Active</strong> — No sign-in required. Instant tracking link generated upon confirmation.
+            ✨ <strong>Guest Checkout Active</strong> — No sign-in required. Email &amp; WhatsApp confirmation link sent upon placement.
           </span>
           <Link to="/login" className="text-xs uppercase tracking-[0.14em] font-semibold text-[var(--emerald)] hover:underline">
             Have an account? Sign in →
@@ -557,7 +557,7 @@ const Checkout = () => {
             disabled={placing}
             className="btn-primary w-full"
           >
-            {placing ? 'Confirming Order…' : '🔒 Place Order →'}
+            {placing ? 'Placing Order…' : '🔒 Place Order →'}
           </button>
         </aside>
       </div>

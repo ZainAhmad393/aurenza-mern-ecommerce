@@ -7,17 +7,25 @@ import { useCart } from '../context/CartContext';
 import { useCurrency } from '../context/CurrencyContext';
 import {
   initTryOnModels,
+  initTryOnVideoModels,
   detectFaceLandmarks,
   detectHandLandmarks,
+  detectVideoLandmarks,
   createJewelryCutoutCanvas,
   drawFittedPiece,
   computeEarringPlacements,
   computeNecklacePlacement,
   computeRingPlacement,
   computeBraceletPlacement,
+  smoothLandmarks,
 } from '../utils/tryOnEngine';
 import { Page, PageHeader, EASE } from '../components/ui/Primitives';
-import { getProductImageSrc, TRYON_MODEL_PORTRAIT, TRYON_MODEL_HAND } from '../utils/productImages';
+import {
+  getProductImageSrc,
+  resolveTryOnOverlaySrc,
+  TRYON_MODEL_PORTRAIT,
+  TRYON_MODEL_HAND,
+} from '../utils/productImages';
 import { normalizeApiList } from '../utils/normalizeApiList';
 
 const DEFAULT_MODELS = [
@@ -74,7 +82,7 @@ const VirtualTryOn = () => {
 
   const [products, setProducts] = useState([]);
   const [activeProduct, setActiveProduct] = useState(null);
-  const [layeredItems, setLayeredItems] = useState([]); // Array of { product, adjust }
+  const [layeredItems, setLayeredItems] = useState([]);
   const [filter, setFilter] = useState('');
 
   const [sourcePresetId, setSourcePresetId] = useState('studio-portrait');
@@ -86,11 +94,16 @@ const VirtualTryOn = () => {
   const [resultReady, setResultReady] = useState(false);
   const [showOriginal, setShowOriginal] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
+  const [liveArReady, setLiveArReady] = useState(false);
 
   const imgRef = useRef(null);
   const canvasRef = useRef(null);
+  const liveCanvasRef = useRef(null);
   const videoRef = useRef(null);
   const streamRef = useRef(null);
+  const liveRafRef = useRef(null);
+  const smoothFaceRef = useRef(null);
+  const smoothHandRef = useRef(null);
   const objectUrlRef = useRef(null);
   const dragRef = useRef(null);
   const landmarkCacheRef = useRef({ key: '', face: null, hand: null });
@@ -101,6 +114,7 @@ const VirtualTryOn = () => {
       setModelsState({ calibrating: false, fallbackOnly: Boolean(res?.fallbackOnly) });
     });
     return () => {
+      if (liveRafRef.current) cancelAnimationFrame(liveRafRef.current);
       if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
       if (streamRef.current) {
         streamRef.current.getTracks().forEach((t) => t.stop());
@@ -139,11 +153,32 @@ const VirtualTryOn = () => {
   }, [productId]);
 
   const stopCamera = useCallback(() => {
+    if (liveRafRef.current) {
+      cancelAnimationFrame(liveRafRef.current);
+      liveRafRef.current = null;
+    }
+    smoothFaceRef.current = null;
+    smoothHandRef.current = null;
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
     }
+    setLiveArReady(false);
     setCameraOpen(false);
+  }, []);
+
+  const ensureCutout = useCallback(async (piece, cfg) => {
+    const overlaySrc = resolveTryOnOverlaySrc(piece);
+    let rawImg = overlayCacheRef.current.get(overlaySrc);
+    if (!rawImg) {
+      rawImg = await loadImage(overlaySrc);
+      overlayCacheRef.current.set(overlaySrc, rawImg);
+    }
+    return createJewelryCutoutCanvas(rawImg, {
+      tolerance: cfg.tolerance,
+      removeBg: cfg.removeBg,
+      clearInteriorHoles: piece.tryOnType === 'ring' || piece.tryOnType === 'bracelet',
+    });
   }, []);
 
   const startCamera = async () => {
@@ -156,6 +191,9 @@ const VirtualTryOn = () => {
       });
       streamRef.current = stream;
       setCameraOpen(true);
+      initTryOnVideoModels().then((res) => {
+        setLiveArReady(Boolean(res?.ready));
+      });
       requestAnimationFrame(() => {
         if (videoRef.current) videoRef.current.srcObject = stream;
       });
@@ -164,13 +202,115 @@ const VirtualTryOn = () => {
     }
   };
 
+  // Real-time live AR camera render loop with smooth landmark filtering
+  useEffect(() => {
+    if (!cameraOpen) return undefined;
+    let active = true;
+    let preparedCutouts = [];
+
+    const prepareAll = async () => {
+      const itemsToRender = [
+        ...layeredItems,
+        ...(activeProduct ? [{ product: activeProduct, adjust }] : []),
+      ];
+      const next = [];
+      for (const entry of itemsToRender) {
+        try {
+          const cutout = await ensureCutout(entry.product, entry.adjust);
+          next.push({ product: entry.product, adjust: entry.adjust, cutout });
+        } catch {
+          // ignore unloadable overlay
+        }
+      }
+      if (active) preparedCutouts = next;
+    };
+    prepareAll();
+
+    const loop = (now) => {
+      if (!active) return;
+      const video = videoRef.current;
+      const canvas = liveCanvasRef.current;
+      if (video && canvas && video.readyState >= 2 && video.videoWidth > 0) {
+        const w = video.videoWidth;
+        const h = video.videoHeight;
+        if (canvas.width !== w || canvas.height !== h) {
+          canvas.width = w;
+          canvas.height = h;
+        }
+        const ctx = canvas.getContext('2d');
+        ctx.save();
+        // Mirror webcam feed like a real dressing mirror
+        ctx.translate(w, 0);
+        ctx.scale(-1, 1);
+        ctx.drawImage(video, 0, 0, w, h);
+        ctx.restore();
+
+        const needsFace = preparedCutouts.some(
+          (i) => i.product.tryOnType === 'earrings' || i.product.tryOnType === 'necklace'
+        );
+        const needsHand = preparedCutouts.some(
+          (i) => i.product.tryOnType === 'ring' || i.product.tryOnType === 'bracelet'
+        );
+
+        const raw = detectVideoLandmarks(video, now, { needFace: needsFace, needHand: needsHand });
+        if (raw.face) {
+          // Flip X to align with mirrored display
+          const mirroredFace = raw.face.map((p) => ({ x: 1 - p.x, y: p.y, z: p.z || 0 }));
+          smoothFaceRef.current = smoothLandmarks(smoothFaceRef.current, mirroredFace, 0.42);
+        }
+        if (raw.hand) {
+          const mirroredHand = raw.hand.map((p) => ({ x: 1 - p.x, y: p.y, z: p.z || 0 }));
+          smoothHandRef.current = smoothLandmarks(smoothHandRef.current, mirroredHand, 0.45);
+        }
+
+        for (const entry of preparedCutouts) {
+          const cfg = entry.adjust;
+          const opts = {
+            scale: cfg.scale,
+            offsetX: cfg.offsetX,
+            offsetY: cfg.offsetY,
+            extraRotationDeg: cfg.rotationDeg,
+            earSide: cfg.earSide,
+          };
+          const t = entry.product.tryOnType;
+          if (t === 'earrings' && smoothFaceRef.current) {
+            const earRes = computeEarringPlacements(smoothFaceRef.current, w, h, opts);
+            earRes?.placements?.forEach((pl) => drawFittedPiece(ctx, entry.cutout, pl, 'earrings'));
+          } else if (t === 'necklace' && smoothFaceRef.current) {
+            const neckPl = computeNecklacePlacement(smoothFaceRef.current, w, h, opts);
+            drawFittedPiece(ctx, entry.cutout, neckPl, 'necklace');
+          } else if (t === 'ring' && smoothHandRef.current) {
+            const ringPl = computeRingPlacement(smoothHandRef.current, w, h, cfg.finger, opts);
+            drawFittedPiece(ctx, entry.cutout, ringPl, 'ring');
+          } else if (t === 'bracelet' && smoothHandRef.current) {
+            const wristPl = computeBraceletPlacement(smoothHandRef.current, w, h, opts);
+            drawFittedPiece(ctx, entry.cutout, wristPl, 'bracelet');
+          }
+        }
+      }
+      liveRafRef.current = requestAnimationFrame(loop);
+    };
+
+    liveRafRef.current = requestAnimationFrame(loop);
+    return () => {
+      active = false;
+      if (liveRafRef.current) {
+        cancelAnimationFrame(liveRafRef.current);
+        liveRafRef.current = null;
+      }
+    };
+  }, [cameraOpen, activeProduct, adjust, layeredItems, ensureCutout]);
+
   const captureCameraFrame = () => {
     const video = videoRef.current;
     if (!video || !video.videoWidth) return;
     const temp = document.createElement('canvas');
     temp.width = video.videoWidth;
     temp.height = video.videoHeight;
-    temp.getContext('2d').drawImage(video, 0, 0);
+    const tCtx = temp.getContext('2d');
+    tCtx.translate(temp.width, 0);
+    tCtx.scale(-1, 1);
+    tCtx.drawImage(video, 0, 0);
     const dataUrl = temp.toDataURL('image/jpeg', 0.92);
     stopCamera();
     landmarkCacheRef.current = { key: '', face: null, hand: null };
@@ -209,7 +349,6 @@ const VirtualTryOn = () => {
       removeBg: prev.removeBg,
       tolerance: prev.tolerance,
     }));
-    // Automatically switch to matching Studio model when using curated models
     if (sourcePresetId) {
       const needsHand = p.tryOnType === 'ring' || p.tryOnType === 'bracelet';
       const targetPreset = needsHand ? DEFAULT_MODELS[1] : DEFAULT_MODELS[0];
@@ -222,6 +361,7 @@ const VirtualTryOn = () => {
   };
 
   const renderComposite = useCallback(async () => {
+    if (cameraOpen) return;
     const itemsToRender = [
       ...layeredItems,
       ...(activeProduct ? [{ product: activeProduct, adjust }] : []),
@@ -261,7 +401,6 @@ const VirtualTryOn = () => {
       ctx.clearRect(0, 0, w, h);
       ctx.drawImage(img, 0, 0, w, h);
 
-      // Detect or reuse cached landmarks for the current source image
       const cacheKey = `${sourceImage}::${modelsState.calibrating ? 'cal' : 'rdy'}`;
       if (landmarkCacheRef.current.key !== cacheKey) {
         landmarkCacheRef.current = {
@@ -279,19 +418,7 @@ const VirtualTryOn = () => {
       for (const entry of itemsToRender) {
         const piece = entry.product;
         const cfg = entry.adjust;
-        const overlaySrc = piece.tryOnImage || getProductImageSrc(piece);
-
-        let rawImg = overlayCacheRef.current.get(overlaySrc);
-        if (!rawImg) {
-          rawImg = await loadImage(overlaySrc);
-          overlayCacheRef.current.set(overlaySrc, rawImg);
-        }
-
-        const cutout = createJewelryCutoutCanvas(rawImg, {
-          tolerance: cfg.tolerance,
-          removeBg: cfg.removeBg,
-          clearInteriorHoles: piece.tryOnType === 'ring' || piece.tryOnType === 'bracelet',
-        });
+        const cutout = await ensureCutout(piece, cfg);
 
         const opts = {
           scale: cfg.scale,
@@ -317,14 +444,14 @@ const VirtualTryOn = () => {
           drawFittedPiece(ctx, cutout, neckPl, 'necklace');
         } else if (piece.tryOnType === 'ring') {
           if (!handData?.landmarks) {
-            missingLandmarkMsg = 'No hand detected in this portrait. Switch to Studio Hand & Wrist or upload a clear hand photo.';
+            missingLandmarkMsg = 'No hand detected in this portrait. Switch to Hand & Wrist or upload a clear hand photo.';
             continue;
           }
           const ringPl = computeRingPlacement(handData.landmarks, w, h, cfg.finger, opts);
           drawFittedPiece(ctx, cutout, ringPl, 'ring');
         } else if (piece.tryOnType === 'bracelet') {
           if (!handData?.landmarks) {
-            missingLandmarkMsg = 'No wrist detected. Switch to Studio Hand & Wrist or upload a clear photo showing your wrist.';
+            missingLandmarkMsg = 'No wrist detected. Switch to Hand & Wrist or upload a clear photo showing your wrist.';
             continue;
           }
           const wristPl = computeBraceletPlacement(handData.landmarks, w, h, opts);
@@ -341,18 +468,16 @@ const VirtualTryOn = () => {
     } finally {
       setProcessing(false);
     }
-  }, [activeProduct, adjust, layeredItems, modelsState.calibrating, sourceImage, sourcePresetId]);
+  }, [activeProduct, adjust, layeredItems, modelsState.calibrating, sourceImage, sourcePresetId, cameraOpen, ensureCutout]);
 
-  // Auto-render live whenever piece, pose, or fitting sliders change
   useEffect(() => {
-    if (!activeProduct) return;
+    if (!activeProduct || cameraOpen) return undefined;
     const id = requestAnimationFrame(() => {
       renderComposite();
     });
     return () => cancelAnimationFrame(id);
-  }, [activeProduct, adjust, layeredItems, sourceImage, modelsState.calibrating, renderComposite]);
+  }, [activeProduct, adjust, layeredItems, sourceImage, modelsState.calibrating, cameraOpen, renderComposite]);
 
-  // Interactive direct drag on canvas to nudge active piece cleanly in image pixel space
   const handleCanvasPointerDown = (e) => {
     if (!resultReady || showOriginal || !canvasRef.current) return;
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -403,8 +528,9 @@ const VirtualTryOn = () => {
 
   const download = () => {
     try {
+      const targetCanvas = cameraOpen ? liveCanvasRef.current : canvasRef.current;
       const a = document.createElement('a');
-      a.href = canvasRef.current.toDataURL('image/png');
+      a.href = targetCanvas.toDataURL('image/png');
       a.download = `aurenza-try-on-${activeProduct?.slug || 'look'}.png`;
       a.click();
     } catch {
@@ -422,9 +548,9 @@ const VirtualTryOn = () => {
   return (
     <Page narrow>
       <PageHeader
-        eyebrow="Anatomical Fitting Mirror"
+        eyebrow="Real-Time Anatomical Mirror"
         title="Virtual Try-On Studio"
-        text="Rings align to your finger, bangles curve smoothly around the wrist, and earrings lock to the earlobe with background-free studio cutouts. Drag directly on the photo to fine-tune."
+        text="Rings curve cylindrically around the finger, necklaces drape smoothly along the collarbone, and Live AR tracks your face and hand in real time."
       />
 
       <div className="grid lg:grid-cols-2 gap-8 lg:gap-12 items-start">
@@ -437,14 +563,23 @@ const VirtualTryOn = () => {
                   autoPlay
                   playsInline
                   muted
-                  className="w-full h-full object-cover"
+                  className="sr-only"
                 />
+                <canvas
+                  ref={liveCanvasRef}
+                  className="w-full h-full object-cover block"
+                />
+                <div className="absolute top-3 left-3 flex gap-2">
+                  <span className="text-[11px] uppercase tracking-[0.14em] px-3 py-1 rounded-full bg-[var(--emerald)] text-[var(--ivory)]">
+                    {liveArReady ? '● Live AR Active' : 'Initializing Live AR…'}
+                  </span>
+                </div>
                 <div className="absolute bottom-4 inset-x-4 flex justify-center gap-3">
                   <button type="button" onClick={captureCameraFrame} className="btn-primary">
-                    📸 Capture Pose
+                    📸 Snap &amp; Fine-Tune
                   </button>
                   <button type="button" onClick={stopCamera} className="btn-outline bg-[var(--ivory)]">
-                    Cancel
+                    Close Camera
                   </button>
                 </div>
               </div>
@@ -520,17 +655,17 @@ const VirtualTryOn = () => {
                 type="button"
                 key={m.id}
                 onClick={() => selectPresetModel(m)}
-                className={sourcePresetId === m.id ? 'btn-primary text-xs px-3.5 py-2' : 'btn-outline text-xs px-3.5 py-2'}
+                className={sourcePresetId === m.id && !cameraOpen ? 'btn-primary text-xs px-3.5 py-2' : 'btn-outline text-xs px-3.5 py-2'}
               >
                 {m.label}
               </button>
             ))}
             <button
               type="button"
-              onClick={startCamera}
-              className="btn-outline text-xs px-3.5 py-2"
+              onClick={cameraOpen ? stopCamera : startCamera}
+              className={cameraOpen ? 'btn-primary text-xs px-3.5 py-2' : 'btn-outline text-xs px-3.5 py-2'}
             >
-              📸 Camera
+              {cameraOpen ? '⏹ Stop Live AR' : '📹 Live AR Camera'}
             </button>
             <label className="btn-outline cursor-pointer inline-flex items-center gap-1.5 text-xs px-3.5 py-2">
               📤 Upload Photo
@@ -768,7 +903,7 @@ const VirtualTryOn = () => {
             <button
               type="button"
               onClick={download}
-              disabled={!resultReady}
+              disabled={!resultReady && !cameraOpen}
               className="btn-outline"
             >
               💾 Save Look
@@ -776,7 +911,7 @@ const VirtualTryOn = () => {
             <button
               type="button"
               onClick={renderComposite}
-              disabled={processing || !activeProduct}
+              disabled={processing || !activeProduct || cameraOpen}
               className="btn-outline"
             >
               {processing ? 'Fitting…' : '✨ Refit'}

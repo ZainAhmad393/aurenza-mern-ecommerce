@@ -24,6 +24,13 @@ const {
   queryOfflineOrders,
   findOfflineOrderByIdOrNumber,
 } = require('../utils/offlineCatalog');
+const {
+  createOrderConfirmToken,
+  verifyOrderConfirmToken,
+  timingSafeMatch,
+  parseWhatsappConfirmMessage,
+  normalizeConfirmationChannel,
+} = require('../utils/orderConfirmTokens');
 
 async function calculateCoupon(code, subtotal, userId, items = []) {
   if (!code) return { code: undefined, discount: 0, coupon: null };
@@ -74,13 +81,23 @@ const generateOrderNumber = () => `AUR-${Date.now().toString().slice(-6)}-${uuid
 const allowedPayments = ['bank_transfer', 'cod'];
 
 function dispatchOrderPlacedSideEffects({ order, customerEmail, customerName, storeConfig }) {
+  const clientBase = String(process.env.CLIENT_URL || 'http://localhost:3000').replace(/\/$/, '');
+  const contactForToken = customerEmail || order.shippingAddress?.phone || order.guestInfo?.phone || '';
+  const confirmToken = createOrderConfirmToken({
+    orderNumber: order.orderNumber,
+    contact: contactForToken,
+  });
+  const confirmUrl = `${clientBase}/track-order?order=${encodeURIComponent(order.orderNumber)}${
+    contactForToken ? `&contact=${encodeURIComponent(contactForToken)}` : ''
+  }&confirmToken=${encodeURIComponent(confirmToken)}`;
+
   if (storeConfig?.emailOrderAlertsEnabled !== false && customerEmail) {
     Promise.resolve(
       sendEmail({
         to: customerEmail,
-        subject: `Order Received — ${order.orderNumber} (PKR)`,
+        subject: `Please Confirm Order — ${order.orderNumber} (PKR)`,
         type: 'order_confirmation',
-        html: buildOrderConfirmationEmail({ order, customerName, storeConfig }),
+        html: buildOrderConfirmationEmail({ order, customerName, storeConfig, confirmUrl }),
       })
     ).catch(() => {});
   }
@@ -88,8 +105,8 @@ function dispatchOrderPlacedSideEffects({ order, customerEmail, customerName, st
   Promise.resolve(
     createNotificationSafe({
       audience: 'admin',
-      title: `New PKR Order ${order.orderNumber}`,
-      message: `${customerName || 'Guest'} placed an order for Rs. ${Number(order.totalPrice || 0).toLocaleString('en-PK')} (${order.paymentMethod === 'bank_transfer' ? 'Bank Transfer' : 'COD'}).`,
+      title: `New PKR Order ${order.orderNumber} (Pending Confirmation)`,
+      message: `${customerName || 'Guest'} placed an order for Rs. ${Number(order.totalPrice || 0).toLocaleString('en-PK')} (${order.paymentMethod === 'bank_transfer' ? 'Bank Transfer' : 'COD'}) — awaiting email/WhatsApp/admin confirmation.`,
       type: 'order',
       link: '/admin/orders',
     })
@@ -103,7 +120,7 @@ function dispatchOrderPlacedSideEffects({ order, customerEmail, customerName, st
         type: 'admin_alert',
         html: buildAdminAlertEmail({
           title: `New Order Received (${order.orderNumber})`,
-          message: `A customer placed a ${order.paymentMethod === 'bank_transfer' ? 'Bank Transfer' : 'Cash on Delivery'} order in PKR.`,
+          message: `A customer placed a ${order.paymentMethod === 'bank_transfer' ? 'Bank Transfer' : 'Cash on Delivery'} order in PKR (currently awaiting confirmation).`,
           orderNumber: order.orderNumber,
           customerName,
           totalPrice: order.totalPrice,
@@ -559,7 +576,13 @@ const updateOrderStatus = asyncHandler(async (req, res) => {
     if (nextStatus && nextStatus !== offlineOrder.orderStatus && !(transitions[offlineOrder.orderStatus] || []).includes(nextStatus)) {
       return res.status(400).json({ success: false, message: `Invalid order status transition: ${offlineOrder.orderStatus} → ${nextStatus}.` });
     }
-    if (nextStatus) offlineOrder.orderStatus = nextStatus;
+    if (nextStatus) {
+      offlineOrder.orderStatus = nextStatus;
+      if (nextStatus === 'confirmed' && oldStatus === 'pending') {
+        offlineOrder.confirmationChannel = normalizeConfirmationChannel(req.body?.confirmationChannel, 'admin_manual');
+        offlineOrder.confirmedAt = offlineOrder.confirmedAt || new Date().toISOString();
+      }
+    }
     if (typeof req.body?.courier === 'string') offlineOrder.courier = req.body.courier.trim().slice(0, 80);
     if (typeof req.body?.trackingNumber === 'string') offlineOrder.trackingNumber = req.body.trackingNumber.trim().slice(0, 100);
     if (offlineOrder.orderStatus === 'shipped' && !offlineOrder.shippedAt) offlineOrder.shippedAt = new Date().toISOString();
@@ -573,7 +596,7 @@ const updateOrderStatus = asyncHandler(async (req, res) => {
         action: 'order.status',
         resourceType: 'Order',
         resourceId: String(offlineOrder._id),
-        summary: `Order ${offlineOrder.orderNumber} changed from ${oldStatus} to ${offlineOrder.orderStatus}`,
+        summary: `Order ${offlineOrder.orderNumber} changed from ${oldStatus} to ${offlineOrder.orderStatus}${offlineOrder.orderStatus === 'confirmed' ? ` (${offlineOrder.confirmationChannel})` : ''}`,
         ip: req.ip,
       });
       if (offlineOrder.guestInfo?.email) {
@@ -605,7 +628,13 @@ const updateOrderStatus = asyncHandler(async (req, res) => {
   }
 
   const oldStatus = order.orderStatus;
-  if (nextStatus) order.orderStatus = nextStatus;
+  if (nextStatus) {
+    order.orderStatus = nextStatus;
+    if (nextStatus === 'confirmed' && oldStatus === 'pending') {
+      order.confirmationChannel = normalizeConfirmationChannel(req.body?.confirmationChannel, 'admin_manual');
+      order.confirmedAt = order.confirmedAt || new Date();
+    }
+  }
   if (typeof req.body?.courier === 'string') {
     order.courier = req.body.courier.trim().slice(0, 80);
   }
@@ -739,7 +768,7 @@ const trackOrder = asyncHandler(async (req, res) => {
   }
 
   const order = await Order.findOne({ orderNumber, $or: orConditions })
-    .select('orderNumber orderStatus paymentStatus paymentMethod items shippingAddress itemsPrice shippingPrice discountAmount totalPrice giftPackaging hideGiftPrice courier trackingNumber shippedAt createdAt deliveredAt returnRequested returnedAt refundedAt')
+    .select('orderNumber orderStatus confirmationChannel confirmedAt paymentStatus paymentMethod items shippingAddress itemsPrice shippingPrice discountAmount totalPrice giftPackaging hideGiftPrice courier trackingNumber shippedAt createdAt deliveredAt returnRequested returnedAt refundedAt')
     .lean();
 
   if (!order) {
@@ -750,6 +779,158 @@ const trackOrder = asyncHandler(async (req, res) => {
   }
 
   res.json({ success: true, order });
+});
+
+async function applyOrderConfirmation({ order, channel, ip, actor = null, actorRole = 'customer', isOffline = false }) {
+  if (['cancelled', 'returned'].includes(order.orderStatus)) {
+    throw Object.assign(new Error(`Order ${order.orderNumber} is already ${order.orderStatus} and cannot be confirmed.`), { status: 400 });
+  }
+
+  if (order.orderStatus !== 'pending') {
+    return { order, alreadyConfirmed: true };
+  }
+
+  const cleanChannel = normalizeConfirmationChannel(channel, 'email_button');
+  order.orderStatus = 'confirmed';
+  order.confirmationChannel = cleanChannel;
+  order.confirmedAt = isOffline ? new Date().toISOString() : new Date();
+
+  if (!isOffline) {
+    await order.save();
+    await AuditLog.create({
+      actor: actor || order.user?._id || undefined,
+      actorRole,
+      action: 'order.confirm',
+      resourceType: 'Order',
+      resourceId: String(order._id),
+      summary: `Order ${order.orderNumber} confirmed via ${cleanChannel}`,
+      ip,
+    }).catch(() => {});
+  } else {
+    await recordAuditSafe({
+      actor: actor || 'customer',
+      actorRole,
+      action: 'order.confirm',
+      resourceType: 'Order',
+      resourceId: String(order._id),
+      summary: `Order ${order.orderNumber} confirmed via ${cleanChannel}`,
+      ip,
+    });
+  }
+
+  await createNotificationSafe({
+    audience: 'admin',
+    title: `Order Confirmed — ${order.orderNumber}`,
+    message: `Customer confirmed order ${order.orderNumber} via ${cleanChannel.replace('_', ' ')} (Rs. ${Number(order.totalPrice || 0).toLocaleString('en-PK')}).`,
+    type: 'order',
+    link: '/admin/orders',
+  });
+
+  const recipient = order.user?.email || order.guestInfo?.email;
+  const recipientName = order.user?.name || order.guestInfo?.name || order.shippingAddress?.fullName;
+  if (recipient) {
+    Promise.resolve(
+      sendEmail({
+        to: recipient,
+        subject: `Order Confirmed — ${order.orderNumber}`,
+        type: 'order_status',
+        html: buildOrderStatusEmail({ order, customerName: recipientName }),
+      })
+    ).catch(() => {});
+  }
+
+  return { order, alreadyConfirmed: false };
+}
+
+const confirmOrderPublic = asyncHandler(async (req, res) => {
+  const orderNumber = String(req.body?.orderNumber || '').trim().toUpperCase();
+  const token = String(req.body?.token || '').trim();
+  const channel = req.body?.channel === 'whatsapp' ? 'whatsapp' : 'email_button';
+
+  if (!orderNumber || !token) {
+    return res.status(400).json({ success: false, message: 'Order number and confirmation token are required.' });
+  }
+
+  if (!isDbReady()) {
+    const offlineOrder = findOfflineOrderByIdOrNumber(orderNumber);
+    if (!offlineOrder) {
+      return res.status(404).json({ success: false, message: 'Order not found.' });
+    }
+    const check = verifyOrderConfirmToken({
+      token,
+      expectedOrderNumber: offlineOrder.orderNumber,
+      expectedContacts: [offlineOrder.guestInfo?.email, offlineOrder.guestInfo?.phone, offlineOrder.shippingAddress?.phone],
+    });
+    if (!check.valid) {
+      return res.status(403).json({ success: false, message: check.reason || 'Invalid or expired confirmation token.' });
+    }
+    const result = await applyOrderConfirmation({ order: offlineOrder, channel, ip: req.ip, isOffline: true });
+    return res.json({ success: true, ...result });
+  }
+
+  const order = await Order.findOne({ orderNumber }).populate('user', 'name email phone');
+  if (!order) {
+    return res.status(404).json({ success: false, message: 'Order not found.' });
+  }
+
+  const check = verifyOrderConfirmToken({
+    token,
+    expectedOrderNumber: order.orderNumber,
+    expectedContacts: [order.user?.email, order.user?.phone, order.guestInfo?.email, order.guestInfo?.phone, order.shippingAddress?.phone],
+  });
+  if (!check.valid) {
+    return res.status(403).json({ success: false, message: check.reason || 'Invalid or expired confirmation token.' });
+  }
+
+  const result = await applyOrderConfirmation({ order, channel, ip: req.ip, isOffline: false });
+  res.json({ success: true, ...result });
+});
+
+const whatsappConfirmWebhook = asyncHandler(async (req, res) => {
+  const expectedSecret = process.env.WHATSAPP_WEBHOOK_SECRET;
+  if (!expectedSecret || !String(expectedSecret).trim()) {
+    return res.status(503).json({ success: false, message: 'WhatsApp webhook secret is not configured.' });
+  }
+
+  const authHeader = String(req.get('Authorization') || '');
+  const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  const providedSecret = String(req.get('X-Webhook-Secret') || bearer || '').trim();
+  if (!timingSafeMatch(providedSecret, expectedSecret.trim())) {
+    return res.status(401).json({ success: false, message: 'Invalid webhook signature.' });
+  }
+
+  const explicitOrderNumber = String(req.body?.orderNumber || '').trim().toUpperCase();
+  const parsedFromMessage = parseWhatsappConfirmMessage(req.body?.message || req.body?.Body || req.body?.text || '');
+  const orderNumber = explicitOrderNumber || parsedFromMessage;
+  if (!orderNumber) {
+    return res.status(400).json({ success: false, message: 'No valid AURENZA order number found in WhatsApp message.' });
+  }
+
+  if (!isDbReady()) {
+    const offlineOrder = findOfflineOrderByIdOrNumber(orderNumber);
+    if (!offlineOrder) return res.status(404).json({ success: false, message: 'Order not found.' });
+    const result = await applyOrderConfirmation({ order: offlineOrder, channel: 'whatsapp', actorRole: 'webhook', ip: req.ip, isOffline: true });
+    return res.json({ success: true, ...result });
+  }
+
+  const order = await Order.findOne({ orderNumber }).populate('user', 'name email');
+  if (!order) return res.status(404).json({ success: false, message: 'Order not found.' });
+  const result = await applyOrderConfirmation({ order, channel: 'whatsapp', actorRole: 'webhook', ip: req.ip, isOffline: false });
+  res.json({ success: true, ...result });
+});
+
+const confirmMyOrder = asyncHandler(async (req, res) => {
+  const order = await Order.findOne({ _id: req.params.id, user: req.user._id }).populate('user', 'name email');
+  if (!order) return res.status(404).json({ success: false, message: 'Order not found.' });
+  const result = await applyOrderConfirmation({
+    order,
+    channel: 'customer_account',
+    actor: req.user._id,
+    actorRole: req.user.role || 'customer',
+    ip: req.ip,
+    isOffline: false,
+  });
+  res.json({ success: true, ...result });
 });
 
 const processRefund = asyncHandler(async (req, res) => {
@@ -901,6 +1082,9 @@ module.exports = {
   getAllOrders,
   updateOrderStatus,
   trackOrder,
+  confirmOrderPublic,
+  whatsappConfirmWebhook,
+  confirmMyOrder,
   processRefund,
   requestReturn,
 };

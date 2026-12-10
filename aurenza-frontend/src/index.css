@@ -2148,7 +2148,7 @@ select option {
 .tryon-frame { position: relative; aspect-ratio: 1 / 1; overflow: hidden; margin-bottom: 16px; border-radius: var(--radius-lg); background-color: var(--blush); border: 1px solid var(--rose-gold); }
 .tryon-processing { position: absolute; inset: 0; pointer-events: none; background-color: color-mix(in srgb, var(--espresso) 28%, transparent); }
 .tryon-scan-band { position: absolute; left: 0; right: 0; height: 48px; background-color: color-mix(in srgb, var(--champagne) 24%, transparent); border-bottom: 1px solid var(--champagne); }
-.tryon-compare-btn { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); padding: 8px 18px; border-radius: var(--radius-pill); font-size: 11px; text-transform: uppercase; letter-spacing: 0.14em; background-color: var(--ivory); color: var(--espresso); border: 1px solid var(--champagne); cursor: pointer; }
+.tryon-compare-btn { position: absolute; top: 12px; right: 12px; z-index: 10; padding: 6px 14px; border-radius: var(--radius-pill); font-size: 11px; white-space: nowrap; text-transform: uppercase; letter-spacing: 0.14em; background-color: var(--ivory); color: var(--espresso); border: 1px solid var(--champagne); cursor: pointer; }
 .tryon-swatch { overflow: hidden; border-radius: var(--radius-sm); border: 1px solid var(--border-hairline); background-color: var(--ivory); cursor: pointer; }
 .tryon-swatch.is-active { border: 2px solid var(--emerald); }
 

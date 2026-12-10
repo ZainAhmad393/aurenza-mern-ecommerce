@@ -98,12 +98,23 @@ app.use('/api', notFound);
 
 const frontendDist = path.resolve(__dirname, '../../aurenza-frontend/dist');
 if (fs.existsSync(frontendDist)) {
+  const sendIndexHtml = (res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+    return res.sendFile(path.join(frontendDist, 'index.html'));
+  };
+
   app.use(
     express.static(frontendDist, {
-      maxAge: '7d',
       etag: true,
+      index: false,
       setHeaders: (res, filePath) => {
-        if (/[\\/]assets[\\/].*\.(js|css|webp|jpg|png|woff2)$/.test(filePath)) {
+        if (/\.html$/i.test(filePath)) {
+          res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+          res.setHeader('Pragma', 'no-cache');
+          res.setHeader('Expires', '0');
+        } else if (/[\\/]assets[\\/].*\.(js|css|webp|jpg|jpeg|png|svg|woff2?)$/i.test(filePath)) {
           res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
         }
       },
@@ -111,7 +122,13 @@ if (fs.existsSync(frontendDist)) {
   );
   app.get('*', (req, res, next) => {
     if (req.path.startsWith('/api')) return next();
-    return res.sendFile(path.join(frontendDist, 'index.html'));
+    if (
+      req.path.startsWith('/assets/') ||
+      /\.(?:css|js|mjs|map|png|jpe?g|webp|gif|svg|ico|woff2?|ttf|eot|json|txt|xml|wasm)$/i.test(req.path)
+    ) {
+      return next();
+    }
+    return sendIndexHtml(res);
   });
 } else {
   app.get('/', (req, res) => res.json({ name: 'Aurenza API', status: 'running', version: 'v1' }));

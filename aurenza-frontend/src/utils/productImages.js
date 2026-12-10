@@ -36,6 +36,20 @@ export function normalizeImage(image) {
   return '';
 }
 
+const LEGACY_OVERLAY_MAP = {
+  '/assets/tryon-overlay-solstice-pendant.webp': '/assets/tryon-overlay-solstice-pendant.jpg',
+  '/assets/tryon-overlay-pearl-drop-earrings.webp': '/assets/tryon-overlay-pearl-drop-earrings.jpg',
+  '/assets/tryon-overlay-golden-hour-bangles.webp': '/assets/tryon-overlay-golden-hour-bangles.jpg',
+  '/assets/tryon-overlay-celebration-set.webp': '/assets/tryon-overlay-celebration-set.jpg',
+};
+
+export function resolveTryOnOverlaySrc(product) {
+  const raw = normalizeImage(product?.tryOnImage);
+  if (raw && LEGACY_OVERLAY_MAP[raw]) return LEGACY_OVERLAY_MAP[raw];
+  if (raw) return raw;
+  return getProductImageSrc(product);
+}
+
 export function getProductImageSrc(product, index = 0) {
   const images = Array.isArray(product?.images) ? product.images : [];
   const candidate =

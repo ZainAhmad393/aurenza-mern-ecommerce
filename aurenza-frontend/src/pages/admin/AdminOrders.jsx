@@ -77,19 +77,39 @@ export default function AdminOrders() {
     });
   };
 
-  const handleStatusChange = async (order, nextStatus) => {
+  const handleStatusChange = async (order, nextStatus, confirmationChannel = undefined) => {
     if (nextStatus === 'cancelled') {
       setCancelTarget(order);
       return;
     }
     try {
-      await api.put(`/orders/${order._id}/status`, { orderStatus: nextStatus });
-      toast.success('Order status updated.');
+      const payload = { orderStatus: nextStatus };
+      if (confirmationChannel) payload.confirmationChannel = confirmationChannel;
+      const { data } = await api.put(`/orders/${order._id}/status`, payload);
+      toast.success(
+        nextStatus === 'confirmed'
+          ? `Order ${order.orderNumber} confirmed (${confirmationChannel === 'whatsapp' ? 'WhatsApp' : 'Manual'}).`
+          : 'Order status updated.'
+      );
+      if (inspectOrder?._id === order._id && data) setInspectOrder(data);
       load();
     } catch (e) {
       toast.error(e.userMessage || 'Could not update order status.');
       load();
     }
+  };
+
+  const getCustomerWhatsappUrl = (order) => {
+    const raw = order?.shippingAddress?.phone || order?.guestInfo?.phone || '';
+    let digits = String(raw).replace(/\D+/g, '');
+    if (!digits) return '';
+    if (digits.startsWith('03') && digits.length === 11) digits = `92${digits.slice(1)}`;
+    const name = order.shippingAddress?.fullName || order.user?.name || order.guestInfo?.name || 'Client';
+    return `https://wa.me/${digits}?text=${encodeURIComponent(
+      `Assalam-o-Alaikum ${name}, your AURENZA order ${order.orderNumber} (Rs. ${Number(
+        order.totalPrice || 0
+      ).toLocaleString('en-PK')}) is awaiting confirmation. Please reply CONFIRM to proceed with dispatch.`
+    )}`;
   };
 
   const confirmCancelOrder = async () => {
@@ -248,6 +268,20 @@ export default function AdminOrders() {
               <div className="flex flex-wrap items-center gap-2">
                 <p className="font-display text-xl">{o.orderNumber}</p>
                 {o.isGuestOrder && <span className="catalogue-badge-green">Guest</span>}
+                {o.orderStatus === 'pending' && (
+                  <span className="catalogue-badge-brass">⏳ Awaiting Confirmation</span>
+                )}
+                {o.orderStatus !== 'pending' && o.confirmationChannel && o.confirmationChannel !== 'none' && (
+                  <span className="catalogue-badge-green">
+                    {o.confirmationChannel === 'whatsapp'
+                      ? '💬 WhatsApp Confirmed'
+                      : o.confirmationChannel === 'email_button'
+                        ? '✉️ Email Confirmed'
+                        : o.confirmationChannel === 'customer_account'
+                          ? '✓ Account Confirmed'
+                          : '✓ Studio Confirmed'}
+                  </span>
+                )}
                 {o.giftPackaging === 'cedar_box' && (
                   <span className="catalogue-badge-brass">🎁 Cedar Box</span>
                 )}
@@ -278,6 +312,34 @@ export default function AdminOrders() {
               <p className="font-medium ink-brass mr-1">
                 Rs. {Number(o.totalPrice).toLocaleString()}
               </p>
+              {o.orderStatus === 'pending' && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => handleStatusChange(o, 'confirmed', 'admin_manual')}
+                    className="btn-primary px-3 py-1.5 min-h-[36px] text-xs"
+                  >
+                    ✓ Confirm Order
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleStatusChange(o, 'confirmed', 'whatsapp')}
+                    className="btn-outline px-3 py-1.5 min-h-[36px] text-xs"
+                  >
+                    💬 Mark WhatsApp Confirmed
+                  </button>
+                </>
+              )}
+              {getCustomerWhatsappUrl(o) && o.orderStatus === 'pending' && (
+                <a
+                  href={getCustomerWhatsappUrl(o)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn-outline px-3 py-1.5 min-h-[36px] text-xs"
+                >
+                  💬 Ask on WhatsApp
+                </a>
+              )}
               <button
                 type="button"
                 onClick={() => openInspect(o)}

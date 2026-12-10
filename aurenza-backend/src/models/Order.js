@@ -46,6 +46,12 @@ const orderSchema = new mongoose.Schema(
       enum: ['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled', 'returned'],
       default: 'pending',
     },
+    confirmationChannel: {
+      type: String,
+      enum: ['none', 'email_button', 'whatsapp', 'admin_manual', 'customer_account'],
+      default: 'none',
+    },
+    confirmedAt: Date,
     giftPackaging: {
       type: String,
       enum: ['cotton_pouch', 'cedar_box'],

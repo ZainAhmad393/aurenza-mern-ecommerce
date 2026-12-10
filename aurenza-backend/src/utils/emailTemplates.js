@@ -37,12 +37,16 @@ function wrapAtelierEmail({ eyebrow = 'AURENZA ATELIER · PK', title, bodyHtml, 
 </html>`;
 }
 
-function buildOrderConfirmationEmail({ order, customerName, storeConfig = {} }) {
+function buildOrderConfirmationEmail({ order, customerName, storeConfig = {}, confirmUrl = '' }) {
   const safeName = escapeHtml(customerName || order.guestInfo?.name || order.shippingAddress?.fullName || 'Client');
   const orderNumber = escapeHtml(order.orderNumber);
   const clientBase = String(process.env.CLIENT_URL || 'http://localhost:3000').replace(/\/$/, '');
   const contactParam = encodeURIComponent(order.guestInfo?.email || order.guestInfo?.phone || '');
   const trackUrl = `${clientBase}/track-order?order=${encodeURIComponent(order.orderNumber)}${contactParam ? `&contact=${contactParam}` : ''}`;
+  const validConfirmUrl =
+    confirmUrl && isSafeUrl(confirmUrl, { allowRelative: true, blockPrivateHosts: false })
+      ? confirmUrl
+      : trackUrl;
 
   const itemRows = (order.items || [])
     .map(
@@ -64,9 +68,20 @@ function buildOrderConfirmationEmail({ order, customerName, storeConfig = {} }) 
       ? 'Bank Transfer (PKR)'
       : 'Cash on Delivery (PKR)';
 
+  const whatsappRaw = String(storeConfig?.studioWhatsapp || '+923413651855').trim();
+  const whatsappDigits = whatsappRaw.replace(/\D+/g, '');
+  const whatsappLink = whatsappDigits
+    ? `https://wa.me/${whatsappDigits}?text=${encodeURIComponent(`CONFIRM ORDER ${order.orderNumber} (${formatPkr(order.totalPrice)})`)}`
+    : '';
+
   const bodyHtml = `
     <p>Dear ${safeName},</p>
-    <p>Thank you for choosing AURENZA. Your order <strong>${orderNumber}</strong> has been received at our Lahore workbench.</p>
+    <p>Thank you for placing order <strong>${orderNumber}</strong> with AURENZA. Your order is currently <strong>Awaiting Confirmation</strong>.</p>
+    <div style="margin:16px 0;padding:14px 16px;background-color:#F4E4DE;border-left:3px solid #C98B7B;border-radius:4px;">
+      <strong style="color:#0F3D33;">Is your order confirmed?</strong>
+      <div style="font-size:13px;margin-top:4px;color:#3E322C;">Press the confirmation button below so our Lahore workbench can prepare your pieces, or reply <strong>CONFIRM ${orderNumber}</strong> on WhatsApp.</div>
+      ${whatsappLink && isSafeUrl(whatsappLink) ? `<div style="margin-top:8px;"><a href="${escapeHtml(whatsappLink)}" style="color:#0F3D33;font-weight:600;font-size:13px;text-decoration:underline;">Confirm via WhatsApp (${escapeHtml(whatsappRaw)}) &rarr;</a></div>` : ''}
+    </div>
     <table style="width:100%;border-collapse:collapse;margin:18px 0;">
       <tbody>${itemRows}</tbody>
     </table>
@@ -77,21 +92,37 @@ function buildOrderConfirmationEmail({ order, customerName, storeConfig = {} }) 
       ${Number(order.discountAmount || 0) > 0 ? `<div style="color:#0F3D33;"><strong>Discount (${escapeHtml(order.couponCode || '')}):</strong> -${formatPkr(order.discountAmount)}</div>` : ''}
       <div style="margin-top:8px;font-size:16px;font-weight:700;color:#0F3D33;">Total Payable: ${formatPkr(order.totalPrice)}</div>
     </div>
-    ${storeConfig?.studioWhatsapp ? `<p style="margin-top:16px;font-size:13px;color:#6F5F56;">Concierge WhatsApp: ${escapeHtml(storeConfig.studioWhatsapp)}</p>` : ''}
+    <p style="margin-top:16px;font-size:12.5px;color:#6F5F56;">You can also inspect your live parcel ledger anytime at <a href="${escapeHtml(trackUrl)}" style="color:#0F3D33;">Track Order</a>.</p>
   `;
 
   return wrapAtelierEmail({
-    eyebrow: 'ORDER CONFIRMATION · PKR',
-    title: `Order Received — ${order.orderNumber}`,
+    eyebrow: 'ACTION REQUIRED · CONFIRM YOUR ORDER',
+    title: `Please Confirm Order — ${order.orderNumber}`,
     bodyHtml,
-    ctaLabel: 'Track Your Parcel',
-    ctaUrl: trackUrl,
+    ctaLabel: 'Confirm My Order',
+    ctaUrl: validConfirmUrl,
   });
+}
+
+function formatChannelNotice(channel) {
+  switch (channel) {
+    case 'email_button':
+      return 'via Email Verification';
+    case 'whatsapp':
+      return 'via WhatsApp';
+    case 'admin_manual':
+      return 'by AURENZA Concierge';
+    case 'customer_account':
+      return 'via Client Account';
+    default:
+      return '';
+  }
 }
 
 function buildOrderStatusEmail({ order, customerName }) {
   const safeName = escapeHtml(customerName || order.guestInfo?.name || 'Valued Client');
   const statusLabel = String(order.orderStatus || 'updated').toUpperCase();
+  const channelNotice = order.orderStatus === 'confirmed' ? formatChannelNotice(order.confirmationChannel) : '';
   const clientBase = String(process.env.CLIENT_URL || 'http://localhost:3000').replace(/\/$/, '');
   const trackUrl = `${clientBase}/track-order?order=${encodeURIComponent(order.orderNumber)}`;
 
@@ -105,7 +136,7 @@ function buildOrderStatusEmail({ order, customerName }) {
 
   const bodyHtml = `
     <p>Dear ${safeName},</p>
-    <p>Your AURENZA parcel <strong>${escapeHtml(order.orderNumber)}</strong> status has been updated to <strong style="color:#0F3D33;">${escapeHtml(statusLabel)}</strong>.</p>
+    <p>Your AURENZA parcel <strong>${escapeHtml(order.orderNumber)}</strong> status has been updated to <strong style="color:#0F3D33;">${escapeHtml(statusLabel)}${channelNotice ? ` (${escapeHtml(channelNotice)})` : ''}</strong>.</p>
     ${dispatchBlock}
     <p>Total value: <strong>${formatPkr(order.totalPrice)}</strong></p>
   `;
