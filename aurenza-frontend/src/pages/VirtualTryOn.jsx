@@ -10,6 +10,7 @@ import {
   initTryOnVideoModels,
   detectFaceLandmarks,
   detectHandLandmarks,
+  detectPoseLandmarks,
   detectVideoLandmarks,
   createJewelryCutoutCanvas,
   drawFittedPiece,
@@ -105,9 +106,13 @@ const VirtualTryOn = () => {
   const liveRafRef = useRef(null);
   const smoothFaceRef = useRef(null);
   const smoothHandRef = useRef(null);
+  const smoothPoseRef = useRef(null);
+  const faceFadeRef = useRef(0);
+  const handFadeRef = useRef(0);
+  const bodyFadeRef = useRef(0);
   const objectUrlRef = useRef(null);
   const dragRef = useRef(null);
-  const landmarkCacheRef = useRef({ key: '', face: null, hand: null, imageData: null });
+  const landmarkCacheRef = useRef({ key: '', face: null, hand: null, pose: null, imageData: null });
   const overlayCacheRef = useRef(new Map());
 
   useEffect(() => {
@@ -160,6 +165,10 @@ const VirtualTryOn = () => {
     }
     smoothFaceRef.current = null;
     smoothHandRef.current = null;
+    smoothPoseRef.current = null;
+    faceFadeRef.current = 0;
+    handFadeRef.current = 0;
+    bodyFadeRef.current = 0;
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
@@ -250,19 +259,42 @@ const VirtualTryOn = () => {
         const needsFace = preparedCutouts.some(
           (i) => i.product.tryOnType === 'earrings' || i.product.tryOnType === 'necklace'
         );
+        const needsPose = preparedCutouts.some((i) => i.product.tryOnType === 'necklace');
         const needsHand = preparedCutouts.some(
           (i) => i.product.tryOnType === 'ring' || i.product.tryOnType === 'bracelet'
         );
 
-        const raw = detectVideoLandmarks(video, now, { needFace: needsFace, needHand: needsHand });
+        const raw = detectVideoLandmarks(video, now, { needFace: needsFace, needHand: needsHand, needPose: needsPose });
         if (raw.face) {
-          // Flip X to align with mirrored display
           const mirroredFace = raw.face.map((p) => ({ x: 1 - p.x, y: p.y, z: p.z || 0 }));
-          smoothFaceRef.current = smoothLandmarks(smoothFaceRef.current, mirroredFace, 0.42);
+          smoothFaceRef.current = smoothLandmarks(smoothFaceRef.current, mirroredFace, 0.3);
+          faceFadeRef.current = faceFadeRef.current + (1 - faceFadeRef.current) * 0.2;
+        } else {
+          faceFadeRef.current = faceFadeRef.current * 0.84;
+          if (faceFadeRef.current < 0.02) smoothFaceRef.current = null;
         }
+
+        if (raw.pose) {
+          const mirroredPose = raw.pose.map((p) => ({
+            x: 1 - p.x,
+            y: p.y,
+            z: p.z || 0,
+            visibility: p.visibility ?? 1,
+          }));
+          smoothPoseRef.current = smoothLandmarks(smoothPoseRef.current, mirroredPose, 0.3);
+          bodyFadeRef.current = bodyFadeRef.current + (1 - bodyFadeRef.current) * 0.2;
+        } else {
+          bodyFadeRef.current = bodyFadeRef.current * 0.86;
+          if (bodyFadeRef.current < 0.02) smoothPoseRef.current = null;
+        }
+
         if (raw.hand) {
           const mirroredHand = raw.hand.map((p) => ({ x: 1 - p.x, y: p.y, z: p.z || 0 }));
-          smoothHandRef.current = smoothLandmarks(smoothHandRef.current, mirroredHand, 0.45);
+          smoothHandRef.current = smoothLandmarks(smoothHandRef.current, mirroredHand, 0.3);
+          handFadeRef.current = handFadeRef.current + (1 - handFadeRef.current) * 0.2;
+        } else {
+          handFadeRef.current = handFadeRef.current * 0.84;
+          if (handFadeRef.current < 0.02) smoothHandRef.current = null;
         }
 
         for (const entry of preparedCutouts) {
@@ -273,20 +305,21 @@ const VirtualTryOn = () => {
             offsetY: cfg.offsetY,
             extraRotationDeg: cfg.rotationDeg,
             earSide: cfg.earSide,
+            poseLandmarks: smoothPoseRef.current,
           };
           const t = entry.product.tryOnType;
-          if (t === 'earrings' && smoothFaceRef.current) {
+          if (t === 'earrings' && smoothFaceRef.current && faceFadeRef.current > 0.02) {
             const earRes = computeEarringPlacements(smoothFaceRef.current, w, h, opts);
-            earRes?.placements?.forEach((pl) => drawFittedPiece(ctx, entry.cutout, pl, 'earrings'));
-          } else if (t === 'necklace' && smoothFaceRef.current) {
+            earRes?.placements?.forEach((pl) => drawFittedPiece(ctx, entry.cutout, pl, 'earrings', faceFadeRef.current));
+          } else if (t === 'necklace' && smoothFaceRef.current && faceFadeRef.current > 0.02) {
             const neckPl = computeNecklacePlacement(smoothFaceRef.current, w, h, opts);
-            drawFittedPiece(ctx, entry.cutout, neckPl, 'necklace');
-          } else if (t === 'ring' && smoothHandRef.current) {
+            drawFittedPiece(ctx, entry.cutout, neckPl, 'necklace', faceFadeRef.current);
+          } else if (t === 'ring' && smoothHandRef.current && handFadeRef.current > 0.02) {
             const ringPl = computeRingPlacement(smoothHandRef.current, w, h, cfg.finger, opts);
-            drawFittedPiece(ctx, entry.cutout, ringPl, 'ring');
-          } else if (t === 'bracelet' && smoothHandRef.current) {
+            drawFittedPiece(ctx, entry.cutout, ringPl, 'ring', handFadeRef.current);
+          } else if (t === 'bracelet' && smoothHandRef.current && handFadeRef.current > 0.02) {
             const wristPl = computeBraceletPlacement(smoothHandRef.current, w, h, opts);
-            drawFittedPiece(ctx, entry.cutout, wristPl, 'bracelet');
+            drawFittedPiece(ctx, entry.cutout, wristPl, 'bracelet', handFadeRef.current);
           }
         }
       }
@@ -315,7 +348,7 @@ const VirtualTryOn = () => {
     tCtx.drawImage(video, 0, 0);
     const dataUrl = temp.toDataURL('image/jpeg', 0.92);
     stopCamera();
-    landmarkCacheRef.current = { key: '', face: null, hand: null, imageData: null };
+    landmarkCacheRef.current = { key: '', face: null, hand: null, pose: null, imageData: null };
     setSourcePresetId(null);
     setSourceImage(dataUrl);
     setResultReady(false);
@@ -323,7 +356,7 @@ const VirtualTryOn = () => {
 
   const selectPresetModel = (preset) => {
     stopCamera();
-    landmarkCacheRef.current = { key: '', face: null, hand: null, imageData: null };
+    landmarkCacheRef.current = { key: '', face: null, hand: null, pose: null, imageData: null };
     setSourcePresetId(preset.id);
     setSourceImage(preset.img);
     setAdjust((a) => ({ ...a, offsetX: 0, offsetY: 0, rotationDeg: 0 }));
@@ -336,7 +369,7 @@ const VirtualTryOn = () => {
     stopCamera();
     if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
     objectUrlRef.current = URL.createObjectURL(file);
-    landmarkCacheRef.current = { key: '', face: null, hand: null, imageData: null };
+    landmarkCacheRef.current = { key: '', face: null, hand: null, pose: null, imageData: null };
     setSourcePresetId(null);
     setSourceImage(objectUrlRef.current);
     setAdjust((a) => ({ ...a, offsetX: 0, offsetY: 0, rotationDeg: 0 }));
@@ -415,12 +448,14 @@ const VirtualTryOn = () => {
           key: cacheKey,
           face: detectFaceLandmarks(img, sourcePresetId),
           hand: detectHandLandmarks(img, sourcePresetId),
+          pose: detectPoseLandmarks(img),
           imageData: capturedImageData,
         };
       }
 
       const faceData = landmarkCacheRef.current.face;
       const handData = landmarkCacheRef.current.hand;
+      const poseData = landmarkCacheRef.current.pose;
       const srcImageData = landmarkCacheRef.current.imageData;
 
       let missingLandmarkMsg = '';
@@ -436,6 +471,7 @@ const VirtualTryOn = () => {
           offsetY: cfg.offsetY,
           extraRotationDeg: cfg.rotationDeg,
           earSide: cfg.earSide,
+          poseLandmarks: poseData?.landmarks || null,
         };
 
         if (piece.tryOnType === 'earrings') {
@@ -592,11 +628,14 @@ const VirtualTryOn = () => {
                     {liveArReady ? '● Live AR Active' : 'Initializing Live AR…'}
                   </span>
                 </div>
-                <div className="absolute bottom-4 inset-x-4 flex justify-center gap-3">
-                  <button type="button" onClick={captureCameraFrame} className="btn-primary">
-                    📸 Snap &amp; Fine-Tune
+                <div className="absolute bottom-4 inset-x-4 flex justify-center gap-2.5 flex-wrap">
+                  <button type="button" onClick={download} className="btn-primary text-xs px-3.5 py-2">
+                    📷 Capture Photo
                   </button>
-                  <button type="button" onClick={stopCamera} className="btn-outline bg-[var(--ivory)]">
+                  <button type="button" onClick={captureCameraFrame} className="btn-outline bg-[var(--ivory)] text-xs px-3.5 py-2">
+                    ✂️ Snap &amp; Fine-Tune
+                  </button>
+                  <button type="button" onClick={stopCamera} className="btn-outline bg-[var(--ivory)] text-xs px-3.5 py-2">
                     Close Camera
                   </button>
                 </div>
@@ -877,6 +916,38 @@ const VirtualTryOn = () => {
                     step="1"
                     value={adjust.rotationDeg}
                     onChange={(e) => setAdjust((a) => ({ ...a, rotationDeg: Number(e.target.value) }))}
+                    className="w-full accent-[var(--emerald)]"
+                  />
+                </label>
+
+                <label className="block text-xs">
+                  <div className="flex justify-between mb-1">
+                    <span className="ink-soft">Horizontal Offset</span>
+                    <span className="font-medium">{adjust.offsetX > 0 ? `+${adjust.offsetX}` : adjust.offsetX} px</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="-80"
+                    max="80"
+                    step="1"
+                    value={adjust.offsetX}
+                    onChange={(e) => setAdjust((a) => ({ ...a, offsetX: Number(e.target.value) }))}
+                    className="w-full accent-[var(--emerald)]"
+                  />
+                </label>
+
+                <label className="block text-xs">
+                  <div className="flex justify-between mb-1">
+                    <span className="ink-soft">Vertical Offset</span>
+                    <span className="font-medium">{adjust.offsetY > 0 ? `+${adjust.offsetY}` : adjust.offsetY} px</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="-80"
+                    max="80"
+                    step="1"
+                    value={adjust.offsetY}
+                    onChange={(e) => setAdjust((a) => ({ ...a, offsetY: Number(e.target.value) }))}
                     className="w-full accent-[var(--emerald)]"
                   />
                 </label>

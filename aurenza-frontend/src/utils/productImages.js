@@ -37,7 +37,9 @@ export function normalizeImage(image) {
 }
 
 const LEGACY_OVERLAY_MAP = {
-  '/assets/tryon-overlay-solstice-pendant.webp': '/assets/tryon-overlay-solstice-pendant.jpg',
+  '/assets/tryon-overlay-solstice-pendant.webp': '/virtual-tryon/assets/necklace-solstice.png',
+  '/assets/tryon-overlay-solstice-pendant.jpg': '/virtual-tryon/assets/necklace-solstice.png',
+  '/assets/tryon-overlay-emerald-ring.jpg': '/virtual-tryon/assets/ring-emerald.png',
   '/assets/tryon-overlay-pearl-drop-earrings.webp': '/assets/tryon-overlay-pearl-drop-earrings.jpg',
   '/assets/tryon-overlay-golden-hour-bangles.webp': '/assets/tryon-overlay-golden-hour-bangles.jpg',
   '/assets/tryon-overlay-celebration-set.webp': '/assets/tryon-overlay-celebration-set.jpg',
@@ -47,7 +49,32 @@ export function resolveTryOnOverlaySrc(product) {
   const raw = normalizeImage(product?.tryOnImage);
   if (raw && LEGACY_OVERLAY_MAP[raw]) return LEGACY_OVERLAY_MAP[raw];
   if (raw) return raw;
-  return getProductImageSrc(product);
+
+  const fallbackImg = getProductImageSrc(product);
+  // Preserve transparent PNG product uploads directly
+  if (/\.png(\?|$)/i.test(fallbackImg)) return fallbackImg;
+
+  const t = String(product?.tryOnType || '').toLowerCase();
+  const text = `${product?.name || ''} ${product?.slug || ''}`.toLowerCase();
+
+  if (t === 'ring') {
+    return /pave|diamond|eternity|band/.test(text)
+      ? '/virtual-tryon/assets/ring-diamond-band.png'
+      : '/virtual-tryon/assets/ring-emerald.png';
+  }
+  if (t === 'necklace') {
+    if (/kundan|bridal|celebration|eid|choker|royal/.test(text)) {
+      return '/assets/tryon-overlay-celebration-set.jpg';
+    }
+    if (/pearl|editorial|baroque|nikkah|haar/.test(text)) {
+      return '/virtual-tryon/assets/necklace-celebration.png';
+    }
+    return '/virtual-tryon/assets/necklace-solstice.png';
+  }
+  if (t === 'earrings') return '/assets/tryon-overlay-pearl-drop-earrings.jpg';
+  if (t === 'bracelet') return '/assets/tryon-overlay-golden-hour-bangles.jpg';
+
+  return fallbackImg;
 }
 
 export function getProductImageSrc(product, index = 0) {

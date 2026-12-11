@@ -27,12 +27,12 @@ export function clampRotationRad(rad, maxAbsRad = Math.PI * 0.45) {
 /**
  * Exponential moving average landmark smoother for jitter-free real-time video AR tracking.
  */
-export function smoothLandmarks(prev, next, alpha = 0.42) {
+export function smoothLandmarks(prev, next, alpha = 0.3) {
   if (!Array.isArray(next) || next.length === 0) return next;
   if (!Array.isArray(prev) || prev.length !== next.length) {
     return next.map((p) => ({ x: p.x, y: p.y, z: p.z || 0 }));
   }
-  const a = Math.max(0.05, Math.min(1, Number(alpha) || 0.42));
+  const a = Math.max(0.05, Math.min(1, Number(alpha) || 0.3));
   const inv = 1 - a;
   return next.map((p, i) => ({
     x: prev[i].x * inv + p.x * a,
@@ -107,11 +107,12 @@ export function computeEarringPlacements(landmarks, w, h, options = {}) {
 }
 
 /**
- * Compute collarbone/necklace placement seated lower on the neck & collarbone curve below the chin
+ * Compute collarbone/necklace placement using FaceMesh 152 (chin) + Pose 11 & 12 (shoulders)
+ * when available, falling back cleanly to FaceMesh tragus/chin proportions on tight portraits.
  */
 export function computeNecklacePlacement(landmarks, w, h, options = {}) {
   if (!Array.isArray(landmarks) || landmarks.length < 460) return null;
-  const { scale = 1, offsetX = 0, offsetY = 0, extraRotationDeg = 0 } = options;
+  const { scale = 1, offsetX = 0, offsetY = 0, extraRotationDeg = 0, poseLandmarks = null } = options;
 
   const leftEye = ptToPx(landmarks[33], w, h);
   const rightEye = ptToPx(landmarks[263], w, h);
@@ -123,9 +124,42 @@ export function computeNecklacePlacement(landmarks, w, h, options = {}) {
   const roll = clampRotationRad(Math.atan2(rightEye.y - leftEye.y, rightEye.x - leftEye.x));
   const extraRad = (extraRotationDeg * Math.PI) / 180;
 
+  if (
+    Array.isArray(poseLandmarks) &&
+    poseLandmarks[11] &&
+    poseLandmarks[12] &&
+    (poseLandmarks[11].visibility ?? 1) > 0.35 &&
+    (poseLandmarks[12].visibility ?? 1) > 0.35
+  ) {
+    const rawA = ptToPx(poseLandmarks[11], w, h);
+    const rawB = ptToPx(poseLandmarks[12], w, h);
+    const leftShoulder = rawA.x <= rawB.x ? rawA : rawB;
+    const rightShoulder = rawA.x <= rawB.x ? rawB : rawA;
+    const shoulderDist = dist2D(leftShoulder, rightShoulder);
+
+    if (shoulderDist > 24) {
+      const midShoulderX = (leftShoulder.x + rightShoulder.x) * 0.5;
+      const midShoulderY = (leftShoulder.y + rightShoulder.y) * 0.5;
+      const shoulderAngle = clampRotationRad(
+        Math.atan2(rightShoulder.y - leftShoulder.y, rightShoulder.x - leftShoulder.x)
+      );
+
+      return {
+        faceWidth,
+        shoulderDist,
+        roll: shoulderAngle,
+        x: (chin.x + midShoulderX) * 0.5 + offsetX,
+        y: chin.y + (midShoulderY - chin.y) * 0.42 + offsetY,
+        width: Math.min(shoulderDist * 0.48, faceWidth * 1.36) * scale,
+        collarCurveDepth: shoulderDist * 0.03,
+        rotation: shoulderAngle + extraRad,
+        anchorYRatio: 0.24,
+      };
+    }
+  }
+
   const downX = -Math.sin(roll);
   const downY = Math.cos(roll);
-  // Anchor cleanly at the collarbone hollow below chin so chokers hug neck sides & pendants sit on upper sternum
   const drop = faceWidth * 0.50;
 
   return {
@@ -133,15 +167,16 @@ export function computeNecklacePlacement(landmarks, w, h, options = {}) {
     roll,
     x: chin.x + downX * drop + offsetX,
     y: chin.y + downY * drop + offsetY,
-    width: faceWidth * 1.18 * scale,
-    collarCurveDepth: faceWidth * 0.07,
+    width: faceWidth * 1.34 * scale,
+    collarCurveDepth: faceWidth * 0.05,
     rotation: roll + extraRad,
-    anchorYRatio: 0.28,
+    anchorYRatio: 0.24,
   };
 }
 
 /**
- * Compute proximal phalanx ring placement aligned perpendicular to the selected finger axis
+ * Compute proximal phalanx ring placement at 42.5% from MCP (13) toward PIP (14),
+ * scaled by segment length * 1.1 with z-depth compensation so rings hug the finger base naturally.
  */
 export function computeRingPlacement(handLandmarks, w, h, fingerKey = 'ring', options = {}) {
   if (!Array.isArray(handLandmarks) || handLandmarks.length < 21) return null;
@@ -152,24 +187,30 @@ export function computeRingPlacement(handLandmarks, w, h, fingerKey = 'ring', op
   const pinkyMcp = ptToPx(handLandmarks[17], w, h);
   const knuckleSpan = Math.max(18, dist2D(indexMcp, pinkyMcp));
 
-  const mcp = ptToPx(handLandmarks[spec.mcp], w, h);
-  const pip = ptToPx(handLandmarks[spec.pip], w, h);
+  const mcpRaw = handLandmarks[spec.mcp];
+  const pipRaw = handLandmarks[spec.pip];
+  const mcp = ptToPx(mcpRaw, w, h);
+  const pip = ptToPx(pipRaw, w, h);
 
-  // Proximal phalanx seat ~48% toward PIP joint so ring band wraps around the cylindrical base
-  const rawSeatX = mcp.x * 0.52 + pip.x * 0.48;
-  const rawSeatY = mcp.y * 0.52 + pip.y * 0.48;
+  // Sit around the base of the finger (42.5% from MCP 13 to PIP 14) rather than floating above
+  const t = 0.425;
+  const rawSeatX = mcp.x + (pip.x - mcp.x) * t;
+  const rawSeatY = mcp.y + (pip.y - mcp.y) * t;
 
   const fingerAngle = Math.atan2(pip.y - mcp.y, pip.x - mcp.x);
   const rotation = fingerAngle + Math.PI / 2 + (extraRotationDeg * Math.PI) / 180;
 
-  // Shift perpendicular along finger width if pixel silhouette detection measured center drift
   const perpX = Math.cos(fingerAngle + Math.PI / 2);
   const perpY = Math.sin(fingerAngle + Math.PI / 2);
   const seatX = rawSeatX + perpX * measuredCenterOffsetPx;
   const seatY = rawSeatY + perpY * measuredCenterOffsetPx;
 
-  const baseFingerWidth = measuredSpanPx > 4 ? measuredSpanPx : knuckleSpan * spec.widthRatio;
-  const ringWidth = baseFingerWidth * 1.10 * scale;
+  const segmentLength = Math.max(8, dist2D(mcp, pip));
+  const avgZ = ((mcpRaw?.z || 0) + (pipRaw?.z || 0)) * 0.5;
+  const depthScale = Math.max(0.8, Math.min(1.35, 1 - avgZ * 1.4));
+
+  const baseFingerWidth = measuredSpanPx > 4 ? measuredSpanPx * 1.15 : Math.max(segmentLength * 1.1, knuckleSpan * spec.widthRatio * 1.25);
+  const ringWidth = baseFingerWidth * depthScale * scale;
 
   return {
     fingerKey,
@@ -180,7 +221,7 @@ export function computeRingPlacement(handLandmarks, w, h, fingerKey = 'ring', op
     y: seatY + offsetY,
     width: ringWidth,
     rotation,
-    anchorYRatio: 0.48,
+    anchorYRatio: 0.50,
   };
 }
 

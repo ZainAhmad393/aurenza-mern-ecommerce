@@ -2,7 +2,7 @@
 // Supports static IMAGE detection + real-time VIDEO AR tracking (FaceLandmarker + HandLandmarker),
 // automatic solid-background cutout & feathering, tight bounding crop,
 // cylindrical finger/wrist perspective wrapping, and catenary collarbone necklace draping.
-import { FilesetResolver, FaceLandmarker, HandLandmarker } from '@mediapipe/tasks-vision';
+import { FilesetResolver, FaceLandmarker, HandLandmarker, PoseLandmarker } from '@mediapipe/tasks-vision';
 import {
   computeEarringPlacements,
   computeNecklacePlacement,
@@ -19,19 +19,38 @@ const FACE_MODEL_URL =
   'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
 const HAND_MODEL_URL =
   'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+const POSE_MODEL_URL =
+  'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
 
 let faceLandmarker = null;
 let handLandmarker = null;
+let poseLandmarker = null;
 let initPromise = null;
 
 let videoFaceLandmarker = null;
 let videoHandLandmarker = null;
+let videoPoseLandmarker = null;
 let videoInitPromise = null;
 
 const cutoutCache = new Map();
 
+let tfliteLogFiltered = false;
+function installTfliteConsoleFilter() {
+  if (tfliteLogFiltered || typeof console === 'undefined' || typeof console.error !== 'function') return;
+  tfliteLogFiltered = true;
+  const origError = console.error.bind(console);
+  console.error = (...args) => {
+    const first = typeof args[0] === 'string' ? args[0] : '';
+    if (/^INFO:\s+Created TensorFlow Lite XNNPACK delegate for CPU/i.test(first)) {
+      return;
+    }
+    origError(...args);
+  };
+}
+
 export const initTryOnModels = async () => {
-  if (faceLandmarker && handLandmarker) {
+  installTfliteConsoleFilter();
+  if (faceLandmarker && handLandmarker && poseLandmarker) {
     return { ready: true, fallbackOnly: false };
   }
   if (initPromise) return initPromise;
@@ -39,7 +58,7 @@ export const initTryOnModels = async () => {
   initPromise = (async () => {
     try {
       const filesetResolver = await FilesetResolver.forVisionTasks(WASM_URL);
-      const [faceResult, handResult] = await Promise.allSettled([
+      const [faceResult, handResult, poseResult] = await Promise.allSettled([
         faceLandmarker
           ? Promise.resolve(faceLandmarker)
           : FaceLandmarker.createFromOptions(filesetResolver, {
@@ -54,13 +73,21 @@ export const initTryOnModels = async () => {
               runningMode: 'IMAGE',
               numHands: 1,
             }),
+        poseLandmarker
+          ? Promise.resolve(poseLandmarker)
+          : PoseLandmarker.createFromOptions(filesetResolver, {
+              baseOptions: { modelAssetPath: POSE_MODEL_URL, delegate: 'GPU' },
+              runningMode: 'IMAGE',
+              numPoses: 1,
+            }),
       ]);
 
       if (faceResult.status === 'fulfilled') faceLandmarker = faceResult.value;
       if (handResult.status === 'fulfilled') handLandmarker = handResult.value;
+      if (poseResult.status === 'fulfilled') poseLandmarker = poseResult.value;
 
       return {
-        ready: Boolean(faceLandmarker || handLandmarker),
+        ready: Boolean(faceLandmarker || handLandmarker || poseLandmarker),
         fallbackOnly: !faceLandmarker && !handLandmarker,
       };
     } catch (err) {
@@ -73,7 +100,8 @@ export const initTryOnModels = async () => {
 };
 
 export const initTryOnVideoModels = async () => {
-  if (videoFaceLandmarker && videoHandLandmarker) {
+  installTfliteConsoleFilter();
+  if (videoFaceLandmarker && videoHandLandmarker && videoPoseLandmarker) {
     return { ready: true, fallbackOnly: false };
   }
   if (videoInitPromise) return videoInitPromise;
@@ -81,7 +109,7 @@ export const initTryOnVideoModels = async () => {
   videoInitPromise = (async () => {
     try {
       const filesetResolver = await FilesetResolver.forVisionTasks(WASM_URL);
-      const [faceResult, handResult] = await Promise.allSettled([
+      const [faceResult, handResult, poseResult] = await Promise.allSettled([
         videoFaceLandmarker
           ? Promise.resolve(videoFaceLandmarker)
           : FaceLandmarker.createFromOptions(filesetResolver, {
@@ -96,13 +124,21 @@ export const initTryOnVideoModels = async () => {
               runningMode: 'VIDEO',
               numHands: 1,
             }),
+        videoPoseLandmarker
+          ? Promise.resolve(videoPoseLandmarker)
+          : PoseLandmarker.createFromOptions(filesetResolver, {
+              baseOptions: { modelAssetPath: POSE_MODEL_URL, delegate: 'GPU' },
+              runningMode: 'VIDEO',
+              numPoses: 1,
+            }),
       ]);
 
       if (faceResult.status === 'fulfilled') videoFaceLandmarker = faceResult.value;
       if (handResult.status === 'fulfilled') videoHandLandmarker = handResult.value;
+      if (poseResult.status === 'fulfilled') videoPoseLandmarker = poseResult.value;
 
       return {
-        ready: Boolean(videoFaceLandmarker || videoHandLandmarker),
+        ready: Boolean(videoFaceLandmarker || videoHandLandmarker || videoPoseLandmarker),
         fallbackOnly: !videoFaceLandmarker && !videoHandLandmarker,
       };
     } catch (err) {
@@ -114,8 +150,12 @@ export const initTryOnVideoModels = async () => {
   return videoInitPromise;
 };
 
-export const detectVideoLandmarks = (videoElement, timestampMs, { needFace = true, needHand = true } = {}) => {
-  const out = { face: null, hand: null };
+export const detectVideoLandmarks = (
+  videoElement,
+  timestampMs,
+  { needFace = true, needHand = true, needPose = false } = {}
+) => {
+  const out = { face: null, hand: null, pose: null };
   if (!videoElement || videoElement.readyState < 2) return out;
   const ts = Math.max(1, Math.round(timestampMs || performance.now()));
 
@@ -139,7 +179,31 @@ export const detectVideoLandmarks = (videoElement, timestampMs, { needFace = tru
       // keep null
     }
   }
+  if (needPose && videoPoseLandmarker) {
+    try {
+      const res = videoPoseLandmarker.detectForVideo(videoElement, ts);
+      if (res?.landmarks?.length > 0) {
+        out.pose = res.landmarks[0];
+      }
+    } catch {
+      // keep null
+    }
+  }
   return out;
+};
+
+export const detectPoseLandmarks = (imageElement) => {
+  if (poseLandmarker) {
+    try {
+      const result = poseLandmarker.detect(imageElement);
+      if (result?.landmarks?.length > 0) {
+        return { landmarks: result.landmarks[0], detected: true };
+      }
+    } catch {
+      // ignore if pose not ready
+    }
+  }
+  return null;
 };
 
 export const detectFaceLandmarks = (imageElement, presetId = null) => {
@@ -830,40 +894,36 @@ function drawNecklaceDraped(ctx, source, drawW, drawH, anchorY, curveDepth = 10)
 /**
  * Draws a single jewelry cutout cleanly onto canvas with anatomical geometry, shadow, and perspective wrapping.
  */
-export function drawFittedPiece(ctx, cutoutCanvas, placement, type) {
-  if (!cutoutCanvas || !placement) return;
+export function drawFittedPiece(ctx, cutoutCanvas, placement, type, opacity = 1) {
+  if (!cutoutCanvas || !placement || opacity <= 0.01) return;
   const aspect = cutoutCanvas.height / Math.max(1, cutoutCanvas.width);
   let drawW = Math.max(8, placement.width);
   let drawH = drawW * aspect;
   let anchorY = Number.isFinite(placement.anchorYRatio) ? placement.anchorYRatio : 0.5;
 
   ctx.save();
+  ctx.globalAlpha = Math.max(0, Math.min(1, opacity));
   ctx.translate(placement.x, placement.y);
   ctx.rotate(placement.rotation || 0);
   if (placement.flipX) ctx.scale(-1, 1);
 
   if (type === 'ring') {
-    const uprightRing = aspect > 0.78;
-    if (uprightRing) {
-      drawH = Math.min(drawH, drawW * 0.78);
-      anchorY = 0.42;
-    }
-    const shaded = buildCylindricalShadedCutout(cutoutCanvas, 0.34, uprightRing);
-    drawCylindricalWrapped(ctx, shaded, drawW, drawH, anchorY, 0.19);
+    const shaded = buildCylindricalShadedCutout(cutoutCanvas, 0.24, false);
+    drawCylindricalWrapped(ctx, shaded, drawW, drawH, anchorY, 0.14);
   } else if (type === 'bracelet') {
-    const shaded = buildCylindricalShadedCutout(cutoutCanvas, 0.38, false);
+    const shaded = buildCylindricalShadedCutout(cutoutCanvas, 0.34, false);
     drawCylindricalWrapped(ctx, shaded, drawW * 0.94, drawH * 0.94, anchorY, 0.12);
   } else if (type === 'necklace') {
     const isTallPendant = aspect > 1.02;
     if (isTallPendant) {
-      drawW = drawW * 0.62;
+      drawW = drawW * 0.65;
       drawH = drawW * aspect;
       anchorY = 0.24;
     }
     const neckSource = isTallPendant ? buildTallChainNeckWrap(cutoutCanvas) : cutoutCanvas;
     const curveDepth = isTallPendant
-      ? Math.min(8, (placement.collarCurveDepth || drawW * 0.05) * 0.42)
-      : placement.collarCurveDepth || drawH * 0.06;
+      ? Math.min(8, (placement.collarCurveDepth || drawW * 0.05) * 0.4)
+      : placement.collarCurveDepth || drawH * 0.04;
     drawNecklaceDraped(ctx, neckSource, drawW, drawH, anchorY, curveDepth);
   } else {
     // Earlobe piercing ambient occlusion dot right at stud anchor

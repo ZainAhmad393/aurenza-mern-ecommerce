@@ -1,0 +1,1369 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Maison Aurelia — Virtual Jewelry Try-On</title>
+  <meta
+    name="description"
+    content="Real-time luxury virtual try-on mirror for rings and necklaces powered by MediaPipe computer vision."
+  />
+
+  <!-- Luxury Serif & Geometric Sans Typography -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap"
+    rel="stylesheet"
+  />
+
+  <!-- Pinned MediaPipe Solutions CDN Scripts -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/pose.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh@0.4.1633559619/face_mesh.js" crossorigin="anonymous"></script>
+
+  <style>
+    :root {
+      --bg-canvas: #0e0d0b;
+      --bg-surface: #171512;
+      --bg-elevated: #211d18;
+      --border-hairline: rgba(235, 224, 200, 0.14);
+      --border-strong: rgba(201, 164, 92, 0.55);
+      --ink-primary: #f6f1e7;
+      --ink-secondary: #b2a898;
+      --ink-muted: #7d7567;
+      --accent-gold: #c9a45c;
+      --accent-gold-hover: #d8b774;
+      --ink-on-gold: #120f0b;
+      --danger-bg: rgba(154, 48, 48, 0.16);
+      --danger-border: rgba(219, 108, 108, 0.45);
+      --danger-ink: #f2b4b4;
+      --radius-lg: 14px;
+      --radius-md: 10px;
+      --radius-sm: 8px;
+      --font-display: "Playfair Display", Georgia, serif;
+      --font-body: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      min-height: 100%;
+      background-color: var(--bg-canvas);
+      color: var(--ink-primary);
+      font-family: var(--font-body);
+      font-size: 15px;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input {
+      font: inherit;
+      color: inherit;
+    }
+
+    button:focus-visible,
+    input:focus-visible {
+      outline: 2px solid var(--accent-gold);
+      outline-offset: 2px;
+    }
+
+    .app-shell {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 20px 24px 36px;
+    }
+
+    /* Header: single-row luxury minimal bar */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+      padding-bottom: 18px;
+      margin-bottom: 24px;
+      border-bottom: 1px solid var(--border-hairline);
+    }
+
+    .brand-mark {
+      font-family: var(--font-display);
+      font-size: 1.35rem;
+      font-weight: 500;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      white-space: nowrap;
+      color: var(--ink-primary);
+    }
+
+    .topbar-subtitle {
+      font-size: 0.8125rem;
+      color: var(--ink-secondary);
+      white-space: nowrap;
+    }
+
+    /* Main 2-column studio layout */
+    .studio-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(320px, 0.85fr);
+      gap: 28px;
+      align-items: start;
+    }
+
+    /* Live AR Mirror Stage */
+    .stage-column {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .stage-frame {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      background: #090807;
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+    }
+
+    #tryon-video {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    #tryon-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Overlay prompt before camera starts or on error */
+    .stage-overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 28px;
+      background: radial-gradient(circle at 50% 35%, rgba(201, 164, 92, 0.08), rgba(10, 9, 8, 0.92) 70%);
+      transition: opacity 220ms ease;
+    }
+
+    .stage-overlay.is-hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .overlay-title {
+      font-family: var(--font-display);
+      font-size: clamp(1.5rem, 2.4vw, 2.1rem);
+      font-weight: 500;
+      line-height: 1.2;
+      margin-bottom: 10px;
+      max-width: 20ch;
+    }
+
+    .overlay-copy {
+      color: var(--ink-secondary);
+      font-size: 0.9375rem;
+      max-width: 40ch;
+      margin-bottom: 22px;
+    }
+
+    .error-banner {
+      display: none;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 12px 14px;
+      border-radius: var(--radius-md);
+      background: var(--danger-bg);
+      border: 1px solid var(--danger-border);
+      color: var(--danger-ink);
+      font-size: 0.875rem;
+    }
+
+    .error-banner.is-visible {
+      display: flex;
+    }
+
+    .stage-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .action-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .tracking-hint {
+      font-size: 0.8125rem;
+      color: var(--ink-secondary);
+    }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 44px;
+      padding: 10px 20px;
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      font-size: 0.875rem;
+      font-weight: 500;
+      letter-spacing: 0.03em;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: background-color 160ms ease, border-color 160ms ease, transform 160ms ease;
+    }
+
+    .btn:active:not(:disabled) {
+      transform: scale(0.985);
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn[hidden] {
+      display: none;
+    }
+
+    .btn-primary {
+      background: var(--accent-gold);
+      color: var(--ink-on-gold);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--accent-gold-hover);
+    }
+
+    .btn-secondary {
+      background: var(--bg-surface);
+      border-color: var(--border-hairline);
+      color: var(--ink-primary);
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      border-color: var(--border-strong);
+      background: var(--bg-elevated);
+    }
+
+    /* Right Control Panel */
+    .controls-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+      padding: 24px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-lg);
+    }
+
+    .section-heading {
+      font-family: var(--font-display);
+      font-size: 1.2rem;
+      font-weight: 500;
+      margin-bottom: 4px;
+    }
+
+    .section-note {
+      font-size: 0.8125rem;
+      color: var(--ink-secondary);
+    }
+
+    /* Segmented Category Tabs */
+    .segmented-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      padding: 4px;
+      background: var(--bg-canvas);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-md);
+    }
+
+    .tab-btn {
+      min-height: 42px;
+      padding: 8px 14px;
+      border: 0;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--ink-secondary);
+      font-size: 0.875rem;
+      font-weight: 500;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: background-color 160ms ease, color 160ms ease;
+    }
+
+    .tab-btn[aria-selected="true"] {
+      background: var(--bg-elevated);
+      color: var(--accent-gold);
+    }
+
+    /* Product Grid */
+    .product-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .product-card {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      text-align: left;
+      padding: 12px;
+      border-radius: var(--radius-md);
+      background: var(--bg-canvas);
+      border: 1px solid var(--border-hairline);
+      cursor: pointer;
+      transition: border-color 160ms ease, transform 160ms ease;
+    }
+
+    .product-card:hover {
+      border-color: rgba(235, 224, 200, 0.34);
+      transform: translateY(-2px);
+    }
+
+    .product-card.is-selected {
+      border-color: var(--border-strong);
+      background: var(--bg-elevated);
+    }
+
+    .product-thumb-wrap {
+      width: 100%;
+      height: 120px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 10px;
+      padding: 10px;
+      overflow: hidden;
+      background: radial-gradient(circle, rgba(255, 255, 255, 0.04), transparent 72%);
+      border-radius: 6px;
+    }
+
+    .product-thumb {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+    }
+
+    .product-name {
+      font-size: 0.875rem;
+      font-weight: 600;
+      color: var(--ink-primary);
+      margin-bottom: 2px;
+    }
+
+    .product-meta {
+      font-size: 0.75rem;
+      color: var(--ink-secondary);
+    }
+
+    /* Calibration Sliders */
+    .divider {
+      height: 1px;
+      background: var(--border-hairline);
+    }
+
+    .sliders-header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .reset-link {
+      background: transparent;
+      border: 0;
+      padding: 4px 2px;
+      font-size: 0.8125rem;
+      color: var(--accent-gold);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .slider-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .slider-row label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.8125rem;
+      color: var(--ink-secondary);
+      margin-bottom: 6px;
+    }
+
+    .slider-val {
+      font-variant-numeric: tabular-nums;
+      color: var(--ink-primary);
+      font-weight: 500;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent-gold);
+      cursor: pointer;
+    }
+
+    /* Captured Snapshot Strip */
+    .capture-preview {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 14px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-md);
+      font-size: 0.8125rem;
+    }
+
+    .capture-preview.is-visible {
+      display: flex;
+    }
+
+    .capture-thumb-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .capture-thumb {
+      width: 44px;
+      height: 34px;
+      object-fit: cover;
+      border-radius: 4px;
+      border: 1px solid var(--border-hairline);
+    }
+
+    /* Responsive adjustments for mobile viewports */
+    @media (max-width: 920px) {
+      .app-shell {
+        padding: 14px 16px 28px;
+      }
+
+      .topbar {
+        margin-bottom: 18px;
+      }
+
+      .topbar-subtitle {
+        display: none;
+      }
+
+      .studio-grid {
+        grid-template-columns: 1fr;
+        gap: 20px;
+      }
+
+      .stage-frame {
+        aspect-ratio: 3 / 4;
+      }
+
+      .controls-panel {
+        padding: 18px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand-mark">Maison Aurelia</div>
+      <div class="topbar-subtitle">Real-Time Virtual Try-On Mirror</div>
+    </header>
+
+    <main class="studio-grid">
+      <!-- Live Camera & AR Canvas Stage -->
+      <section class="stage-column" aria-label="Live try-on mirror">
+        <div class="stage-frame" id="stage-frame">
+          <video id="tryon-video" autoplay playsinline muted></video>
+          <canvas id="tryon-canvas" data-testid="tryon-canvas" aria-label="Live virtual jewelry preview"></canvas>
+
+          <div class="stage-overlay" id="stage-overlay">
+            <h1 class="overlay-title">Live Atelier Try-On</h1>
+            <p class="overlay-copy">
+              Allow camera access to fit rings naturally to your hand or drape necklaces cleanly along your collarbone.
+            </p>
+            <button type="button" class="btn btn-primary" id="overlay-start-btn">
+              Start Camera
+            </button>
+          </div>
+        </div>
+
+        <div class="error-banner" id="camera-error" role="alert">
+          <span id="camera-error-text"></span>
+        </div>
+
+        <div class="stage-actions">
+          <div class="action-group">
+            <button type="button" class="btn btn-secondary" id="toggle-camera-btn" hidden>
+              Stop Camera
+            </button>
+            <button type="button" class="btn btn-secondary" id="capture-btn" disabled>
+              Capture Photo
+            </button>
+          </div>
+          <p class="tracking-hint" id="tracking-hint">
+            Waiting for camera to start
+          </p>
+        </div>
+
+        <div class="capture-preview" id="capture-preview" aria-live="polite">
+          <div class="capture-thumb-group">
+            <img class="capture-thumb" id="capture-thumb-img" alt="Captured look preview" />
+            <span>Look saved as PNG.</span>
+          </div>
+          <a id="capture-download-link" class="reset-link" download="maison-aurelia-tryon.png">
+            Download again
+          </a>
+        </div>
+      </section>
+
+      <!-- Category, Product Selector & Fine-Tune Controls -->
+      <aside class="controls-panel" aria-label="Jewelry selector and fit adjustments">
+        <div>
+          <h2 class="section-heading">Category</h2>
+          <p class="section-note">Switch between hand tracking for rings and collarbone tracking for necklaces.</p>
+          <div class="segmented-tabs" role="tablist" aria-label="Jewelry category" style="margin-top: 12px;">
+            <button
+              type="button"
+              role="tab"
+              class="tab-btn"
+              id="tab-ring"
+              aria-selected="true"
+              data-category="ring"
+            >
+              Ring
+            </button>
+            <button
+              type="button"
+              role="tab"
+              class="tab-btn"
+              id="tab-necklace"
+              aria-selected="false"
+              data-category="necklace"
+            >
+              Necklace
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <h2 class="section-heading">Select Piece</h2>
+          <div class="product-grid" id="product-grid" style="margin-top: 10px;"></div>
+        </div>
+
+        <div class="divider"></div>
+
+        <div>
+          <div class="sliders-header">
+            <div>
+              <h2 class="section-heading">Fine-Tune Fit</h2>
+              <p class="section-note">Adjust size and placement offset if needed.</p>
+            </div>
+            <button type="button" class="reset-link" id="reset-fit-btn">Reset Fit</button>
+          </div>
+
+          <div class="slider-stack">
+            <div class="slider-row">
+              <label for="slider-scale">
+                <span>Scale</span>
+                <span class="slider-val" id="val-scale">100%</span>
+              </label>
+              <input id="slider-scale" type="range" min="0.60" max="1.60" step="0.02" value="1.00" />
+            </div>
+
+            <div class="slider-row">
+              <label for="slider-offset-x">
+                <span>Horizontal Offset</span>
+                <span class="slider-val" id="val-offset-x">0 px</span>
+              </label>
+              <input id="slider-offset-x" type="range" min="-60" max="60" step="1" value="0" />
+            </div>
+
+            <div class="slider-row">
+              <label for="slider-offset-y">
+                <span>Vertical Offset</span>
+                <span class="slider-val" id="val-offset-y">0 px</span>
+              </label>
+              <input id="slider-offset-y" type="range" min="-60" max="60" step="1" value="0" />
+            </div>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      /* =========================================================================
+       * 1. PRODUCT CATALOG
+       * Swap any `imageUrl` below with your own transparent PNG URL.
+       * Ensure third-party CDNs return Access-Control-Allow-Origin: * so
+       * Capture Photo (canvas.toDataURL) remains untainted.
+       * ========================================================================= */
+      const PRODUCTS = [
+        {
+          id: 'emerald-solitaire',
+          category: 'ring',
+          name: 'Emerald Solitaire',
+          meta: '18k Gold · Emerald Cut',
+          imageUrl: './assets/ring-emerald.png',
+        },
+        {
+          id: 'pave-diamond-band',
+          category: 'ring',
+          name: 'Pavé Eternity Band',
+          meta: '18k Gold · Round Brilliants',
+          imageUrl: './assets/ring-diamond-band.png',
+        },
+        {
+          id: 'solstice-medallion',
+          category: 'necklace',
+          name: 'Solstice Medallion',
+          meta: '18k Gold · 45 cm Chain',
+          imageUrl: './assets/necklace-solstice.png',
+        },
+        {
+          id: 'pearl-drop-collar',
+          category: 'necklace',
+          name: 'South Sea Pearl Drop',
+          meta: '18k Gold · Diamond Bail',
+          imageUrl: './assets/necklace-celebration.png',
+        },
+      ];
+
+      /* =========================================================================
+       * 2. APPLICATION STATE & TUNING CONSTANTS
+       * ========================================================================= */
+      const EMA_FACTOR = 0.3;          // Smoothing factor (0..1); ~0.3 eliminates webcam jitter
+      const FADE_IN_RATE = 0.18;
+      const FADE_OUT_RATE = 0.14;
+
+      const state = {
+        activeCategory: 'ring',
+        selectedByCategory: {
+          ring: PRODUCTS.find((p) => p.category === 'ring').id,
+          necklace: PRODUCTS.find((p) => p.category === 'necklace').id,
+        },
+        adjustments: {
+          scale: 1.0,
+          offsetX: 0,
+          offsetY: 0,
+        },
+        cameraActive: false,
+        stream: null,
+        rafId: null,
+        cssWidth: 640,
+        cssHeight: 480,
+        dpr: Math.min(window.devicePixelRatio || 1, 2),
+        inferenceBusy: false,
+
+        // Raw & smoothed detection containers
+        handDetected: false,
+        ringFade: 0,
+        smoothedHand: { p13: null, p14: null },
+
+        bodyDetected: false,
+        necklaceFade: 0,
+        smoothedNecklace: { chin: null, leftShoulder: null, rightShoulder: null },
+
+        // Loaded HTMLImageElement cache keyed by product id
+        imageCache: new Map(),
+      };
+
+      /* DOM references */
+      const videoEl = document.getElementById('tryon-video');
+      const canvasEl = document.getElementById('tryon-canvas');
+      const ctx = canvasEl.getContext('2d');
+      const stageFrame = document.getElementById('stage-frame');
+      const stageOverlay = document.getElementById('stage-overlay');
+      const overlayStartBtn = document.getElementById('overlay-start-btn');
+      const toggleCameraBtn = document.getElementById('toggle-camera-btn');
+      const captureBtn = document.getElementById('capture-btn');
+      const cameraErrorEl = document.getElementById('camera-error');
+      const cameraErrorTextEl = document.getElementById('camera-error-text');
+      const trackingHintEl = document.getElementById('tracking-hint');
+      const capturePreviewEl = document.getElementById('capture-preview');
+      const captureThumbImg = document.getElementById('capture-thumb-img');
+      const captureDownloadLink = document.getElementById('capture-download-link');
+      const productGridEl = document.getElementById('product-grid');
+      const tabRing = document.getElementById('tab-ring');
+      const tabNecklace = document.getElementById('tab-necklace');
+      const sliderScale = document.getElementById('slider-scale');
+      const sliderOffsetX = document.getElementById('slider-offset-x');
+      const sliderOffsetY = document.getElementById('slider-offset-y');
+      const valScale = document.getElementById('val-scale');
+      const valOffsetX = document.getElementById('val-offset-x');
+      const valOffsetY = document.getElementById('val-offset-y');
+      const resetFitBtn = document.getElementById('reset-fit-btn');
+
+      /* =========================================================================
+       * 3. SMOOTHING HELPERS
+       * Exponential Moving Average (lerp) filters noisy frame-by-frame coordinates.
+       * ========================================================================= */
+      function lerp(current, target, factor) {
+        return current + (target - current) * factor;
+      }
+
+      function clamp(val, min, max) {
+        return Math.max(min, Math.min(max, val));
+      }
+
+      function smoothPoint(prev, next, factor = EMA_FACTOR) {
+        if (!next) return null;
+        if (!prev) {
+          return { x: next.x, y: next.y, z: next.z || 0 };
+        }
+        return {
+          x: lerp(prev.x, next.x, factor),
+          y: lerp(prev.y, next.y, factor),
+          z: lerp(prev.z || 0, next.z || 0, factor),
+        };
+      }
+
+      /* =========================================================================
+       * 4. RESPONSIVE VIDEO COVER & COORDINATE MAPPING
+       * Computes aspect-preserving cover draw rect and maps normalized MediaPipe
+       * coordinates into mirrored canvas CSS pixels.
+       * ========================================================================= */
+      function computeVideoCoverRect(videoW, videoH, canvasW, canvasH) {
+        if (!videoW || !videoH) {
+          return { dx: 0, dy: 0, dw: canvasW, dh: canvasH };
+        }
+        const scale = Math.max(canvasW / videoW, canvasH / videoH);
+        const dw = videoW * scale;
+        const dh = videoH * scale;
+        const dx = (canvasW - dw) * 0.5;
+        const dy = (canvasH - dh) * 0.5;
+        return { dx, dy, dw, dh };
+      }
+
+      function toMirroredCanvasPoint(landmark, coverRect) {
+        return {
+          x: coverRect.dx + (1 - landmark.x) * coverRect.dw,
+          y: coverRect.dy + landmark.y * coverRect.dh,
+          z: landmark.z || 0,
+        };
+      }
+
+      function resizeCanvas() {
+        const rect = stageFrame.getBoundingClientRect();
+        const cssW = Math.max(300, Math.round(rect.width));
+        const cssH = Math.max(240, Math.round(rect.height));
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        state.cssWidth = cssW;
+        state.cssHeight = cssH;
+        state.dpr = dpr;
+
+        canvasEl.width = Math.round(cssW * dpr);
+        canvasEl.height = Math.round(cssH * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      /* =========================================================================
+       * 5. RING PLACEMENT & DRAWING
+       * Uses ring finger landmarks 13 (MCP) and 14 (PIP).
+       * ========================================================================= */
+      function computeRingTransform(p13, p14, imageEl, adjustments) {
+        if (!p13 || !p14 || !imageEl || !imageEl.naturalWidth) return null;
+
+        // Place at 42.5% from MCP (13) toward PIP (14) so ring hugs base of finger
+        const t = 0.425;
+        const x = p13.x + (p14.x - p13.x) * t + adjustments.offsetX;
+        const y = p13.y + (p14.y - p13.y) * t + adjustments.offsetY;
+
+        const dx = p14.x - p13.x;
+        const dy = p14.y - p13.y;
+        const segmentLength = Math.hypot(dx, dy);
+        if (segmentLength < 6) return null;
+
+        // Finger angle adjusted perpendicular for horizontal ring sprite (+PI/2 for canvas Y-down
+        // so gemstone faces fingertip p14 when hand is upright; matches math Y-up atan2 - PI/2)
+        const angle = Math.atan2(dy, dx) + Math.PI / 2;
+
+        // Depth compensation from MediaPipe z coordinate (negative z = closer to lens)
+        const avgZ = ((p13.z || 0) + (p14.z || 0)) * 0.5;
+        const depthScale = clamp(1 - avgZ * 1.4, 0.8, 1.35);
+
+        const aspect = imageEl.naturalHeight / imageEl.naturalWidth;
+        const width = segmentLength * 1.1 * depthScale * adjustments.scale;
+        const height = width * aspect;
+
+        return { x, y, width, height, angle, anchorYRatio: 0.5 };
+      }
+
+      /* =========================================================================
+       * 6. NECKLACE PLACEMENT & DRAWING
+       * Uses FaceMesh 152 (chin) + Pose 11 & 12 (shoulders).
+       * ========================================================================= */
+      function computeNecklaceTransform(chin, shoulderA, shoulderB, imageEl, adjustments) {
+        if (!chin || !shoulderA || !shoulderB || !imageEl || !imageEl.naturalWidth) return null;
+
+        // Ensure consistent left-to-right ordering in mirrored view so angle stays near 0 rad
+        const leftShoulder = shoulderA.x <= shoulderB.x ? shoulderA : shoulderB;
+        const rightShoulder = shoulderA.x <= shoulderB.x ? shoulderB : shoulderA;
+
+        const midShoulderX = (leftShoulder.x + rightShoulder.x) * 0.5;
+        const midShoulderY = (leftShoulder.y + rightShoulder.y) * 0.5;
+
+        const shoulderDx = rightShoulder.x - leftShoulder.x;
+        const shoulderDy = rightShoulder.y - leftShoulder.y;
+        const shoulderDistance = Math.hypot(shoulderDx, shoulderDy);
+        if (shoulderDistance < 24) return null;
+
+        // Collarbone anchor: 45% down from chin toward shoulder midpoint
+        const x = (chin.x + midShoulderX) * 0.5 + adjustments.offsetX;
+        const y = chin.y + (midShoulderY - chin.y) * 0.45 + adjustments.offsetY;
+
+        const angle = Math.atan2(shoulderDy, shoulderDx);
+        const aspect = imageEl.naturalHeight / imageEl.naturalWidth;
+        const width = shoulderDistance * 0.75 * adjustments.scale;
+        const height = width * aspect;
+
+        // Anchor ~30% from top of necklace graphic so chain follows collarbone curve
+        return { x, y, width, height, angle, anchorYRatio: 0.30 };
+      }
+
+      /* =========================================================================
+       * 7. GENERIC TRANSFORMED PNG RENDERER
+       * ========================================================================= */
+      function drawJewelryPiece(context, imageEl, transform, opacity) {
+        if (!imageEl || !transform || opacity <= 0.01) return;
+        context.save();
+        context.globalAlpha = clamp(opacity, 0, 1);
+        context.translate(transform.x, transform.y);
+        context.rotate(transform.angle);
+
+        // Subtle contact shadow so jewelry rests believably on skin
+        context.shadowColor = 'rgba(0, 0, 0, 0.34)';
+        context.shadowBlur = Math.max(4, transform.width * 0.06);
+        context.shadowOffsetY = Math.max(2, transform.width * 0.03);
+
+        const drawX = -transform.width * 0.5;
+        const drawY = -transform.height * (transform.anchorYRatio ?? 0.5);
+        context.drawImage(imageEl, drawX, drawY, transform.width, transform.height);
+        context.restore();
+      }
+
+      /* =========================================================================
+       * 8. TRANSPARENT PNG ASSET LOADER (WITH STANDALONE FALLBACK)
+       * ========================================================================= */
+      function buildStandaloneFallbackPng(product) {
+        const c = document.createElement('canvas');
+        const ctx2 = c.getContext('2d');
+        if (product.category === 'ring') {
+          c.width = 400; c.height = 160;
+          const g = ctx2.createLinearGradient(0, 50, 400, 110);
+          g.addColorStop(0, '#9c752b');
+          g.addColorStop(0.5, '#f2d991');
+          g.addColorStop(1, '#8f6925');
+          ctx2.fillStyle = g;
+          ctx2.beginPath();
+          ctx2.roundRect(12, 54, 376, 52, 16);
+          ctx2.fill();
+          ctx2.fillStyle = product.id.includes('emerald') ? '#0c8a57' : '#eef4fb';
+          ctx2.beginPath();
+          ctx2.roundRect(162, 22, 76, 116, 12);
+          ctx2.fill();
+        } else {
+          c.width = 480; c.height = 320;
+          ctx2.strokeStyle = '#dfbe73';
+          ctx2.lineWidth = 7;
+          ctx2.beginPath();
+          ctx2.moveTo(40, 20);
+          ctx2.quadraticCurveTo(240, 240, 440, 20);
+          ctx2.stroke();
+          ctx2.fillStyle = '#f5eedc';
+          ctx2.beginPath();
+          ctx2.arc(240, 178, 28, 0, Math.PI * 2);
+          ctx2.fill();
+          ctx2.strokeStyle = '#c9a45c';
+          ctx2.lineWidth = 4;
+          ctx2.stroke();
+        }
+        return c.toDataURL('image/png');
+      }
+
+      function loadProductImage(product) {
+        if (state.imageCache.has(product.id)) {
+          return state.imageCache.get(product.id);
+        }
+        const entry = { img: new Image(), ready: false };
+        entry.img.crossOrigin = 'anonymous';
+        entry.img.onload = () => { entry.ready = true; };
+        entry.img.onerror = () => {
+          // Graceful self-contained transparent PNG if opened without ./assets/ folder
+          if (!entry.retriedFallback) {
+            entry.retriedFallback = true;
+            entry.img.src = buildStandaloneFallbackPng(product);
+          }
+        };
+        entry.img.src = product.imageUrl;
+        state.imageCache.set(product.id, entry);
+        return entry;
+      }
+
+      /* =========================================================================
+       * 9. MEDIAPIPE MODELS INITIALIZATION
+       * ========================================================================= */
+      let handsModel = null;
+      let poseModel = null;
+      let faceMeshModel = null;
+
+      function initMediaPipeModels() {
+        if (!handsModel && window.Hands) {
+          handsModel = new window.Hands({
+            locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${file}`,
+          });
+          handsModel.setOptions({
+            maxNumHands: 1,
+            modelComplexity: 1,
+            minDetectionConfidence: 0.65,
+            minTrackingConfidence: 0.6,
+          });
+          handsModel.onResults(onHandsResults);
+        }
+
+        if (!poseModel && window.Pose) {
+          poseModel = new window.Pose({
+            locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/${file}`,
+          });
+          poseModel.setOptions({
+            modelComplexity: 1,
+            smoothLandmarks: true,
+            minDetectionConfidence: 0.55,
+            minTrackingConfidence: 0.55,
+          });
+          poseModel.onResults(onPoseResults);
+        }
+
+        if (!faceMeshModel && window.FaceMesh) {
+          faceMeshModel = new window.FaceMesh({
+            locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh@0.4.1633559619/${file}`,
+          });
+          faceMeshModel.setOptions({
+            maxNumFaces: 1,
+            refineLandmarks: false,
+            minDetectionConfidence: 0.6,
+            minTrackingConfidence: 0.6,
+          });
+          faceMeshModel.onResults(onFaceMeshResults);
+        }
+      }
+
+      function onHandsResults(results) {
+        const landmarks = results?.multiHandLandmarks?.[0];
+        if (!landmarks || landmarks.length < 15) {
+          state.handDetected = false;
+          return;
+        }
+        const cover = computeVideoCoverRect(videoEl.videoWidth, videoEl.videoHeight, state.cssWidth, state.cssHeight);
+        const raw13 = toMirroredCanvasPoint(landmarks[13], cover);
+        const raw14 = toMirroredCanvasPoint(landmarks[14], cover);
+
+        state.smoothedHand.p13 = smoothPoint(state.smoothedHand.p13, raw13, EMA_FACTOR);
+        state.smoothedHand.p14 = smoothPoint(state.smoothedHand.p14, raw14, EMA_FACTOR);
+        state.handDetected = true;
+      }
+
+      let latestRawChin = null;
+      let latestRawShoulders = null;
+
+      function onFaceMeshResults(results) {
+        const face = results?.multiFaceLandmarks?.[0];
+        latestRawChin = face && face[152] ? face[152] : null;
+        reconcileNecklaceLandmarks();
+      }
+
+      function onPoseResults(results) {
+        const pose = results?.poseLandmarks;
+        if (
+          pose &&
+          pose[11] &&
+          pose[12] &&
+          (pose[11].visibility ?? 1) > 0.35 &&
+          (pose[12].visibility ?? 1) > 0.35
+        ) {
+          latestRawShoulders = { s11: pose[11], s12: pose[12] };
+        } else {
+          latestRawShoulders = null;
+        }
+        reconcileNecklaceLandmarks();
+      }
+
+      function reconcileNecklaceLandmarks() {
+        if (!latestRawChin || !latestRawShoulders) {
+          state.bodyDetected = false;
+          return;
+        }
+        const cover = computeVideoCoverRect(videoEl.videoWidth, videoEl.videoHeight, state.cssWidth, state.cssHeight);
+        const chinPt = toMirroredCanvasPoint(latestRawChin, cover);
+        const s11Pt = toMirroredCanvasPoint(latestRawShoulders.s11, cover);
+        const s12Pt = toMirroredCanvasPoint(latestRawShoulders.s12, cover);
+
+        state.smoothedNecklace.chin = smoothPoint(state.smoothedNecklace.chin, chinPt, EMA_FACTOR);
+        state.smoothedNecklace.leftShoulder = smoothPoint(state.smoothedNecklace.leftShoulder, s11Pt, EMA_FACTOR);
+        state.smoothedNecklace.rightShoulder = smoothPoint(state.smoothedNecklace.rightShoulder, s12Pt, EMA_FACTOR);
+        state.bodyDetected = true;
+      }
+
+      /* =========================================================================
+       * 10. REAL-TIME RENDER & TRACKING LOOP
+       * Draws mirrored webcam feed first, then fitted transparent jewelry PNG.
+       * ========================================================================= */
+      async function processVisionFrame() {
+        if (!state.cameraActive || state.inferenceBusy || videoEl.readyState < 2) return;
+        state.inferenceBusy = true;
+        try {
+          if (state.activeCategory === 'ring') {
+            if (handsModel) await handsModel.send({ image: videoEl });
+          } else {
+            if (faceMeshModel) await faceMeshModel.send({ image: videoEl });
+            if (poseModel) await poseModel.send({ image: videoEl });
+          }
+        } catch {
+          // Skip transient frame drop silently
+        } finally {
+          state.inferenceBusy = false;
+        }
+      }
+
+      function updateTrackingHint() {
+        if (!state.cameraActive) {
+          trackingHintEl.textContent = 'Waiting for camera to start';
+          return;
+        }
+        if (state.activeCategory === 'ring') {
+          trackingHintEl.textContent = state.handDetected
+            ? 'Hand locked — ring fitted to ring finger'
+            : 'Hold your hand up with fingers visible';
+        } else {
+          trackingHintEl.textContent = state.bodyDetected
+            ? 'Collarbone locked — necklace fitted'
+            : 'Step back slightly so chin and shoulders are visible';
+        }
+      }
+
+      function renderLoop() {
+        if (!state.cameraActive) return;
+
+        const w = state.cssWidth;
+        const h = state.cssHeight;
+        ctx.clearRect(0, 0, w, h);
+
+        if (videoEl.readyState >= 2 && videoEl.videoWidth > 0) {
+          const cover = computeVideoCoverRect(videoEl.videoWidth, videoEl.videoHeight, w, h);
+
+          // 1. Draw horizontally mirrored webcam video frame
+          ctx.save();
+          ctx.translate(w, 0);
+          ctx.scale(-1, 1);
+          ctx.drawImage(videoEl, cover.dx, cover.dy, cover.dw, cover.dh);
+          ctx.restore();
+
+          // Kick off MediaPipe landmark update for the active category
+          processVisionFrame();
+
+          // 2. Smoothly fade active jewelry in/out based on detection state
+          const activeId = state.selectedByCategory[state.activeCategory];
+          const activeProduct = PRODUCTS.find((p) => p.id === activeId);
+          const asset = activeProduct ? loadProductImage(activeProduct) : null;
+
+          if (state.activeCategory === 'ring') {
+            state.ringFade = lerp(
+              state.ringFade,
+              state.handDetected ? 1 : 0,
+              state.handDetected ? FADE_IN_RATE : FADE_OUT_RATE
+            );
+            state.necklaceFade = 0;
+
+            if (asset?.ready && state.ringFade > 0.01) {
+              const tf = computeRingTransform(
+                state.smoothedHand.p13,
+                state.smoothedHand.p14,
+                asset.img,
+                state.adjustments
+              );
+              drawJewelryPiece(ctx, asset.img, tf, state.ringFade);
+            }
+          } else {
+            state.necklaceFade = lerp(
+              state.necklaceFade,
+              state.bodyDetected ? 1 : 0,
+              state.bodyDetected ? FADE_IN_RATE : FADE_OUT_RATE
+            );
+            state.ringFade = 0;
+
+            if (asset?.ready && state.necklaceFade > 0.01) {
+              const tf = computeNecklaceTransform(
+                state.smoothedNecklace.chin,
+                state.smoothedNecklace.leftShoulder,
+                state.smoothedNecklace.rightShoulder,
+                asset.img,
+                state.adjustments
+              );
+              drawJewelryPiece(ctx, asset.img, tf, state.necklaceFade);
+            }
+          }
+        }
+
+        updateTrackingHint();
+        state.rafId = requestAnimationFrame(renderLoop);
+      }
+
+      /* =========================================================================
+       * 11. WEBCAM LIFECYCLE & PERMISSION ERRORS
+       * ========================================================================= */
+      function showCameraError(message) {
+        cameraErrorTextEl.textContent = message;
+        cameraErrorEl.classList.add('is-visible');
+      }
+
+      function clearCameraError() {
+        cameraErrorTextEl.textContent = '';
+        cameraErrorEl.classList.remove('is-visible');
+      }
+
+      async function startCamera() {
+        clearCameraError();
+
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          showCameraError('Camera access is not supported in this browser or context. Try HTTPS or localhost.');
+          return;
+        }
+
+        toggleCameraBtn.disabled = true;
+        overlayStartBtn.disabled = true;
+        trackingHintEl.textContent = 'Starting camera and loading vision models…';
+
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({
+            video: {
+              facingMode: 'user',
+              width: { ideal: 1280 },
+              height: { ideal: 960 },
+            },
+            audio: false,
+          });
+
+          initMediaPipeModels();
+
+          state.stream = stream;
+          videoEl.srcObject = stream;
+          await videoEl.play();
+
+          state.cameraActive = true;
+          stageOverlay.classList.add('is-hidden');
+          toggleCameraBtn.hidden = false;
+          toggleCameraBtn.textContent = 'Stop Camera';
+          captureBtn.disabled = false;
+          resizeCanvas();
+          renderLoop();
+        } catch (err) {
+          const name = err?.name || '';
+          if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+            showCameraError('Camera permission was denied. Allow camera access in your browser address bar and try again.');
+          } else if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+            showCameraError('No webcam was detected on this device. Connect a camera and try again.');
+          } else if (name === 'NotReadableError' || name === 'TrackStartError') {
+            showCameraError('Your camera is already in use by another application. Close it and retry.');
+          } else {
+            showCameraError(`Unable to access camera (${err?.message || 'Unknown error'}).`);
+          }
+          trackingHintEl.textContent = 'Camera unavailable';
+        } finally {
+          toggleCameraBtn.disabled = false;
+          overlayStartBtn.disabled = false;
+        }
+      }
+
+      function stopCamera() {
+        state.cameraActive = false;
+        if (state.rafId) {
+          cancelAnimationFrame(state.rafId);
+          state.rafId = null;
+        }
+        if (state.stream) {
+          state.stream.getTracks().forEach((track) => track.stop());
+          state.stream = null;
+        }
+        videoEl.srcObject = null;
+        state.handDetected = false;
+        state.bodyDetected = false;
+        state.ringFade = 0;
+        state.necklaceFade = 0;
+        state.smoothedHand = { p13: null, p14: null };
+        state.smoothedNecklace = { chin: null, leftShoulder: null, rightShoulder: null };
+        ctx.clearRect(0, 0, state.cssWidth, state.cssHeight);
+
+        stageOverlay.classList.remove('is-hidden');
+        toggleCameraBtn.hidden = true;
+        toggleCameraBtn.textContent = 'Stop Camera';
+        captureBtn.disabled = true;
+        updateTrackingHint();
+      }
+
+      function capturePhoto() {
+        if (!state.cameraActive) return;
+        try {
+          const dataUrl = canvasEl.toDataURL('image/png');
+          const link = document.createElement('a');
+          link.href = dataUrl;
+          link.download = `maison-aurelia-${state.activeCategory}.png`;
+          link.click();
+
+          captureThumbImg.src = dataUrl;
+          captureDownloadLink.href = dataUrl;
+          captureDownloadLink.download = link.download;
+          capturePreviewEl.classList.add('is-visible');
+        } catch (err) {
+          showCameraError(
+            'Could not export snapshot because one of the product PNGs blocked cross-origin canvas export (CORS).'
+          );
+        }
+      }
+
+      /* =========================================================================
+       * 12. UI BINDINGS & PRODUCT RENDERING
+       * ========================================================================= */
+      function renderProductGrid() {
+        const items = PRODUCTS.filter((p) => p.category === state.activeCategory);
+        const selectedId = state.selectedByCategory[state.activeCategory];
+        productGridEl.innerHTML = '';
+
+        items.forEach((product) => {
+          loadProductImage(product);
+          const card = document.createElement('button');
+          card.type = 'button';
+          card.className = `product-card${product.id === selectedId ? ' is-selected' : ''}`;
+          card.setAttribute('aria-pressed', String(product.id === selectedId));
+
+          const thumbWrap = document.createElement('div');
+          thumbWrap.className = 'product-thumb-wrap';
+          const thumb = document.createElement('img');
+          thumb.className = 'product-thumb';
+          thumb.alt = product.name;
+          thumb.src = loadProductImage(product).img.src;
+          thumb.addEventListener('error', () => {
+            thumb.src = buildStandaloneFallbackPng(product);
+          }, { once: true });
+          thumbWrap.appendChild(thumb);
+
+          const title = document.createElement('div');
+          title.className = 'product-name';
+          title.textContent = product.name;
+
+          const meta = document.createElement('div');
+          meta.className = 'product-meta';
+          meta.textContent = product.meta;
+
+          card.appendChild(thumbWrap);
+          card.appendChild(title);
+          card.appendChild(meta);
+
+          card.addEventListener('click', () => {
+            state.selectedByCategory[state.activeCategory] = product.id;
+            renderProductGrid();
+          });
+
+          productGridEl.appendChild(card);
+        });
+      }
+
+      function setActiveCategory(category) {
+        state.activeCategory = category;
+        tabRing.setAttribute('aria-selected', String(category === 'ring'));
+        tabNecklace.setAttribute('aria-selected', String(category === 'necklace'));
+        state.handDetected = false;
+        state.bodyDetected = false;
+        state.ringFade = 0;
+        state.necklaceFade = 0;
+        updateTrackingHint();
+        renderProductGrid();
+      }
+
+      function syncSliderDisplay() {
+        valScale.textContent = `${Math.round(state.adjustments.scale * 100)}%`;
+        valOffsetX.textContent = `${state.adjustments.offsetX > 0 ? '+' : ''}${state.adjustments.offsetX} px`;
+        valOffsetY.textContent = `${state.adjustments.offsetY > 0 ? '+' : ''}${state.adjustments.offsetY} px`;
+      }
+
+      overlayStartBtn.addEventListener('click', startCamera);
+      toggleCameraBtn.addEventListener('click', () => (state.cameraActive ? stopCamera() : startCamera()));
+      captureBtn.addEventListener('click', capturePhoto);
+      tabRing.addEventListener('click', () => setActiveCategory('ring'));
+      tabNecklace.addEventListener('click', () => setActiveCategory('necklace'));
+
+      sliderScale.addEventListener('input', (e) => {
+        state.adjustments.scale = Number(e.target.value);
+        syncSliderDisplay();
+      });
+      sliderOffsetX.addEventListener('input', (e) => {
+        state.adjustments.offsetX = Number(e.target.value);
+        syncSliderDisplay();
+      });
+      sliderOffsetY.addEventListener('input', (e) => {
+        state.adjustments.offsetY = Number(e.target.value);
+        syncSliderDisplay();
+      });
+
+      resetFitBtn.addEventListener('click', () => {
+        state.adjustments = { scale: 1.0, offsetX: 0, offsetY: 0 };
+        sliderScale.value = '1.00';
+        sliderOffsetX.value = '0';
+        sliderOffsetY.value = '0';
+        syncSliderDisplay();
+      });
+
+      window.addEventListener('resize', resizeCanvas);
+      if (window.ResizeObserver) {
+        new ResizeObserver(resizeCanvas).observe(stageFrame);
+      }
+
+      // Expose read-only pure geometry functions for automated browser/unit verification
+      window.__TryOnStudio = {
+        computeRingTransform,
+        computeNecklaceTransform,
+        smoothPoint,
+        toMirroredCanvasPoint,
+        computeVideoCoverRect,
+      };
+
+      resizeCanvas();
+      renderProductGrid();
+      syncSliderDisplay();
+    })();
+  </script>
+</body>
+</html>
