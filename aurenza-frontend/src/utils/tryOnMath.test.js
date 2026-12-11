@@ -8,6 +8,8 @@ import {
   getStudioFallbackLandmarks,
   isBorderBackgroundPixel,
   smoothLandmarks,
+  rgbToLab,
+  labChromaWeightedDistSq,
 } from './tryOnMath.js';
 
 test('computeEarringPlacements positions earrings below cheek at earlobe level and mirrors right side', () => {
@@ -44,12 +46,12 @@ test('computeNecklacePlacement drops smoothly onto collarbone well below chin', 
   const res = computeNecklacePlacement(landmarks, 1000, 1000);
   assert.ok(res);
   const chinY = landmarks[152].y * 1000;
-  // Drop should sit meaningfully onto the collarbone (~0.56 * faceWidth below chin)
-  assert.ok(res.y >= chinY + res.faceWidth * 0.5);
+  // Drop should sit meaningfully onto the collarbone (~0.50 * faceWidth below chin)
+  assert.ok(res.y >= chinY + res.faceWidth * 0.49);
   assert.ok(res.width > res.faceWidth);
 });
 
-test('computeRingPlacement aligns perpendicular to vertical finger, computes fingerWidthPx, and tracks studio diagonal ring finger', () => {
+test('computeRingPlacement aligns perpendicular to vertical finger, honors measuredSpanPx/center shift, and matches studio hand order', () => {
   const verticalHand = Array.from({ length: 21 }, () => ({ x: 0.5, y: 0.5 }));
   verticalHand[5] = { x: 0.35, y: 0.7 };
   verticalHand[17] = { x: 0.65, y: 0.7 };
@@ -58,11 +60,22 @@ test('computeRingPlacement aligns perpendicular to vertical finger, computes fin
 
   const vRes = computeRingPlacement(verticalHand, 1000, 1000, 'ring');
   assert.ok(Math.abs(vRes.rotation) < 0.001);
-  assert.ok(Math.abs(vRes.y - 596) < 5);
+  assert.ok(Math.abs(vRes.y - 604) < 5);
   assert.ok(vRes.fingerWidthPx > 0);
   assert.ok(vRes.width <= vRes.fingerWidthPx * 1.15);
 
+  const measured = computeRingPlacement(verticalHand, 1000, 1000, 'ring', {
+    measuredSpanPx: 96,
+    measuredCenterOffsetPx: 6,
+  });
+  assert.ok(Math.abs(measured.fingerWidthPx - 96) < 0.01);
+  assert.ok(Math.abs(measured.width - 96 * 1.10) < 0.1);
+  assert.ok(Math.abs(measured.x - (vRes.x + 6)) < 0.5);
+
   const { landmarks } = getStudioFallbackLandmarks('studio-hand');
+  assert.ok(landmarks[5].x > landmarks[9].x);
+  assert.ok(landmarks[9].x > landmarks[13].x);
+  assert.ok(landmarks[13].x > landmarks[17].x);
   const angledRes = computeRingPlacement(landmarks, 1000, 1000, 'ring');
   assert.ok(Math.abs(angledRes.rotation) > 0.35);
 });
@@ -74,6 +87,13 @@ test('computeBraceletPlacement positions cuff cleanly on bare wrist forearm perp
   assert.ok(bRes.wristWidthPx > 0);
   assert.ok(bRes.y < 330);
   assert.ok(bRes.x > 660);
+
+  const bMeasured = computeBraceletPlacement(landmarks, 1000, 1000, {
+    measuredSpanPx: 240,
+    measuredCenterOffsetPx: -5,
+  });
+  assert.ok(Math.abs(bMeasured.wristWidthPx - 240) < 0.01);
+  assert.ok(Math.abs(bMeasured.width - 240 * 0.98) < 0.1);
 });
 
 test('smoothLandmarks blends landmark coordinates smoothly toward target without NaN', () => {
@@ -90,4 +110,18 @@ test('isBorderBackgroundPixel matches cream/white backdrop pixels within toleran
   assert.equal(isBorderBackgroundPixel(248, 242, 234, 250, 245, 238, 45), true);
   assert.equal(isBorderBackgroundPixel(15, 61, 51, 250, 245, 238, 45), false);
   assert.equal(isBorderBackgroundPixel(196, 152, 72, 250, 245, 238, 45), false);
+});
+
+test('rgbToLab and labChromaWeightedDistSq cluster shaded silk folds together while separating royal sapphire/gold', () => {
+  const lightSilk = rgbToLab(222, 192, 154);
+  const darkSilk = rgbToLab(176, 145, 108);
+  const sapphire = rgbToLab(32, 76, 198);
+  const silkFoldDist = Math.sqrt(
+    labChromaWeightedDistSq(lightSilk[0], lightSilk[1], lightSilk[2], darkSilk[0], darkSilk[1], darkSilk[2], 0.44, 1.32)
+  );
+  const sapphireDist = Math.sqrt(
+    labChromaWeightedDistSq(lightSilk[0], lightSilk[1], lightSilk[2], sapphire[0], sapphire[1], sapphire[2], 0.44, 1.32)
+  );
+  assert.ok(silkFoldDist < 12);
+  assert.ok(sapphireDist > 60);
 });

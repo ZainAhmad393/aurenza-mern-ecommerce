@@ -2,10 +2,10 @@
 // Decoupled from DOM & MediaPipe WASM so unit tests can run deterministically in Node.
 
 export const FINGER_LANDMARKS = {
-  index: { mcp: 5, pip: 6, widthRatio: 0.245 },
-  middle: { mcp: 9, pip: 10, widthRatio: 0.255 },
-  ring: { mcp: 13, pip: 14, widthRatio: 0.235 },
-  pinky: { mcp: 17, pip: 18, widthRatio: 0.205 },
+  index: { mcp: 5, pip: 6, widthRatio: 0.305 },
+  middle: { mcp: 9, pip: 10, widthRatio: 0.315 },
+  ring: { mcp: 13, pip: 14, widthRatio: 0.305 },
+  pinky: { mcp: 17, pip: 18, widthRatio: 0.270 },
 };
 
 export function dist2D(a, b) {
@@ -53,8 +53,8 @@ export function computeEarringPlacements(landmarks, w, h, options = {}) {
   const noseTip = ptToPx(landmarks[1], w, h);
   const leftTragus = ptToPx(landmarks[234], w, h);
   const rightTragus = ptToPx(landmarks[454], w, h);
-  const leftJawLobe = ptToPx(landmarks[177] || landmarks[132] || landmarks[234], w, h);
-  const rightJawLobe = ptToPx(landmarks[401] || landmarks[361] || landmarks[454], w, h);
+  const leftJawLobe = ptToPx(landmarks[132] || landmarks[177] || landmarks[234], w, h);
+  const rightJawLobe = ptToPx(landmarks[361] || landmarks[401] || landmarks[454], w, h);
 
   const faceWidth = Math.max(24, dist2D(leftTragus, rightTragus));
   const roll = clampRotationRad(Math.atan2(rightEye.y - leftEye.y, rightEye.x - leftEye.x));
@@ -70,13 +70,14 @@ export function computeEarringPlacements(landmarks, w, h, options = {}) {
   const outX = Math.cos(roll);
   const outY = Math.sin(roll);
 
-  const pieceWidth = faceWidth * 0.16 * scale;
+  const pieceWidth = faceWidth * 0.155 * scale;
 
-  const leftLobeX = leftTragus.x * 0.48 + leftJawLobe.x * 0.52 - outX * faceWidth * 0.025 + downX * faceWidth * 0.05;
-  const leftLobeY = leftTragus.y * 0.48 + leftJawLobe.y * 0.52 - outY * faceWidth * 0.025 + downY * faceWidth * 0.05;
+  // Keep lateral anchor tight on the outer tragus/earlobe contour rather than pulling inward toward the jaw
+  const leftLobeX = leftTragus.x * 0.76 + leftJawLobe.x * 0.24 - outX * faceWidth * 0.032 + downX * faceWidth * 0.048;
+  const leftLobeY = leftTragus.y * 0.76 + leftJawLobe.y * 0.24 - outY * faceWidth * 0.032 + downY * faceWidth * 0.048;
 
-  const rightLobeX = rightTragus.x * 0.48 + rightJawLobe.x * 0.52 + outX * faceWidth * 0.025 + downX * faceWidth * 0.05;
-  const rightLobeY = rightTragus.y * 0.48 + rightJawLobe.y * 0.52 + outY * faceWidth * 0.025 + downY * faceWidth * 0.05;
+  const rightLobeX = rightTragus.x * 0.76 + rightJawLobe.x * 0.24 + outX * faceWidth * 0.032 + downX * faceWidth * 0.048;
+  const rightLobeY = rightTragus.y * 0.76 + rightJawLobe.y * 0.24 + outY * faceWidth * 0.032 + downY * faceWidth * 0.048;
 
   const placements = [];
   if ((earSide === 'both' || earSide === 'left') && leftVisible) {
@@ -86,7 +87,7 @@ export function computeEarringPlacements(landmarks, w, h, options = {}) {
       y: leftLobeY + offsetY,
       width: pieceWidth,
       rotation: roll + extraRad,
-      anchorYRatio: 0.09,
+      anchorYRatio: 0.10,
       flipX: false,
     });
   }
@@ -97,7 +98,7 @@ export function computeEarringPlacements(landmarks, w, h, options = {}) {
       y: rightLobeY + offsetY,
       width: pieceWidth,
       rotation: roll + extraRad,
-      anchorYRatio: 0.09,
+      anchorYRatio: 0.10,
       flipX: true,
     });
   }
@@ -132,10 +133,10 @@ export function computeNecklacePlacement(landmarks, w, h, options = {}) {
     roll,
     x: chin.x + downX * drop + offsetX,
     y: chin.y + downY * drop + offsetY,
-    width: faceWidth * 1.22 * scale,
-    collarCurveDepth: faceWidth * 0.085,
+    width: faceWidth * 1.18 * scale,
+    collarCurveDepth: faceWidth * 0.07,
     rotation: roll + extraRad,
-    anchorYRatio: 0.30,
+    anchorYRatio: 0.28,
   };
 }
 
@@ -144,7 +145,7 @@ export function computeNecklacePlacement(landmarks, w, h, options = {}) {
  */
 export function computeRingPlacement(handLandmarks, w, h, fingerKey = 'ring', options = {}) {
   if (!Array.isArray(handLandmarks) || handLandmarks.length < 21) return null;
-  const { scale = 1, offsetX = 0, offsetY = 0, extraRotationDeg = 0 } = options;
+  const { scale = 1, offsetX = 0, offsetY = 0, extraRotationDeg = 0, measuredSpanPx = 0, measuredCenterOffsetPx = 0 } = options;
   const spec = FINGER_LANDMARKS[fingerKey] || FINGER_LANDMARKS.ring;
 
   const indexMcp = ptToPx(handLandmarks[5], w, h);
@@ -154,20 +155,27 @@ export function computeRingPlacement(handLandmarks, w, h, fingerKey = 'ring', op
   const mcp = ptToPx(handLandmarks[spec.mcp], w, h);
   const pip = ptToPx(handLandmarks[spec.pip], w, h);
 
-  // Proximal phalanx seat ~52% toward PIP joint so ring band wraps around the cylindrical base
-  const seatX = mcp.x * 0.48 + pip.x * 0.52;
-  const seatY = mcp.y * 0.48 + pip.y * 0.52;
+  // Proximal phalanx seat ~48% toward PIP joint so ring band wraps around the cylindrical base
+  const rawSeatX = mcp.x * 0.52 + pip.x * 0.48;
+  const rawSeatY = mcp.y * 0.52 + pip.y * 0.48;
 
   const fingerAngle = Math.atan2(pip.y - mcp.y, pip.x - mcp.x);
   const rotation = fingerAngle + Math.PI / 2 + (extraRotationDeg * Math.PI) / 180;
 
-  const fingerWidthPx = knuckleSpan * spec.widthRatio;
-  const ringWidth = fingerWidthPx * 1.1 * scale;
+  // Shift perpendicular along finger width if pixel silhouette detection measured center drift
+  const perpX = Math.cos(fingerAngle + Math.PI / 2);
+  const perpY = Math.sin(fingerAngle + Math.PI / 2);
+  const seatX = rawSeatX + perpX * measuredCenterOffsetPx;
+  const seatY = rawSeatY + perpY * measuredCenterOffsetPx;
+
+  const baseFingerWidth = measuredSpanPx > 4 ? measuredSpanPx : knuckleSpan * spec.widthRatio;
+  const ringWidth = baseFingerWidth * 1.10 * scale;
 
   return {
     fingerKey,
     knuckleSpan,
-    fingerWidthPx: fingerWidthPx * scale,
+    fingerAngle,
+    fingerWidthPx: baseFingerWidth * scale,
     x: seatX + offsetX,
     y: seatY + offsetY,
     width: ringWidth,
@@ -181,7 +189,7 @@ export function computeRingPlacement(handLandmarks, w, h, fingerKey = 'ring', op
  */
 export function computeBraceletPlacement(handLandmarks, w, h, options = {}) {
   if (!Array.isArray(handLandmarks) || handLandmarks.length < 21) return null;
-  const { scale = 1, offsetX = 0, offsetY = 0, extraRotationDeg = 0 } = options;
+  const { scale = 1, offsetX = 0, offsetY = 0, extraRotationDeg = 0, measuredSpanPx = 0, measuredCenterOffsetPx = 0 } = options;
 
   const wrist = ptToPx(handLandmarks[0], w, h);
   const indexMcp = ptToPx(handLandmarks[5], w, h);
@@ -195,39 +203,45 @@ export function computeBraceletPlacement(handLandmarks, w, h, options = {}) {
   const ux = dx / len;
   const uy = dy / len;
 
-  // Slide ~62% of knuckleSpan back along bare forearm onto narrow wrist bone
-  const wristSeatX = wrist.x - ux * knuckleSpan * 0.62;
-  const wristSeatY = wrist.y - uy * knuckleSpan * 0.62;
+  // Slide ~60% of knuckleSpan back along bare forearm onto narrow wrist bone
+  const axisAngle = Math.atan2(dy, dx);
+  const perpX = -uy;
+  const perpY = ux;
+  const wristSeatX = wrist.x - ux * knuckleSpan * 0.60 + perpX * measuredCenterOffsetPx;
+  const wristSeatY = wrist.y - uy * knuckleSpan * 0.60 + perpY * measuredCenterOffsetPx;
 
-  const rotation = Math.atan2(dy, dx) + Math.PI / 2 + (extraRotationDeg * Math.PI) / 180;
-  const wristWidthPx = knuckleSpan * 0.9 * scale;
+  const rotation = axisAngle + Math.PI / 2 + (extraRotationDeg * Math.PI) / 180;
+  const baseWristWidth = measuredSpanPx > 8 ? measuredSpanPx : knuckleSpan * 0.96;
+  const wristWidthPx = baseWristWidth * scale;
 
   return {
     knuckleSpan,
+    axisAngle,
     wristWidthPx,
     x: wristSeatX + offsetX,
     y: wristSeatY + offsetY,
-    width: wristWidthPx * 1.02,
+    width: wristWidthPx * 0.98,
     rotation,
     anchorYRatio: 0.5,
   };
 }
 
 /**
- * Fallback normalized landmarks for Studio Portrait and calibrated Studio Hand & Wrist pose
+ * Fallback normalized landmarks for Studio Portrait and calibrated Studio Hand & Wrist pose (tryon-hand-pose.jpg)
  */
 export function getStudioFallbackLandmarks(presetId) {
   if (presetId === 'studio-hand') {
+    // Matches tryon-hand-pose.jpg: wrist top-right, thumb on right, pinky on left
     const lm = Array.from({ length: 21 }, () => ({ x: 0.5, y: 0.5 }));
-    lm[0] = { x: 0.64, y: 0.37 }; // bare slender wrist crease
-    lm[5] = { x: 0.42, y: 0.50 }; // index MCP
-    lm[6] = { x: 0.34, y: 0.62 };
-    lm[9] = { x: 0.48, y: 0.54 }; // middle MCP
-    lm[10] = { x: 0.40, y: 0.67 };
-    lm[13] = { x: 0.54, y: 0.58 }; // ring MCP
-    lm[14] = { x: 0.46, y: 0.70 };
-    lm[17] = { x: 0.60, y: 0.63 }; // pinky MCP
-    lm[18] = { x: 0.53, y: 0.75 };
+    lm[0] = { x: 0.62, y: 0.38 }; // wrist crease
+    lm[5] = { x: 0.55, y: 0.59 }; // index MCP (right side near thumb)
+    lm[6] = { x: 0.47, y: 0.70 }; // index PIP
+    lm[9] = { x: 0.48, y: 0.55 }; // middle MCP
+    lm[10] = { x: 0.40, y: 0.67 }; // middle PIP
+    lm[13] = { x: 0.41, y: 0.52 }; // ring MCP (4th finger)
+    lm[14] = { x: 0.33, y: 0.63 }; // ring PIP
+    lm[17] = { x: 0.35, y: 0.49 }; // pinky MCP (far left)
+    lm[18] = { x: 0.27, y: 0.59 }; // pinky PIP
     return { type: 'hand', landmarks: lm };
   }
 
@@ -237,8 +251,10 @@ export function getStudioFallbackLandmarks(presetId) {
   lm[263] = { x: 0.58, y: 0.37 };
   lm[234] = { x: 0.33, y: 0.43 };
   lm[454] = { x: 0.67, y: 0.43 };
-  lm[177] = { x: 0.34, y: 0.49 };
-  lm[401] = { x: 0.66, y: 0.49 };
+  lm[132] = { x: 0.34, y: 0.49 };
+  lm[361] = { x: 0.66, y: 0.49 };
+  lm[177] = { x: 0.35, y: 0.51 };
+  lm[401] = { x: 0.65, y: 0.51 };
   lm[152] = { x: 0.50, y: 0.59 };
   return { type: 'face', landmarks: lm };
 }
@@ -248,6 +264,39 @@ export function colorDistanceSq(r1, g1, b1, r2, g2, b2) {
   const dg = g1 - g2;
   const db = b1 - b2;
   return dr * dr + dg * dg + db * db;
+}
+
+/**
+ * Fast sRGB -> CIE L*a*b* conversion for perceptual luminance-vs-chroma fabric segmentation
+ */
+export function rgbToLab(r, g, b) {
+  let rn = r / 255;
+  let gn = g / 255;
+  let bn = b / 255;
+  rn = rn > 0.04045 ? ((rn + 0.055) / 1.055) ** 2.4 : rn / 12.92;
+  gn = gn > 0.04045 ? ((gn + 0.055) / 1.055) ** 2.4 : gn / 12.92;
+  bn = bn > 0.04045 ? ((bn + 0.055) / 1.055) ** 2.4 : bn / 12.92;
+
+  const x = (rn * 0.4124 + gn * 0.3576 + bn * 0.1805) / 0.95047;
+  const y = rn * 0.2126 + gn * 0.7152 + bn * 0.0722;
+  const z = (rn * 0.0193 + gn * 0.1192 + bn * 0.9505) / 1.08883;
+
+  const f = (t) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+  const fx = f(x);
+  const fy = f(y);
+  const fz = f(z);
+
+  return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
+}
+
+/**
+ * Perceptual Lab squared distance weighting chroma higher than lightness so shaded satin/silk folds cluster cleanly
+ */
+export function labChromaWeightedDistSq(l1, a1, b1, l2, a2, b2, lWeight = 0.52, cWeight = 1.32) {
+  const dl = (l1 - l2) * lWeight;
+  const da = (a1 - a2) * cWeight;
+  const db = (b1 - b2) * cWeight;
+  return dl * dl + da * da + db * db;
 }
 
 export function isBorderBackgroundPixel(r, g, b, bgR, bgG, bgB, tolerance = 46) {

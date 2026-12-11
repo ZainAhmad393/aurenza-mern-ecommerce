@@ -10,7 +10,8 @@ import {
   computeBraceletPlacement,
   getStudioFallbackLandmarks,
   smoothLandmarks,
-  colorDistanceSq,
+  rgbToLab,
+  labChromaWeightedDistSq,
 } from './tryOnMath';
 
 const WASM_URL = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm';
@@ -178,16 +179,104 @@ export const detectHandLandmarks = (imageElement, presetId = null) => {
 export const isReady = () => Boolean(faceLandmarker && handLandmarker);
 
 /**
- * Automatically removes opaque studio backgrounds via edge-seeded flood fill + smooth feathering,
- * and crops transparently around the jewelry pixels so sizing is 100% proportional.
+ * Samples actual skin boundaries perpendicular to the finger/wrist axis on the source photo canvas
+ * so rings & bracelets span 100% edge-to-edge around the wearer's real limb thickness.
+ */
+export function detectLimbSpanOnCanvas(imageData, w, h, placement, kind = 'ring') {
+  if (!imageData?.data || !placement) return null;
+  const data = imageData.data;
+  const rot = Number(placement.rotation || 0);
+  const nx = Math.cos(rot);
+  const ny = Math.sin(rot);
+  const cx = placement.x;
+  const cy = placement.y;
+  const kSpan = Math.max(24, Number(placement.knuckleSpan || 140));
+
+  const maxHalf = kind === 'ring' ? kSpan * 0.34 : kSpan * 0.72;
+  const minHalf = kind === 'ring' ? kSpan * 0.08 : kSpan * 0.25;
+
+  const sampleLabAt = (d) => {
+    const px = Math.round(cx + nx * d);
+    const py = Math.round(cy + ny * d);
+    if (px < 0 || py < 0 || px >= w || py >= h) return null;
+    const idx = (py * w + px) * 4;
+    return rgbToLab(data[idx], data[idx + 1], data[idx + 2]);
+  };
+
+  // Skin reference averaged cleanly around center [-2..+2] px
+  let sL = 0;
+  let sA = 0;
+  let sB = 0;
+  let sCount = 0;
+  for (let d = -2; d <= 2; d++) {
+    const lab = sampleLabAt(d);
+    if (lab) {
+      sL += lab[0];
+      sA += lab[1];
+      sB += lab[2];
+      sCount += 1;
+    }
+  }
+  if (!sCount) return null;
+  sL /= sCount;
+  sA /= sCount;
+  sB /= sCount;
+
+  const scanDir = (sign) => {
+    let prevLab = [sL, sA, sB];
+    let hit = maxHalf;
+    for (let d = 2; d <= maxHalf; d += 1) {
+      const lab = sampleLabAt(sign * d);
+      if (!lab) {
+        hit = d;
+        break;
+      }
+      if (d >= minHalf) {
+        // Weight chroma higher than lightness so natural cylindrical skin shading along the finger side does not trigger early
+        const diffFromCenter = Math.sqrt(
+          labChromaWeightedDistSq(lab[0], lab[1], lab[2], sL, sA, sB, 0.55, 1.55)
+        );
+        const stepJump = Math.sqrt(
+          labChromaWeightedDistSq(lab[0], lab[1], lab[2], prevLab[0], prevLab[1], prevLab[2], 0.9, 1.3)
+        );
+        if (diffFromCenter > 22.5 || (stepJump > 10.5 && diffFromCenter > 13.0)) {
+          hit = d;
+          break;
+        }
+      }
+      prevLab = lab;
+    }
+    return hit;
+  };
+
+  const posEdge = scanDir(1);
+  const negEdge = scanDir(-1);
+  const rawSpan = posEdge + negEdge;
+  const centerShift = (posEdge - negEdge) * 0.5;
+
+  const minAllowed = kind === 'ring' ? kSpan * 0.29 : kSpan * 0.80;
+  const maxAllowed = kind === 'ring' ? kSpan * 0.39 : kSpan * 1.10;
+  const clampedSpan = Math.max(minAllowed, Math.min(maxAllowed, rawSpan));
+  const clampedShift = Math.max(-kSpan * 0.08, Math.min(kSpan * 0.08, centerShift));
+
+  return {
+    measuredSpanPx: clampedSpan,
+    measuredCenterOffsetPx: clampedShift,
+  };
+}
+
+/**
+ * Perceptual CIE L*a*b* multi-seed border palette + Sobel edge-stopped geodesic fabric cutout.
+ * Cleanly segments jewelry from white studios, shaded champagne/tan satin silk, linen, and neutral tabletops,
+ * despeckles pinholes, de-fringes edge halos, and crops tightly around the piece.
  */
 export function createJewelryCutoutCanvas(
   imgElement,
-  { tolerance = 46, removeBg = true, clearInteriorHoles = false } = {}
+  { tolerance = 44, removeBg = true, clearInteriorHoles = false, pieceType = 'generic' } = {}
 ) {
   const key = `${imgElement.currentSrc || imgElement.src}::${removeBg ? tolerance : 'raw'}::${
     clearInteriorHoles ? 'holes' : 'outer'
-  }`;
+  }::${pieceType}`;
   if (cutoutCache.has(key)) return cutoutCache.get(key);
 
   const srcW = imgElement.naturalWidth || imgElement.width || 400;
@@ -205,6 +294,7 @@ export function createJewelryCutoutCanvas(
 
   const imgData = wCtx.getImageData(0, 0, w, h);
   const data = imgData.data;
+  const total = w * h;
 
   const cornerIdx = [
     0,
@@ -215,96 +305,296 @@ export function createJewelryCutoutCanvas(
   const transparentCorners = cornerIdx.filter((idx) => data[idx + 3] < 220).length;
 
   if (removeBg && transparentCorners < 2) {
-    let bgR = 0;
-    let bgG = 0;
-    let bgB = 0;
-    for (const idx of cornerIdx) {
-      bgR += data[idx];
-      bgG += data[idx + 1];
-      bgB += data[idx + 2];
+    // 1. Precompute CIE L*a*b* arrays and luminance map
+    const L = new Float32Array(total);
+    const A = new Float32Array(total);
+    const B = new Float32Array(total);
+    for (let p = 0; p < total; p++) {
+      const idx = p * 4;
+      const lab = rgbToLab(data[idx], data[idx + 1], data[idx + 2]);
+      L[p] = lab[0];
+      A[p] = lab[1];
+      B[p] = lab[2];
     }
-    bgR = Math.round(bgR / cornerIdx.length);
-    bgG = Math.round(bgG / cornerIdx.length);
-    bgB = Math.round(bgB / cornerIdx.length);
 
-    const tolSq = tolerance * tolerance;
-    const softSq = (tolerance + 22) * (tolerance + 22);
-    const total = w * h;
+    // 2. Fast Sobel edge magnitude over lightness + chroma so subtle metallic rims stop fabric flood fill
+    const edge = new Uint8Array(total);
+    for (let y = 1; y < h - 1; y++) {
+      const row = y * w;
+      for (let x = 1; x < w - 1; x++) {
+        const p = row + x;
+        const gxL =
+          -L[p - w - 1] + L[p - w + 1] - 2 * L[p - 1] + 2 * L[p + 1] - L[p + w - 1] + L[p + w + 1];
+        const gyL =
+          -L[p - w - 1] - 2 * L[p - w] - L[p - w + 1] + L[p + w - 1] + 2 * L[p + w] + L[p + w + 1];
+        const gxA = -A[p - 1] + A[p + 1];
+        const gyA = -A[p - w] + A[p + w];
+        const gxB = -B[p - 1] + B[p + 1];
+        const gyB = -B[p - w] + B[p + w];
+        const mag = Math.hypot(gxL * 0.45, gyL * 0.45) + Math.hypot(gxA, gyA) * 1.4 + Math.hypot(gxB, gyB) * 1.4;
+        edge[p] = mag > 255 ? 255 : mag | 0;
+      }
+    }
+
+    // 3. Build multi-cluster backdrop palette along entire perimeter (handles shaded satin silk, velvet, and gradients)
+    const borderSamples = [];
+    const step = Math.max(1, Math.floor(Math.min(w, h) / 140));
+    for (let x = 0; x < w; x += step) {
+      borderSamples.push(x, (h - 1) * w + x);
+      if (h > 8) borderSamples.push(3 * w + x, (h - 4) * w + x);
+    }
+    for (let y = 0; y < h; y += step) {
+      borderSamples.push(y * w, y * w + (w - 1));
+      if (w > 8) borderSamples.push(y * w + 3, y * w + (w - 4));
+    }
+
+    const clusters = [];
+    let minBorderL = 100;
+    let maxBorderL = 0;
+    for (const px of borderSamples) {
+      const l = L[px];
+      const a = A[px];
+      const b = B[px];
+      if (l < minBorderL) minBorderL = l;
+      if (l > maxBorderL) maxBorderL = l;
+      let matched = false;
+      for (const c of clusters) {
+        if (labChromaWeightedDistSq(l, a, b, c.L, c.a, c.b, 0.75, 1.2) <= 100) {
+          const n = c.count + 1;
+          c.L = (c.L * c.count + l) / n;
+          c.a = (c.a * c.count + a) / n;
+          c.b = (c.b * c.count + b) / n;
+          c.count = n;
+          matched = true;
+          break;
+        }
+      }
+      if (!matched && clusters.length < 12) {
+        clusters.push({ L: l, a, b, count: 1 });
+      }
+    }
+
+    const texturedBackdrop = maxBorderL - minBorderL > 7.5 || clusters.length > 1;
+    let bgMaxChroma = 0;
+    let bgMinB = 128;
+    for (const c of clusters) {
+      const ch = Math.hypot(c.a, c.b);
+      if (ch > bgMaxChroma) bgMaxChroma = ch;
+      if (c.b < bgMinB) bgMinB = c.b;
+    }
+
+    // Tighten Lab tolerance strongly on uniform white/cream studio backdrops so white pearls & pale gold shanks stay intact;
+    // on shaded satin/silk backdrops, allow lower lightness weight so folds merge cleanly while chroma+Sobel protects gold.
+    const tolLab = Math.max(6.5, tolerance * (texturedBackdrop ? 0.38 : 0.24));
+    const tolSq = tolLab * tolLab;
+    const seedTolSq = (tolLab * 1.25) * (tolLab * 1.25);
+    const chromaOnlyTolSq = (tolLab * (texturedBackdrop ? 0.84 : 0.55)) ** 2;
+
+    const minClusterDistSq = (p) => {
+      const l = L[p];
+      const a = A[p];
+      const b = B[p];
+      let best = 1e9;
+      for (let i = 0; i < clusters.length; i++) {
+        const c = clusters[i];
+        const d = labChromaWeightedDistSq(l, a, b, c.L, c.a, c.b, texturedBackdrop ? 0.46 : 1.15, 1.38);
+        if (d < best) best = d;
+      }
+      return best;
+    };
+
+    const minChromaDistSq = (p) => {
+      const a = A[p];
+      const b = B[p];
+      let best = 1e9;
+      for (let i = 0; i < clusters.length; i++) {
+        const da = a - clusters[i].a;
+        const db = b - clusters[i].b;
+        const d = da * da + db * db;
+        if (d < best) best = d;
+      }
+      return best;
+    };
+
+    const isProtectedMetal = (p) => {
+      if (edge[p] >= (texturedBackdrop ? 28 : 22)) return true;
+      if (texturedBackdrop && Math.hypot(A[p], B[p]) > bgMaxChroma + 7.5) return true;
+      return false;
+    };
+
+    // 4. Geodesic border-seeded flood fill
     const visited = new Uint8Array(total);
     const isBg = new Uint8Array(total);
     const queue = new Int32Array(total);
     let head = 0;
     let tail = 0;
 
-    const pushPixel = (px) => {
+    const trySeed = (px) => {
       if (visited[px]) return;
       visited[px] = 1;
-      const idx = px * 4;
-      const dist = colorDistanceSq(data[idx], data[idx + 1], data[idx + 2], bgR, bgG, bgB);
-      if (dist <= tolSq) {
+      if (minClusterDistSq(px) <= seedTolSq && (texturedBackdrop || edge[px] < 36)) {
         isBg[px] = 1;
         queue[tail++] = px;
       }
     };
 
     for (let x = 0; x < w; x++) {
-      pushPixel(x);
-      pushPixel((h - 1) * w + x);
+      trySeed(x);
+      trySeed((h - 1) * w + x);
+      if (h > 4) {
+        trySeed(w + x);
+        trySeed((h - 2) * w + x);
+      }
     }
     for (let y = 1; y < h - 1; y++) {
-      pushPixel(y * w);
-      pushPixel(y * w + (w - 1));
+      trySeed(y * w);
+      trySeed(y * w + (w - 1));
+      if (w > 4) {
+        trySeed(y * w + 1);
+        trySeed(y * w + (w - 2));
+      }
     }
+
+    const tryNeighbor = (cur, nb) => {
+      if (visited[nb]) return;
+      visited[nb] = 1;
+      if (isProtectedMetal(nb)) return;
+      const e = edge[nb];
+      // Direct backdrop match below metallic rim edge threshold
+      if (e < (texturedBackdrop ? 38 : 26) && minClusterDistSq(nb) <= tolSq) {
+        isBg[nb] = 1;
+        queue[tail++] = nb;
+        return;
+      }
+      // Smooth shaded fabric walk: follows gentle silk/linen shadow waves while halting cleanly at jewellery edges
+      if (texturedBackdrop && e < 18 && minChromaDistSq(nb) <= chromaOnlyTolSq) {
+        const stepSq = labChromaWeightedDistSq(L[cur], A[cur], B[cur], L[nb], A[nb], B[nb], 0.85, 1.3);
+        if (stepSq <= 34) {
+          isBg[nb] = 1;
+          queue[tail++] = nb;
+        }
+      }
+    };
 
     while (head < tail) {
       const curr = queue[head++];
       const cx = curr % w;
       const cy = (curr / w) | 0;
-      if (cx > 0) pushPixel(curr - 1);
-      if (cx < w - 1) pushPixel(curr + 1);
-      if (cy > 0) pushPixel(curr - w);
-      if (cy < h - 1) pushPixel(curr + w);
+      if (cx > 0) tryNeighbor(curr, curr - 1);
+      if (cx < w - 1) tryNeighbor(curr, curr + 1);
+      if (cy > 0) tryNeighbor(curr, curr - w);
+      if (cy < h - 1) tryNeighbor(curr, curr + w);
     }
 
-    if (clearInteriorHoles && bgR > 220 && bgG > 220 && bgB > 220) {
-      const holeTol = Math.max(24, Math.min(40, tolerance * 0.8));
-      const holeTolSq = holeTol * holeTol;
-      const holeVisited = new Uint8Array(visited);
+    // 5. Interior hole clearing (ring holes, bracelet openings, necklace V-loops) without harming white pearls or gems
+    const holeMode = clearInteriorHoles || pieceType === 'necklace';
+    if (holeMode) {
+      const holeTolSq = (tolLab * (clearInteriorHoles ? 0.86 : 0.68)) ** 2;
+      const minArea = clearInteriorHoles ? 42 : 70;
+      const maxAvgEdge = clearInteriorHoles ? 21 : 13;
+      const holeVisited = new Uint8Array(isBg);
+
+      const isBackdropHoleCandidate = (px) => {
+        if (edge[px] >= 22) return false;
+        if (texturedBackdrop && (Math.hypot(A[px], B[px]) > bgMaxChroma + 5.5 || B[px] < bgMinB - 6)) {
+          return false;
+        }
+        return minClusterDistSq(px) <= holeTolSq;
+      };
+
       for (let p = 0; p < total; p++) {
         if (holeVisited[p]) continue;
-        const pIdx = p * 4;
-        if (colorDistanceSq(data[pIdx], data[pIdx + 1], data[pIdx + 2], bgR, bgG, bgB) > holeTolSq) {
+        if (!isBackdropHoleCandidate(p)) {
           holeVisited[p] = 1;
           continue;
         }
-        const component = [];
+        const comp = [];
         let cHead = 0;
+        let edgeSum = 0;
         holeVisited[p] = 1;
-        component.push(p);
-        while (cHead < component.length) {
-          const cur = component[cHead++];
+        comp.push(p);
+
+        while (cHead < comp.length) {
+          const cur = comp[cHead++];
+          edgeSum += edge[cur];
           const cx = cur % w;
           const cy = (cur / w) | 0;
-          const neighbors = [];
-          if (cx > 0) neighbors.push(cur - 1);
-          if (cx < w - 1) neighbors.push(cur + 1);
-          if (cy > 0) neighbors.push(cur - w);
-          if (cy < h - 1) neighbors.push(cur + w);
-          for (const nb of neighbors) {
+          const nbs = [];
+          if (cx > 0) nbs.push(cur - 1);
+          if (cx < w - 1) nbs.push(cur + 1);
+          if (cy > 0) nbs.push(cur - w);
+          if (cy < h - 1) nbs.push(cur + w);
+
+          for (const nb of nbs) {
             if (holeVisited[nb]) continue;
             holeVisited[nb] = 1;
-            const nIdx = nb * 4;
-            if (colorDistanceSq(data[nIdx], data[nIdx + 1], data[nIdx + 2], bgR, bgG, bgB) <= holeTolSq) {
-              component.push(nb);
+            if (isBackdropHoleCandidate(nb)) {
+              comp.push(nb);
             }
           }
         }
-        if (component.length >= 60) {
-          for (const px of component) isBg[px] = 1;
+
+        const avgEdge = edgeSum / Math.max(1, comp.length);
+        if (comp.length >= minArea && avgEdge <= maxAvgEdge) {
+          for (const px of comp) isBg[px] = 1;
         }
       }
     }
 
+    // 6. Despeckle isolated 1px pinholes & prune tiny detached dust dots
+    const bgCopy = new Uint8Array(isBg);
+    for (let y = 1; y < h - 1; y++) {
+      const row = y * w;
+      for (let x = 1; x < w - 1; x++) {
+        const p = row + x;
+        if (!bgCopy[p]) continue;
+        let fgNeighbors = 0;
+        if (!bgCopy[p - 1]) fgNeighbors++;
+        if (!bgCopy[p + 1]) fgNeighbors++;
+        if (!bgCopy[p - w]) fgNeighbors++;
+        if (!bgCopy[p + w]) fgNeighbors++;
+        if (fgNeighbors >= 3) isBg[p] = 0;
+      }
+    }
+
+    // Clear isolated 1-2px outer frame hairline artifacts from webp/jpg edges when neighboring pixels are already background
+    for (let y = 0; y < h; y++) {
+      const row = y * w;
+      if (isBg[row + 2]) { isBg[row] = 1; isBg[row + 1] = 1; }
+      if (isBg[row + w - 3]) { isBg[row + w - 1] = 1; isBg[row + w - 2] = 1; }
+    }
+    for (let x = 0; x < w; x++) {
+      if (isBg[2 * w + x]) { isBg[x] = 1; isBg[w + x] = 1; }
+      if (isBg[(h - 3) * w + x]) { isBg[(h - 1) * w + x] = 1; isBg[(h - 2) * w + x] = 1; }
+    }
+
+    // Keep meaningful jewellery components (including delicate chain links) and prune tiny disconnected dust flecks
+    const fgVisited = new Uint8Array(isBg);
+    let fgTotal = 0;
+    for (let p = 0; p < total; p++) if (!isBg[p]) fgTotal++;
+    const minDust = Math.max(10, Math.round(fgTotal * 0.0012));
+
+    for (let p = 0; p < total; p++) {
+      if (fgVisited[p]) continue;
+      const comp = [];
+      let cHead = 0;
+      fgVisited[p] = 1;
+      comp.push(p);
+      while (cHead < comp.length) {
+        const cur = comp[cHead++];
+        const cx = cur % w;
+        const cy = (cur / w) | 0;
+        if (cx > 0 && !fgVisited[cur - 1]) { fgVisited[cur - 1] = 1; comp.push(cur - 1); }
+        if (cx < w - 1 && !fgVisited[cur + 1]) { fgVisited[cur + 1] = 1; comp.push(cur + 1); }
+        if (cy > 0 && !fgVisited[cur - w]) { fgVisited[cur - w] = 1; comp.push(cur - w); }
+        if (cy < h - 1 && !fgVisited[cur + w]) { fgVisited[cur + w] = 1; comp.push(cur + w); }
+      }
+      if (comp.length < minDust) {
+        for (const px of comp) isBg[px] = 1;
+      }
+    }
+
+    // 7. Apply smooth alpha feather & color decontamination (replaces beige/white border halo with adjacent metal/stone RGB)
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
         const p = y * w + x;
@@ -319,10 +609,29 @@ export function createJewelryCutoutCanvas(
           (y > 0 && isBg[p - w]) ||
           (y < h - 1 && isBg[p + w]);
         if (touchesBg) {
-          const dist = colorDistanceSq(data[idx], data[idx + 1], data[idx + 2], bgR, bgG, bgB);
-          if (dist <= softSq) {
-            const ratio = Math.min(1, Math.max(0.22, (Math.sqrt(dist) - tolerance * 0.55) / 28));
-            data[idx + 3] = Math.round(data[idx + 3] * ratio);
+          const d = Math.sqrt(minClusterDistSq(p));
+          const fade = Math.min(0.92, Math.max(0.28, (d - tolLab * 0.45) / Math.max(4, tolLab * 0.55)));
+          data[idx + 3] = Math.round(data[idx + 3] * fade);
+
+          // Sample pure interior neighbor foreground color for de-fringing
+          let inR = 0;
+          let inG = 0;
+          let inB = 0;
+          let inC = 0;
+          const offsets = [p - 1, p + 1, p - w, p + w];
+          for (const nb of offsets) {
+            if (nb >= 0 && nb < total && !isBg[nb]) {
+              const nIdx = nb * 4;
+              inR += data[nIdx];
+              inG += data[nIdx + 1];
+              inB += data[nIdx + 2];
+              inC++;
+            }
+          }
+          if (inC > 0) {
+            data[idx] = Math.round(data[idx] * 0.55 + (inR / inC) * 0.45);
+            data[idx + 1] = Math.round(data[idx + 1] * 0.55 + (inG / inC) * 0.45);
+            data[idx + 2] = Math.round(data[idx + 2] * 0.55 + (inB / inC) * 0.45);
           }
         }
       }
@@ -362,7 +671,7 @@ export function createJewelryCutoutCanvas(
   cropped.height = ch;
   cropped.getContext('2d').drawImage(work, cx, cy, cw, ch, 0, 0, cw, ch);
 
-  if (cutoutCache.size > 28) {
+  if (cutoutCache.size > 32) {
     const firstKey = cutoutCache.keys().next().value;
     cutoutCache.delete(firstKey);
   }
@@ -372,7 +681,7 @@ export function createJewelryCutoutCanvas(
 
 let shadeBuffer = null;
 
-function buildCylindricalShadedCutout(cutoutCanvas, edgeDarkness = 0.42) {
+function buildCylindricalShadedCutout(cutoutCanvas, edgeDarkness = 0.48, clipBottomBackBand = false) {
   if (!shadeBuffer) shadeBuffer = document.createElement('canvas');
   shadeBuffer.width = cutoutCanvas.width;
   shadeBuffer.height = cutoutCanvas.height;
@@ -381,37 +690,49 @@ function buildCylindricalShadedCutout(cutoutCanvas, edgeDarkness = 0.42) {
   sCtx.globalCompositeOperation = 'source-over';
   sCtx.drawImage(cutoutCanvas, 0, 0);
 
-  // Darken outer limb edges & softly tint warm skin-ambient reflection at the wrap horizon
+  // Darken outer limb edges & softly lift center specular highlight to match cylindrical depth
   sCtx.globalCompositeOperation = 'source-atop';
   const shadeGrad = sCtx.createLinearGradient(0, 0, shadeBuffer.width, 0);
-  shadeGrad.addColorStop(0, `rgba(22, 13, 8, ${edgeDarkness})`);
-  shadeGrad.addColorStop(0.18, 'rgba(22, 13, 8, 0.08)');
-  shadeGrad.addColorStop(0.5, 'rgba(255, 248, 232, 0.08)');
-  shadeGrad.addColorStop(0.82, 'rgba(22, 13, 8, 0.08)');
-  shadeGrad.addColorStop(1, `rgba(22, 13, 8, ${edgeDarkness})`);
+  shadeGrad.addColorStop(0, `rgba(20, 12, 7, ${edgeDarkness})`);
+  shadeGrad.addColorStop(0.18, 'rgba(20, 12, 7, 0.12)');
+  shadeGrad.addColorStop(0.5, 'rgba(255, 250, 236, 0.10)');
+  shadeGrad.addColorStop(0.82, 'rgba(20, 12, 7, 0.12)');
+  shadeGrad.addColorStop(1, `rgba(20, 12, 7, ${edgeDarkness})`);
   sCtx.fillStyle = shadeGrad;
   sCtx.fillRect(0, 0, shadeBuffer.width, shadeBuffer.height);
+
+  // If a ring photo shows a full upright circular hoop, softly fade the rear lower hoop so it hugs behind the finger
+  if (clipBottomBackBand) {
+    sCtx.globalCompositeOperation = 'destination-in';
+    const vertMask = sCtx.createLinearGradient(0, 0, 0, shadeBuffer.height);
+    vertMask.addColorStop(0, 'rgba(0,0,0,1)');
+    vertMask.addColorStop(0.68, 'rgba(0,0,0,1)');
+    vertMask.addColorStop(0.86, 'rgba(0,0,0,0.45)');
+    vertMask.addColorStop(1, 'rgba(0,0,0,0)');
+    sCtx.fillStyle = vertMask;
+    sCtx.fillRect(0, 0, shadeBuffer.width, shadeBuffer.height);
+  }
   return shadeBuffer;
 }
 
 /**
- * Renders cylindrical perspective slices so rings & bracelets physically curve backward around the skin cylinder
- * rather than floating flat like a sticker on top.
+ * Renders smooth 48-strip cylindrical perspective slices so rings & bracelets physically curve backward
+ * around the skin cylinder with seamless edges and realistic contact shadow.
  */
-function drawCylindricalWrapped(ctx, source, drawW, drawH, anchorY, curvatureStrength = 0.14) {
-  const STRIPS = 18;
-  const maxTheta = Math.PI * 0.44;
+function drawCylindricalWrapped(ctx, source, drawW, drawH, anchorY, curvatureStrength = 0.16) {
+  const STRIPS = 48;
+  const maxTheta = Math.PI * 0.45;
   const normMaxSin = Math.sin(maxTheta);
   const srcW = source.width;
   const srcH = source.height;
   const topY = -drawH * anchorY;
 
-  // Soft direct skin-contact shadow directly underneath the ring/cuff band
+  // Tight ambient contact shadow directly underneath the ring/cuff band
   ctx.save();
-  ctx.filter = `blur(${Math.max(1.5, Math.round(drawW * 0.045))}px)`;
-  ctx.fillStyle = 'rgba(24, 14, 9, 0.34)';
+  ctx.filter = `blur(${Math.max(1.2, Math.round(drawW * 0.042))}px)`;
+  ctx.fillStyle = 'rgba(22, 13, 8, 0.36)';
   ctx.beginPath();
-  ctx.ellipse(0, topY + drawH * 0.56, drawW * 0.47, Math.max(2, drawH * 0.19), 0, 0, Math.PI * 2);
+  ctx.ellipse(0, topY + drawH * 0.56, drawW * 0.46, Math.max(2, drawH * 0.18), 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 
@@ -426,24 +747,21 @@ function drawCylindricalWrapped(ctx, source, drawW, drawH, anchorY, curvatureStr
 
     const x0 = (Math.sin(u0 * maxTheta) / normMaxSin) * (drawW * 0.5);
     const x1 = (Math.sin(u1 * maxTheta) / normMaxSin) * (drawW * 0.5);
-    const sliceDstW = Math.max(0.8, x1 - x0 + 0.6);
+    const sliceDstW = Math.max(0.6, x1 - x0 + 0.45);
 
     const thetaM = um * maxTheta;
-    // Bend shoulders softly toward proximal base so band hugs cylinder around left/right limb
     const bendY = (1 - Math.cos(thetaM)) * drawH * curvatureStrength;
-    // Gently shrink vertical thickness slightly at cylinder limb for natural 3D foreshortening
-    const limbScaleY = 1 - (1 - Math.cos(thetaM)) * 0.12;
+    const limbScaleY = 1 - (1 - Math.cos(thetaM)) * 0.13;
     const sliceDstH = drawH * limbScaleY;
     const dstY = topY + bendY + (drawH - sliceDstH) * 0.5;
 
-    // Fade slightly at very outer limb edges so metal merges around the skin contour
     const absU = Math.abs(um);
-    const edgeAlpha = absU > 0.78 ? Math.max(0.62, 1 - (absU - 0.78) * 1.65) : 1;
+    const edgeAlpha = absU > 0.88 ? Math.max(0.76, 1 - (absU - 0.88) * 1.8) : 1;
 
     ctx.save();
     ctx.globalAlpha = edgeAlpha;
-    const sx = Math.floor(t0 * srcW);
-    const sw = Math.max(1, Math.ceil((t1 - t0) * srcW));
+    const sx = t0 * srcW;
+    const sw = Math.max(0.5, (t1 - t0) * srcW);
     ctx.drawImage(source, sx, 0, sw, srcH, x0, dstY, sliceDstW, sliceDstH);
     ctx.restore();
   }
@@ -460,12 +778,12 @@ function buildTallChainNeckWrap(cutoutCanvas) {
   nCtx.globalCompositeOperation = 'source-over';
   nCtx.drawImage(cutoutCanvas, 0, 0);
 
-  // Softly fade the upper 20% of tall pendant chains in a single destination-in pass so the medallion stays 100% crisp
+  // Softly fade the upper 18% of tall pendant chains behind the neck silhouette so the pendant stays crisp
   nCtx.globalCompositeOperation = 'destination-in';
   const maskGrad = nCtx.createLinearGradient(0, 0, 0, necklaceMaskBuffer.height);
   maskGrad.addColorStop(0, 'rgba(0,0,0,0)');
-  maskGrad.addColorStop(0.12, 'rgba(0,0,0,0.65)');
-  maskGrad.addColorStop(0.22, 'rgba(0,0,0,1)');
+  maskGrad.addColorStop(0.11, 'rgba(0,0,0,0.62)');
+  maskGrad.addColorStop(0.20, 'rgba(0,0,0,1)');
   maskGrad.addColorStop(1, 'rgba(0,0,0,1)');
   nCtx.fillStyle = maskGrad;
   nCtx.fillRect(0, 0, necklaceMaskBuffer.width, necklaceMaskBuffer.height);
@@ -473,19 +791,19 @@ function buildTallChainNeckWrap(cutoutCanvas) {
 }
 
 /**
- * Renders necklaces with natural collarbone U-curve strip warping and directional chest contact shadow.
+ * Renders necklaces with smooth 64-strip fractional sampling (zero jagged steps) & realistic chest contact shadow.
  */
-function drawNecklaceDraped(ctx, source, drawW, drawH, anchorY, curveDepth = 12) {
-  const STRIPS = 20;
+function drawNecklaceDraped(ctx, source, drawW, drawH, anchorY, curveDepth = 10) {
+  const STRIPS = 64;
   const srcW = source.width;
   const srcH = source.height;
   const topY = -drawH * anchorY;
 
   ctx.save();
-  ctx.shadowColor = 'rgba(22, 13, 9, 0.30)';
-  ctx.shadowBlur = Math.max(3, drawW * 0.055);
+  ctx.shadowColor = 'rgba(22, 13, 9, 0.28)';
+  ctx.shadowBlur = Math.max(2.5, drawW * 0.048);
   ctx.shadowOffsetX = 0;
-  ctx.shadowOffsetY = Math.max(2, drawW * 0.025);
+  ctx.shadowOffsetY = Math.max(2, drawW * 0.022);
 
   for (let i = 0; i < STRIPS; i++) {
     const t0 = i / STRIPS;
@@ -494,15 +812,15 @@ function drawNecklaceDraped(ctx, source, drawW, drawH, anchorY, curveDepth = 12)
     const um = (tm - 0.5) * 2;
 
     const dstX = (t0 - 0.5) * drawW;
-    const dstW = (t1 - t0) * drawW + 0.6;
+    const dstW = (t1 - t0) * drawW + 0.45;
     const drapeOffset = (1 - um * um) * curveDepth - curveDepth * 0.35;
     const absU = Math.abs(um);
-    const edgeAlpha = absU > 0.84 ? Math.max(0.68, 1 - (absU - 0.84) * 1.8) : 1;
+    const edgeAlpha = absU > 0.85 ? Math.max(0.65, 1 - (absU - 0.85) * 2.0) : 1;
 
     ctx.save();
     ctx.globalAlpha = edgeAlpha;
-    const sx = Math.floor(t0 * srcW);
-    const sw = Math.max(1, Math.ceil((t1 - t0) * srcW));
+    const sx = t0 * srcW;
+    const sw = Math.max(0.5, (t1 - t0) * srcW);
     ctx.drawImage(source, sx, 0, sw, srcH, dstX, topY + drapeOffset, dstW, drawH);
     ctx.restore();
   }
@@ -525,23 +843,38 @@ export function drawFittedPiece(ctx, cutoutCanvas, placement, type) {
   if (placement.flipX) ctx.scale(-1, 1);
 
   if (type === 'ring') {
-    const shaded = buildCylindricalShadedCutout(cutoutCanvas, 0.46);
-    drawCylindricalWrapped(ctx, shaded, drawW, drawH, anchorY, 0.16);
+    const uprightRing = aspect > 0.78;
+    if (uprightRing) {
+      drawH = Math.min(drawH, drawW * 0.78);
+      anchorY = 0.42;
+    }
+    const shaded = buildCylindricalShadedCutout(cutoutCanvas, 0.34, uprightRing);
+    drawCylindricalWrapped(ctx, shaded, drawW, drawH, anchorY, 0.19);
   } else if (type === 'bracelet') {
-    const shaded = buildCylindricalShadedCutout(cutoutCanvas, 0.44);
-    drawCylindricalWrapped(ctx, shaded, drawW * 0.94, drawH * 0.94, anchorY, 0.11);
+    const shaded = buildCylindricalShadedCutout(cutoutCanvas, 0.38, false);
+    drawCylindricalWrapped(ctx, shaded, drawW * 0.94, drawH * 0.94, anchorY, 0.12);
   } else if (type === 'necklace') {
-    // Tall drop pendants (aspect > 1.05) get slightly narrower chain stance & upper-chain neck wrap fade so medallion sits visibly on collarbone/chest
     const isTallPendant = aspect > 1.02;
     if (isTallPendant) {
-      drawW = drawW * 0.64;
+      drawW = drawW * 0.62;
       drawH = drawW * aspect;
-      anchorY = 0.25;
+      anchorY = 0.24;
     }
     const neckSource = isTallPendant ? buildTallChainNeckWrap(cutoutCanvas) : cutoutCanvas;
-    drawNecklaceDraped(ctx, neckSource, drawW, drawH, anchorY, placement.collarCurveDepth || drawH * 0.06);
+    const curveDepth = isTallPendant
+      ? Math.min(8, (placement.collarCurveDepth || drawW * 0.05) * 0.42)
+      : placement.collarCurveDepth || drawH * 0.06;
+    drawNecklaceDraped(ctx, neckSource, drawW, drawH, anchorY, curveDepth);
   } else {
-    ctx.shadowColor = 'rgba(20, 14, 10, 0.36)';
+    // Earlobe piercing ambient occlusion dot right at stud anchor
+    ctx.save();
+    ctx.fillStyle = 'rgba(28, 16, 10, 0.22)';
+    ctx.beginPath();
+    ctx.arc(0, 0, Math.max(1.5, drawW * 0.08), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.shadowColor = 'rgba(20, 14, 10, 0.34)';
     ctx.shadowBlur = Math.max(3, drawW * 0.085);
     ctx.shadowOffsetX = placement.flipX ? -drawW * 0.02 : drawW * 0.02;
     ctx.shadowOffsetY = drawW * 0.045;

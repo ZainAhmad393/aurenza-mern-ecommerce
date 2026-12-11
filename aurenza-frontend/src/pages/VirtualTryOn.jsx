@@ -13,6 +13,7 @@ import {
   detectVideoLandmarks,
   createJewelryCutoutCanvas,
   drawFittedPiece,
+  detectLimbSpanOnCanvas,
   computeEarringPlacements,
   computeNecklacePlacement,
   computeRingPlacement,
@@ -62,7 +63,7 @@ const DEFAULT_ADJUST = {
   finger: 'ring',
   earSide: 'both',
   removeBg: true,
-  tolerance: 48,
+  tolerance: 44,
 };
 
 const loadImage = (src) =>
@@ -106,7 +107,7 @@ const VirtualTryOn = () => {
   const smoothHandRef = useRef(null);
   const objectUrlRef = useRef(null);
   const dragRef = useRef(null);
-  const landmarkCacheRef = useRef({ key: '', face: null, hand: null });
+  const landmarkCacheRef = useRef({ key: '', face: null, hand: null, imageData: null });
   const overlayCacheRef = useRef(new Map());
 
   useEffect(() => {
@@ -178,6 +179,7 @@ const VirtualTryOn = () => {
       tolerance: cfg.tolerance,
       removeBg: cfg.removeBg,
       clearInteriorHoles: piece.tryOnType === 'ring' || piece.tryOnType === 'bracelet',
+      pieceType: piece.tryOnType || 'generic',
     });
   }, []);
 
@@ -313,7 +315,7 @@ const VirtualTryOn = () => {
     tCtx.drawImage(video, 0, 0);
     const dataUrl = temp.toDataURL('image/jpeg', 0.92);
     stopCamera();
-    landmarkCacheRef.current = { key: '', face: null, hand: null };
+    landmarkCacheRef.current = { key: '', face: null, hand: null, imageData: null };
     setSourcePresetId(null);
     setSourceImage(dataUrl);
     setResultReady(false);
@@ -321,7 +323,7 @@ const VirtualTryOn = () => {
 
   const selectPresetModel = (preset) => {
     stopCamera();
-    landmarkCacheRef.current = { key: '', face: null, hand: null };
+    landmarkCacheRef.current = { key: '', face: null, hand: null, imageData: null };
     setSourcePresetId(preset.id);
     setSourceImage(preset.img);
     setAdjust((a) => ({ ...a, offsetX: 0, offsetY: 0, rotationDeg: 0 }));
@@ -334,7 +336,7 @@ const VirtualTryOn = () => {
     stopCamera();
     if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
     objectUrlRef.current = URL.createObjectURL(file);
-    landmarkCacheRef.current = { key: '', face: null, hand: null };
+    landmarkCacheRef.current = { key: '', face: null, hand: null, imageData: null };
     setSourcePresetId(null);
     setSourceImage(objectUrlRef.current);
     setAdjust((a) => ({ ...a, offsetX: 0, offsetY: 0, rotationDeg: 0 }));
@@ -353,7 +355,7 @@ const VirtualTryOn = () => {
       const needsHand = p.tryOnType === 'ring' || p.tryOnType === 'bracelet';
       const targetPreset = needsHand ? DEFAULT_MODELS[1] : DEFAULT_MODELS[0];
       if (targetPreset.id !== sourcePresetId) {
-        landmarkCacheRef.current = { key: '', face: null, hand: null };
+        landmarkCacheRef.current = { key: '', face: null, hand: null, imageData: null };
         setSourcePresetId(targetPreset.id);
         setSourceImage(targetPreset.img);
       }
@@ -397,21 +399,29 @@ const VirtualTryOn = () => {
 
       canvas.width = w;
       canvas.height = h;
-      const ctx = canvas.getContext('2d');
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
       ctx.clearRect(0, 0, w, h);
       ctx.drawImage(img, 0, 0, w, h);
 
       const cacheKey = `${sourceImage}::${modelsState.calibrating ? 'cal' : 'rdy'}`;
       if (landmarkCacheRef.current.key !== cacheKey) {
+        let capturedImageData = null;
+        try {
+          capturedImageData = ctx.getImageData(0, 0, w, h);
+        } catch {
+          capturedImageData = null;
+        }
         landmarkCacheRef.current = {
           key: cacheKey,
           face: detectFaceLandmarks(img, sourcePresetId),
           hand: detectHandLandmarks(img, sourcePresetId),
+          imageData: capturedImageData,
         };
       }
 
       const faceData = landmarkCacheRef.current.face;
       const handData = landmarkCacheRef.current.hand;
+      const srcImageData = landmarkCacheRef.current.imageData;
 
       let missingLandmarkMsg = '';
 
@@ -447,14 +457,22 @@ const VirtualTryOn = () => {
             missingLandmarkMsg = 'No hand detected in this portrait. Switch to Hand & Wrist or upload a clear hand photo.';
             continue;
           }
-          const ringPl = computeRingPlacement(handData.landmarks, w, h, cfg.finger, opts);
+          const baseRingPl = computeRingPlacement(handData.landmarks, w, h, cfg.finger, opts);
+          const span = srcImageData ? detectLimbSpanOnCanvas(srcImageData, w, h, baseRingPl, 'ring') : null;
+          const ringPl = span
+            ? computeRingPlacement(handData.landmarks, w, h, cfg.finger, { ...opts, ...span })
+            : baseRingPl;
           drawFittedPiece(ctx, cutout, ringPl, 'ring');
         } else if (piece.tryOnType === 'bracelet') {
           if (!handData?.landmarks) {
             missingLandmarkMsg = 'No wrist detected. Switch to Hand & Wrist or upload a clear photo showing your wrist.';
             continue;
           }
-          const wristPl = computeBraceletPlacement(handData.landmarks, w, h, opts);
+          const baseWristPl = computeBraceletPlacement(handData.landmarks, w, h, opts);
+          const span = srcImageData ? detectLimbSpanOnCanvas(srcImageData, w, h, baseWristPl, 'bracelet') : null;
+          const wristPl = span
+            ? computeBraceletPlacement(handData.landmarks, w, h, { ...opts, ...span })
+            : baseWristPl;
           drawFittedPiece(ctx, cutout, wristPl, 'bracelet');
         }
       }
@@ -878,8 +896,8 @@ const VirtualTryOn = () => {
                     <span className="ink-muted">Edge Trim</span>
                     <input
                       type="range"
-                      min="24"
-                      max="74"
+                      min="20"
+                      max="76"
                       step="2"
                       value={adjust.tolerance}
                       onChange={(e) => setAdjust((a) => ({ ...a, tolerance: Number(e.target.value) }))}
