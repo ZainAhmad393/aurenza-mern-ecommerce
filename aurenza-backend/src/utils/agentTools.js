@@ -1,4 +1,19 @@
-const { Type } = require('@google/genai');
+let Type = {
+  TYPE_UNSPECIFIED: 'TYPE_UNSPECIFIED',
+  STRING: 'STRING',
+  NUMBER: 'NUMBER',
+  INTEGER: 'INTEGER',
+  BOOLEAN: 'BOOLEAN',
+  ARRAY: 'ARRAY',
+  OBJECT: 'OBJECT',
+  NULL: 'NULL',
+};
+try {
+  const sdk = require('@google/genai');
+  if (sdk?.Type) Type = sdk.Type;
+} catch {
+  // Missing SDK is reported cleanly when Auri is invoked
+}
 const { v4: uuidv4 } = require('uuid');
 const Product = require('../models/Product');
 const Category = require('../models/Category');

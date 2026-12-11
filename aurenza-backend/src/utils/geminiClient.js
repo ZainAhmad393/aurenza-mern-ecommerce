@@ -1,5 +1,3 @@
-const { GoogleGenAI } = require('@google/genai');
-
 const GEMINI_MODEL = 'gemini-4-hydrogen';
 
 let cachedClient = null;
@@ -7,6 +5,23 @@ let cachedKey = '';
 
 function getGeminiApiKey() {
   return String(process.env.GEMINI_API_KEY || '').trim();
+}
+
+function loadGoogleGenAIClass() {
+  try {
+    const sdk = require('@google/genai');
+    return sdk?.GoogleGenAI;
+  } catch (err) {
+    if (err?.code === 'MODULE_NOT_FOUND') {
+      const sdkErr = new Error(
+        "The '@google/genai' package is not installed in aurenza-backend. Run `npm install` in aurenza-backend and restart the server."
+      );
+      sdkErr.status = 503;
+      sdkErr.code = 'GEMINI_SDK_MISSING';
+      throw sdkErr;
+    }
+    throw err;
+  }
 }
 
 function getGeminiClient() {
@@ -19,6 +34,8 @@ function getGeminiClient() {
     err.code = 'GEMINI_KEY_MISSING';
     throw err;
   }
+
+  const GoogleGenAI = loadGoogleGenAIClass();
 
   if (!cachedClient || cachedKey !== apiKey) {
     cachedClient = new GoogleGenAI({
@@ -35,6 +52,14 @@ function getGeminiClient() {
 }
 
 function classifyGeminiError(err) {
+  if (err?.code === 'GEMINI_SDK_MISSING') {
+    return {
+      status: 503,
+      code: 'GEMINI_SDK_MISSING',
+      message: err.message,
+    };
+  }
+
   if (err?.code === 'GEMINI_KEY_MISSING') {
     return {
       status: 503,
@@ -86,7 +111,7 @@ function classifyGeminiError(err) {
 }
 
 function isRetryableGeminiError(err) {
-  if (err?.code === 'GEMINI_KEY_MISSING') return false;
+  if (err?.code === 'GEMINI_KEY_MISSING' || err?.code === 'GEMINI_SDK_MISSING') return false;
   const rawStatus = Number(err?.status || err?.statusCode || err?.cause?.status || 0);
   if ([400, 401, 403, 404, 429].includes(rawStatus)) return false;
   if (/API_KEY_INVALID|PERMISSION_DENIED|UNAUTHENTICATED|RESOURCE_EXHAUSTED|NOT_FOUND/i.test(String(err?.message || ''))) {
