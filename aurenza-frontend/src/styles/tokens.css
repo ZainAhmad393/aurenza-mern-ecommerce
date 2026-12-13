@@ -1,0 +1,81 @@
+/* ==========================================================================
+   AURENZA Design Tokens
+   Calm, product-first palette: Ivory, Deep Green, Soft Gold, Neutral Greys.
+   Single container (1280px), 8px spacing scale, single radius (12px).
+   All text pairs satisfy WCAG AA (>= 4.5:1).
+   ========================================================================== */
+
+:root {
+  /* Core Palette */
+  --color-bg: #FAF8F4;
+  --color-surface: #FFFFFF;
+  --color-surface-subtle: #F2EFE8;
+  --color-primary: #0F3D33;
+  --color-primary-hover: #0B2E26;
+  --color-accent: #C4A259;
+  --color-accent-text: #785D22;
+  --color-accent-on-dark: #DFC58B;
+
+  /* Neutral Ink & Borders */
+  --color-ink: #181816;
+  --color-ink-secondary: #4A4945;
+  --color-ink-muted: #63615B;
+  --color-border: #E4E0D6;
+  --color-border-strong: #C9C3B6;
+
+  /* Semantic Feedback (WCAG AA on #FAF8F4 and #FFFFFF) */
+  --color-danger: #8C2D2D;
+  --color-success: #0F3D33;
+
+  /* Typography */
+  --font-display: 'Playfair Display', Georgia, serif;
+  --font-sans: 'DM Sans', system-ui, -apple-system, sans-serif;
+
+  /* Layout & 8px Spacing Scale */
+  --container-max: 1280px;
+  --nav-h: 72px;
+  --space-1: 8px;
+  --space-2: 16px;
+  --space-3: 24px;
+  --space-4: 32px;
+  --space-5: 40px;
+  --space-6: 48px;
+  --space-8: 64px;
+  --space-10: 80px;
+  --space-12: 96px;
+
+  /* Single Radius & Subtle Shadows */
+  --radius: 12px;
+  --shadow-sm: 0 1px 3px rgba(24, 24, 22, 0.05), 0 1px 2px rgba(24, 24, 22, 0.04);
+  --shadow-md: 0 10px 28px -12px rgba(24, 24, 22, 0.12);
+  --shadow-lg: 0 20px 44px -16px rgba(24, 24, 22, 0.16);
+  --ease-calm: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Compatibility Token Mappings (No terracotta or blush) */
+  --ivory: var(--color-bg);
+  --blush: var(--color-surface-subtle);
+  --emerald: var(--color-primary);
+  --emerald-deep: var(--color-primary-hover);
+  --rose-gold: var(--color-accent-text);
+  --champagne: var(--color-accent-on-dark);
+  --espresso: var(--color-ink);
+  --surface-card: var(--color-surface);
+  --surface-elevated: var(--color-surface);
+  --surface-soft: var(--color-surface-subtle);
+  --border-hairline: var(--color-border);
+  --border-strong: var(--color-border-strong);
+  --shadow-soft: var(--shadow-sm);
+  --shadow-card: var(--shadow-md);
+  --shadow-float: var(--shadow-lg);
+  --paper: var(--color-bg);
+  --ink: var(--color-ink);
+  --green: var(--color-primary);
+  --jade: var(--color-primary-hover);
+  --brass: var(--color-accent-text);
+  --oxblood: var(--color-danger);
+  --radius-sm: var(--radius);
+  --radius-md: var(--radius);
+  --radius-lg: var(--radius);
+  --radius-pill: var(--radius);
+  --ease-luxury: var(--ease-calm);
+}

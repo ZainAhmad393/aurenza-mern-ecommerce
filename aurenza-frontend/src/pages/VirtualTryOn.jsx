@@ -1,5 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import {
+  Bookmark,
+  Camera,
+  Eye,
+  Hand,
+  Move,
+  RefreshCw,
+  Scissors,
+  ShoppingBag,
+  SlidersHorizontal,
+  Sparkles,
+  Upload,
+  User,
+  Video,
+  VideoOff,
+  X,
+} from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import toast from 'react-hot-toast';
 import api from '../api/axios';
@@ -14,12 +31,18 @@ import {
   detectVideoLandmarks,
   createJewelryCutoutCanvas,
   drawFittedPiece,
+  drawDebugLandmarks,
+  getRenderedPieceMetrics,
   detectLimbSpanOnCanvas,
   computeEarringPlacements,
   computeNecklacePlacement,
   computeRingPlacement,
   computeBraceletPlacement,
   smoothLandmarks,
+  smoothNecklaceTransition,
+  getProductTryOnConfig,
+  DEFAULT_RING_CONFIG,
+  DEFAULT_NECKLACE_CONFIG,
 } from '../utils/tryOnEngine';
 import { Page, PageHeader, EASE } from '../components/ui/Primitives';
 import {
@@ -31,16 +54,16 @@ import {
 import { normalizeApiList } from '../utils/normalizeApiList';
 
 const DEFAULT_MODELS = [
-  { id: 'studio-portrait', label: '🪞 Portrait (Earrings & Necklaces)', img: TRYON_MODEL_PORTRAIT, mode: 'face' },
-  { id: 'studio-hand', label: '🖐️ Hand & Wrist (Rings & Bangles)', img: TRYON_MODEL_HAND, mode: 'hand' },
+  { id: 'studio-portrait', label: 'Portrait (Earrings & Necklaces)', img: TRYON_MODEL_PORTRAIT, mode: 'face', Icon: User },
+  { id: 'studio-hand', label: 'Hand & Wrist (Rings & Bangles)', img: TRYON_MODEL_HAND, mode: 'hand', Icon: Hand },
 ];
 
 const TYPES = [
-  { key: '', label: '✨ All' },
-  { key: 'earrings', label: '💎 Earrings' },
-  { key: 'necklace', label: '📿 Necklaces' },
-  { key: 'ring', label: '💍 Rings' },
-  { key: 'bracelet', label: '✨ Bracelets' },
+  { key: '', label: 'All' },
+  { key: 'earrings', label: 'Earrings' },
+  { key: 'necklace', label: 'Necklaces' },
+  { key: 'ring', label: 'Rings' },
+  { key: 'bracelet', label: 'Bracelets' },
 ];
 
 const FINGERS = [
@@ -76,6 +99,65 @@ const loadImage = (src) =>
     im.src = src;
   });
 
+const round2 = (v) => (Number.isFinite(v) ? Math.round(v * 100) / 100 : null);
+const round3 = (v) => (Number.isFinite(v) ? Math.round(v * 1000) / 1000 : null);
+const roundPt = (pt) =>
+  pt && Number.isFinite(pt.x) && Number.isFinite(pt.y) ? { x: round2(pt.x), y: round2(pt.y) } : null;
+
+const inferImageType = (src = '') => {
+  const s = String(src).toLowerCase();
+  if (s.startsWith('data:image/')) {
+    return s.slice(11).split(';')[0].toUpperCase();
+  }
+  const m = s.match(/\.([a-z0-9]+)(?:\?|#|$)/);
+  return m ? m[1].toUpperCase() : 'UNKNOWN';
+};
+
+const formatRingDebug = (ringPl, cutout) => {
+  if (!ringPl) return null;
+  const dbg = ringPl.debug || {};
+  const metrics = cutout ? getRenderedPieceMetrics(cutout, ringPl, 'ring') : null;
+  const ringWidth = metrics?.width ?? ringPl.width;
+  const ringHeight = metrics?.height ?? null;
+  return {
+    landmarks: {
+      13: roundPt(dbg.ring13 || dbg.p13),
+      14: roundPt(dbg.ring14 || dbg.p14),
+      5: roundPt(dbg.p5),
+      17: roundPt(dbg.p17),
+    },
+    seat: roundPt(dbg.seat),
+    segmentLength: round2(dbg.segmentLength),
+    knuckleSpan: round2(ringPl.knuckleSpan),
+    ringWidth: round2(ringWidth),
+    ringHeight: round2(ringHeight),
+    rotation: round2(((ringPl.rotation || 0) * 180) / Math.PI),
+    anchorYRatio: round3(ringPl.anchorYRatio),
+    depthScale: round3(dbg.depthScale),
+  };
+};
+
+const formatNecklaceDebug = (neckPl, cutout) => {
+  if (!neckPl) return null;
+  const dbg = neckPl.debug || {};
+  const metrics = cutout ? getRenderedPieceMetrics(cutout, neckPl, 'necklace') : null;
+  return {
+    chin: roundPt(dbg.chin),
+    shoulders: {
+      11: roundPt(dbg.pose11),
+      12: roundPt(dbg.pose12),
+    },
+    shoulderDist: round2(neckPl.shoulderDist),
+    faceWidth: round2(neckPl.faceWidth),
+    x: round2(neckPl.x),
+    y: round2(neckPl.y),
+    width: round2(metrics?.width ?? neckPl.width),
+    rotation: round2(((neckPl.rotation || 0) * 180) / Math.PI),
+    anchorYRatio: round3(neckPl.anchorYRatio),
+    mode: neckPl.usesPose ? 'pose' : 'face fallback',
+  };
+};
+
 const VirtualTryOn = () => {
   const [searchParams] = useSearchParams();
   const productId = searchParams.get('productId');
@@ -90,6 +172,11 @@ const VirtualTryOn = () => {
   const [sourcePresetId, setSourcePresetId] = useState('studio-portrait');
   const [sourceImage, setSourceImage] = useState(DEFAULT_MODELS[0].img);
   const [adjust, setAdjust] = useState(DEFAULT_ADJUST);
+  const [pieceConfig, setPieceConfig] = useState(DEFAULT_RING_CONFIG);
+  const [showLandmarks, setShowLandmarks] = useState(false);
+  const [copiedConfig, setCopiedConfig] = useState(false);
+  const [debugReportJson, setDebugReportJson] = useState('');
+  const [copiedDebugReport, setCopiedDebugReport] = useState(false);
 
   const [modelsState, setModelsState] = useState({ calibrating: true, fallbackOnly: false });
   const [processing, setProcessing] = useState(false);
@@ -107,6 +194,8 @@ const VirtualTryOn = () => {
   const smoothFaceRef = useRef(null);
   const smoothHandRef = useRef(null);
   const smoothPoseRef = useRef(null);
+  const necklaceTransitionRef = useRef(null);
+  const lastNecklaceSpanRef = useRef(0);
   const faceFadeRef = useRef(0);
   const handFadeRef = useRef(0);
   const bodyFadeRef = useRef(0);
@@ -114,6 +203,7 @@ const VirtualTryOn = () => {
   const dragRef = useRef(null);
   const landmarkCacheRef = useRef({ key: '', face: null, hand: null, pose: null, imageData: null });
   const overlayCacheRef = useRef(new Map());
+  const debugSnapshotRef = useRef({ image: null, resolution: null, ring: null, necklace: null });
 
   useEffect(() => {
     initTryOnModels().then((res) => {
@@ -135,7 +225,11 @@ const VirtualTryOn = () => {
         const tryable = normalizeApiList(res.data).filter((p) => p.tryOnType && p.tryOnType !== 'none');
         setProducts(tryable);
         if (!productId && tryable.length > 0) {
-          setActiveProduct((prev) => prev || tryable.find((p) => p.tryOnType === 'earrings') || tryable[0]);
+          setActiveProduct((prev) => {
+            const chosen = prev || tryable.find((p) => p.tryOnType === 'earrings') || tryable[0];
+            if (!prev && chosen) setPieceConfig(getProductTryOnConfig(chosen));
+            return chosen;
+          });
         }
       })
       .catch(() => setProducts([]));
@@ -149,6 +243,7 @@ const VirtualTryOn = () => {
         if (res.data) {
           const p = res.data;
           setActiveProduct(p);
+          setPieceConfig(getProductTryOnConfig(p));
           if (p.tryOnType === 'ring' || p.tryOnType === 'bracelet') {
             setSourcePresetId('studio-hand');
             setSourceImage(DEFAULT_MODELS[1].img);
@@ -166,6 +261,7 @@ const VirtualTryOn = () => {
     smoothFaceRef.current = null;
     smoothHandRef.current = null;
     smoothPoseRef.current = null;
+    necklaceTransitionRef.current = null;
     faceFadeRef.current = 0;
     handFadeRef.current = 0;
     bodyFadeRef.current = 0;
@@ -222,13 +318,18 @@ const VirtualTryOn = () => {
     const prepareAll = async () => {
       const itemsToRender = [
         ...layeredItems,
-        ...(activeProduct ? [{ product: activeProduct, adjust }] : []),
+        ...(activeProduct ? [{ product: activeProduct, adjust, pieceConfig }] : []),
       ];
       const next = [];
       for (const entry of itemsToRender) {
         try {
           const cutout = await ensureCutout(entry.product, entry.adjust);
-          next.push({ product: entry.product, adjust: entry.adjust, cutout });
+          next.push({
+            product: entry.product,
+            adjust: entry.adjust,
+            pieceConfig: entry.pieceConfig || getProductTryOnConfig(entry.product),
+            cutout,
+          });
         } catch {
           // ignore unloadable overlay
         }
@@ -271,10 +372,20 @@ const VirtualTryOn = () => {
           faceFadeRef.current = faceFadeRef.current + (1 - faceFadeRef.current) * 0.2;
         } else {
           faceFadeRef.current = faceFadeRef.current * 0.84;
-          if (faceFadeRef.current < 0.02) smoothFaceRef.current = null;
+          if (faceFadeRef.current < 0.02) {
+            smoothFaceRef.current = null;
+            necklaceTransitionRef.current = null;
+          }
         }
 
-        if (raw.pose) {
+        const hasPoseShoulders =
+          raw.pose &&
+          raw.pose[11] &&
+          raw.pose[12] &&
+          (raw.pose[11].visibility ?? 1) > 0.35 &&
+          (raw.pose[12].visibility ?? 1) > 0.35;
+
+        if (hasPoseShoulders) {
           const mirroredPose = raw.pose.map((p) => ({
             x: 1 - p.x,
             y: p.y,
@@ -297,31 +408,119 @@ const VirtualTryOn = () => {
           if (handFadeRef.current < 0.02) smoothHandRef.current = null;
         }
 
+        let activeCutoutSnap = null;
+        let activeDrawnSnap = null;
+        let activeRingSnap = null;
+        let activeNecklaceSnap = null;
+
         for (const entry of preparedCutouts) {
           const cfg = entry.adjust;
+          const usePoseNow = Boolean(hasPoseShoulders && smoothPoseRef.current && bodyFadeRef.current > 0.02);
           const opts = {
             scale: cfg.scale,
             offsetX: cfg.offsetX,
             offsetY: cfg.offsetY,
             extraRotationDeg: cfg.rotationDeg,
             earSide: cfg.earSide,
-            poseLandmarks: smoothPoseRef.current,
+            poseLandmarks: usePoseNow ? smoothPoseRef.current : null,
+            config: entry.pieceConfig,
           };
           const t = entry.product.tryOnType;
+          const isActiveEntry = activeProduct && entry.product._id === activeProduct._id;
+          if (isActiveEntry) activeCutoutSnap = entry.cutout;
+
           if (t === 'earrings' && smoothFaceRef.current && faceFadeRef.current > 0.02) {
             const earRes = computeEarringPlacements(smoothFaceRef.current, w, h, opts);
-            earRes?.placements?.forEach((pl) => drawFittedPiece(ctx, entry.cutout, pl, 'earrings', faceFadeRef.current));
+            earRes?.placements?.forEach((pl) => {
+              drawFittedPiece(ctx, entry.cutout, pl, 'earrings', faceFadeRef.current);
+              if (showLandmarks) drawDebugLandmarks(ctx, pl, 'earrings');
+              if (isActiveEntry && !activeDrawnSnap) activeDrawnSnap = getRenderedPieceMetrics(entry.cutout, pl, 'earrings');
+            });
           } else if (t === 'necklace' && smoothFaceRef.current && faceFadeRef.current > 0.02) {
-            const neckPl = computeNecklacePlacement(smoothFaceRef.current, w, h, opts);
-            drawFittedPiece(ctx, entry.cutout, neckPl, 'necklace', faceFadeRef.current);
+            const rawNeckPl = computeNecklacePlacement(smoothFaceRef.current, w, h, opts);
+            if (rawNeckPl) {
+              const gatedAlpha = rawNeckPl.usesPose
+                ? Math.min(faceFadeRef.current, bodyFadeRef.current)
+                : faceFadeRef.current;
+              const { placement: neckPl, state: nextTransitionState } = smoothNecklaceTransition(
+                necklaceTransitionRef.current,
+                rawNeckPl,
+                now,
+                300
+              );
+              necklaceTransitionRef.current = nextTransitionState;
+              if (gatedAlpha > 0.02 && neckPl) {
+                drawFittedPiece(ctx, entry.cutout, neckPl, 'necklace', gatedAlpha);
+                if (showLandmarks) drawDebugLandmarks(ctx, neckPl, 'necklace');
+                if (isActiveEntry) {
+                  activeNecklaceSnap = formatNecklaceDebug(neckPl, entry.cutout);
+                  activeDrawnSnap = getRenderedPieceMetrics(entry.cutout, neckPl, 'necklace');
+                }
+              }
+            }
           } else if (t === 'ring' && smoothHandRef.current && handFadeRef.current > 0.02) {
             const ringPl = computeRingPlacement(smoothHandRef.current, w, h, cfg.finger, opts);
             drawFittedPiece(ctx, entry.cutout, ringPl, 'ring', handFadeRef.current);
+            if (showLandmarks && ringPl) drawDebugLandmarks(ctx, ringPl, 'ring');
+            if (isActiveEntry) {
+              activeRingSnap = formatRingDebug(ringPl, entry.cutout);
+              activeDrawnSnap = getRenderedPieceMetrics(entry.cutout, ringPl, 'ring');
+            }
           } else if (t === 'bracelet' && smoothHandRef.current && handFadeRef.current > 0.02) {
             const wristPl = computeBraceletPlacement(smoothHandRef.current, w, h, opts);
             drawFittedPiece(ctx, entry.cutout, wristPl, 'bracelet', handFadeRef.current);
+            if (showLandmarks && wristPl) drawDebugLandmarks(ctx, wristPl, 'bracelet');
+            if (isActiveEntry) activeDrawnSnap = getRenderedPieceMetrics(entry.cutout, wristPl, 'bracelet');
           }
         }
+
+        if (!activeRingSnap && smoothHandRef.current) {
+          const fallbackRingPl = computeRingPlacement(smoothHandRef.current, w, h, adjust.finger, {
+            scale: adjust.scale,
+            offsetX: adjust.offsetX,
+            offsetY: adjust.offsetY,
+            extraRotationDeg: adjust.rotationDeg,
+            config: pieceConfig,
+          });
+          activeRingSnap = formatRingDebug(fallbackRingPl, activeCutoutSnap);
+        }
+        if (!activeNecklaceSnap && smoothFaceRef.current) {
+          const usePoseNow = Boolean(hasPoseShoulders && smoothPoseRef.current && bodyFadeRef.current > 0.02);
+          const fallbackNeckPl = computeNecklacePlacement(smoothFaceRef.current, w, h, {
+            scale: adjust.scale,
+            offsetX: adjust.offsetX,
+            offsetY: adjust.offsetY,
+            extraRotationDeg: adjust.rotationDeg,
+            poseLandmarks: usePoseNow ? smoothPoseRef.current : null,
+            config: pieceConfig,
+          });
+          activeNecklaceSnap = formatNecklaceDebug(fallbackNeckPl, activeCutoutSnap);
+        }
+
+        const cMeta = activeCutoutSnap?._debugMeta;
+        debugSnapshotRef.current = {
+          resolution: { width: w, height: h },
+          image: activeCutoutSnap
+            ? {
+                type: inferImageType(cMeta?.src),
+                width: cMeta?.srcWidth ?? activeCutoutSnap.width,
+                height: cMeta?.srcHeight ?? activeCutoutSnap.height,
+                croppedBox: {
+                  width: cMeta?.croppedWidth ?? activeCutoutSnap.width,
+                  height: cMeta?.croppedHeight ?? activeCutoutSnap.height,
+                },
+                croppedPngSize: {
+                  width: cMeta?.croppedWidth ?? activeCutoutSnap.width,
+                  height: cMeta?.croppedHeight ?? activeCutoutSnap.height,
+                },
+                drawnSize: activeDrawnSnap
+                  ? { width: round2(activeDrawnSnap.width), height: round2(activeDrawnSnap.height) }
+                  : null,
+              }
+            : null,
+          ring: activeRingSnap,
+          necklace: activeNecklaceSnap,
+        };
       }
       liveRafRef.current = requestAnimationFrame(loop);
     };
@@ -334,7 +533,7 @@ const VirtualTryOn = () => {
         liveRafRef.current = null;
       }
     };
-  }, [cameraOpen, activeProduct, adjust, layeredItems, ensureCutout]);
+  }, [cameraOpen, activeProduct, adjust, pieceConfig, showLandmarks, layeredItems, ensureCutout]);
 
   const captureCameraFrame = () => {
     const video = videoRef.current;
@@ -379,6 +578,9 @@ const VirtualTryOn = () => {
 
   const pickProduct = (p) => {
     setActiveProduct(p);
+    setPieceConfig(getProductTryOnConfig(p));
+    setCopiedConfig(false);
+    setCopiedDebugReport(false);
     setAdjust((prev) => ({
       ...DEFAULT_ADJUST,
       removeBg: prev.removeBg,
@@ -388,7 +590,7 @@ const VirtualTryOn = () => {
       const needsHand = p.tryOnType === 'ring' || p.tryOnType === 'bracelet';
       const targetPreset = needsHand ? DEFAULT_MODELS[1] : DEFAULT_MODELS[0];
       if (targetPreset.id !== sourcePresetId) {
-        landmarkCacheRef.current = { key: '', face: null, hand: null, imageData: null };
+        landmarkCacheRef.current = { key: '', face: null, hand: null, pose: null, imageData: null };
         setSourcePresetId(targetPreset.id);
         setSourceImage(targetPreset.img);
       }
@@ -399,7 +601,7 @@ const VirtualTryOn = () => {
     if (cameraOpen) return;
     const itemsToRender = [
       ...layeredItems,
-      ...(activeProduct ? [{ product: activeProduct, adjust }] : []),
+      ...(activeProduct ? [{ product: activeProduct, adjust, pieceConfig }] : []),
     ];
     if (itemsToRender.length === 0) return;
 
@@ -459,11 +661,18 @@ const VirtualTryOn = () => {
       const srcImageData = landmarkCacheRef.current.imageData;
 
       let missingLandmarkMsg = '';
+      let activeCutoutSnap = null;
+      let activeDrawnSnap = null;
+      let activeRingSnap = null;
+      let activeNecklaceSnap = null;
 
       for (const entry of itemsToRender) {
         const piece = entry.product;
         const cfg = entry.adjust;
+        const pCfg = entry.pieceConfig || getProductTryOnConfig(piece);
         const cutout = await ensureCutout(piece, cfg);
+        const isActiveEntry = activeProduct && piece._id === activeProduct._id;
+        if (isActiveEntry) activeCutoutSnap = cutout;
 
         const opts = {
           scale: cfg.scale,
@@ -472,6 +681,7 @@ const VirtualTryOn = () => {
           extraRotationDeg: cfg.rotationDeg,
           earSide: cfg.earSide,
           poseLandmarks: poseData?.landmarks || null,
+          config: pCfg,
         };
 
         if (piece.tryOnType === 'earrings') {
@@ -480,14 +690,26 @@ const VirtualTryOn = () => {
             continue;
           }
           const earRes = computeEarringPlacements(faceData.landmarks, w, h, opts);
-          earRes?.placements?.forEach((pl) => drawFittedPiece(ctx, cutout, pl, 'earrings'));
+          earRes?.placements?.forEach((pl) => {
+            drawFittedPiece(ctx, cutout, pl, 'earrings');
+            if (showLandmarks) drawDebugLandmarks(ctx, pl, 'earrings');
+            if (isActiveEntry && !activeDrawnSnap) activeDrawnSnap = getRenderedPieceMetrics(cutout, pl, 'earrings');
+          });
         } else if (piece.tryOnType === 'necklace') {
           if (!faceData?.landmarks) {
             missingLandmarkMsg = 'No clear face/neck detected. Try a front-facing portrait showing your collarbone.';
             continue;
           }
           const neckPl = computeNecklacePlacement(faceData.landmarks, w, h, opts);
-          drawFittedPiece(ctx, cutout, neckPl, 'necklace');
+          if (neckPl) {
+            lastNecklaceSpanRef.current = neckPl.refSpan || neckPl.faceWidth || w * 0.35;
+            drawFittedPiece(ctx, cutout, neckPl, 'necklace');
+            if (showLandmarks) drawDebugLandmarks(ctx, neckPl, 'necklace');
+            if (isActiveEntry) {
+              activeNecklaceSnap = formatNecklaceDebug(neckPl, cutout);
+              activeDrawnSnap = getRenderedPieceMetrics(cutout, neckPl, 'necklace');
+            }
+          }
         } else if (piece.tryOnType === 'ring') {
           if (!handData?.landmarks) {
             missingLandmarkMsg = 'No hand detected in this portrait. Switch to Hand & Wrist or upload a clear hand photo.';
@@ -499,6 +721,11 @@ const VirtualTryOn = () => {
             ? computeRingPlacement(handData.landmarks, w, h, cfg.finger, { ...opts, ...span })
             : baseRingPl;
           drawFittedPiece(ctx, cutout, ringPl, 'ring');
+          if (showLandmarks && ringPl) drawDebugLandmarks(ctx, ringPl, 'ring');
+          if (isActiveEntry) {
+            activeRingSnap = formatRingDebug(ringPl, cutout);
+            activeDrawnSnap = getRenderedPieceMetrics(cutout, ringPl, 'ring');
+          }
         } else if (piece.tryOnType === 'bracelet') {
           if (!handData?.landmarks) {
             missingLandmarkMsg = 'No wrist detected. Switch to Hand & Wrist or upload a clear photo showing your wrist.';
@@ -510,8 +737,57 @@ const VirtualTryOn = () => {
             ? computeBraceletPlacement(handData.landmarks, w, h, { ...opts, ...span })
             : baseWristPl;
           drawFittedPiece(ctx, cutout, wristPl, 'bracelet');
+          if (showLandmarks && wristPl) drawDebugLandmarks(ctx, wristPl, 'bracelet');
+          if (isActiveEntry) activeDrawnSnap = getRenderedPieceMetrics(cutout, wristPl, 'bracelet');
         }
       }
+
+      if (!activeRingSnap && handData?.landmarks) {
+        const fallbackRingPl = computeRingPlacement(handData.landmarks, w, h, adjust.finger, {
+          scale: adjust.scale,
+          offsetX: adjust.offsetX,
+          offsetY: adjust.offsetY,
+          extraRotationDeg: adjust.rotationDeg,
+          config: pieceConfig,
+        });
+        activeRingSnap = formatRingDebug(fallbackRingPl, activeCutoutSnap);
+      }
+      if (!activeNecklaceSnap && faceData?.landmarks) {
+        const fallbackNeckPl = computeNecklacePlacement(faceData.landmarks, w, h, {
+          scale: adjust.scale,
+          offsetX: adjust.offsetX,
+          offsetY: adjust.offsetY,
+          extraRotationDeg: adjust.rotationDeg,
+          poseLandmarks: poseData?.landmarks || null,
+          config: pieceConfig,
+        });
+        activeNecklaceSnap = formatNecklaceDebug(fallbackNeckPl, activeCutoutSnap);
+      }
+
+      const cMeta = activeCutoutSnap?._debugMeta;
+      debugSnapshotRef.current = {
+        resolution: { width: w, height: h },
+        image: activeCutoutSnap
+          ? {
+              type: inferImageType(cMeta?.src),
+              width: cMeta?.srcWidth ?? activeCutoutSnap.width,
+              height: cMeta?.srcHeight ?? activeCutoutSnap.height,
+              croppedBox: {
+                width: cMeta?.croppedWidth ?? activeCutoutSnap.width,
+                height: cMeta?.croppedHeight ?? activeCutoutSnap.height,
+              },
+              croppedPngSize: {
+                width: cMeta?.croppedWidth ?? activeCutoutSnap.width,
+                height: cMeta?.croppedHeight ?? activeCutoutSnap.height,
+              },
+              drawnSize: activeDrawnSnap
+                ? { width: round2(activeDrawnSnap.width), height: round2(activeDrawnSnap.height) }
+                : null,
+            }
+          : null,
+        ring: activeRingSnap,
+        necklace: activeNecklaceSnap,
+      };
 
       if (missingLandmarkMsg) {
         toast.error(missingLandmarkMsg, { id: 'tryon-landmark-warn' });
@@ -522,7 +798,18 @@ const VirtualTryOn = () => {
     } finally {
       setProcessing(false);
     }
-  }, [activeProduct, adjust, layeredItems, modelsState.calibrating, sourceImage, sourcePresetId, cameraOpen, ensureCutout]);
+  }, [
+    activeProduct,
+    adjust,
+    pieceConfig,
+    showLandmarks,
+    layeredItems,
+    modelsState.calibrating,
+    sourceImage,
+    sourcePresetId,
+    cameraOpen,
+    ensureCutout,
+  ]);
 
   useEffect(() => {
     if (!activeProduct || cameraOpen) return undefined;
@@ -530,7 +817,7 @@ const VirtualTryOn = () => {
       renderComposite();
     });
     return () => cancelAnimationFrame(id);
-  }, [activeProduct, adjust, layeredItems, sourceImage, modelsState.calibrating, cameraOpen, renderComposite]);
+  }, [activeProduct, adjust, pieceConfig, showLandmarks, layeredItems, sourceImage, modelsState.calibrating, cameraOpen, renderComposite]);
 
   const handleCanvasPointerDown = (e) => {
     if (!resultReady || showOriginal || !canvasRef.current) return;
@@ -551,11 +838,21 @@ const VirtualTryOn = () => {
     const d = dragRef.current;
     const dx = (e.clientX - d.startClientX) * d.scaleX;
     const dy = (e.clientY - d.startClientY) * d.scaleY;
-    setAdjust((prev) => ({
-      ...prev,
-      offsetX: Math.round(d.startOffsetX + dx),
-      offsetY: Math.round(d.startOffsetY + dy),
-    }));
+    if (activeProduct?.tryOnType === 'necklace') {
+      const span = Math.max(60, lastNecklaceSpanRef.current || (canvasRef.current?.width || 800) * 0.35);
+      const clampFrac = (v) => Math.max(-0.4, Math.min(0.4, Number(v.toFixed(3))));
+      setAdjust((prev) => ({
+        ...prev,
+        offsetX: clampFrac(d.startOffsetX + dx / span),
+        offsetY: clampFrac(d.startOffsetY + dy / span),
+      }));
+    } else {
+      setAdjust((prev) => ({
+        ...prev,
+        offsetX: Math.round(d.startOffsetX + dx),
+        offsetY: Math.round(d.startOffsetY + dy),
+      }));
+    }
   };
 
   const handleCanvasPointerUp = () => {
@@ -566,7 +863,7 @@ const VirtualTryOn = () => {
     if (!activeProduct) return;
     setLayeredItems((prev) => {
       const next = prev.filter((item) => item.product._id !== activeProduct._id);
-      return [...next, { product: activeProduct, adjust: { ...adjust } }];
+      return [...next, { product: activeProduct, adjust: { ...adjust }, pieceConfig: { ...pieceConfig } }];
     });
     toast.success(`Pinned ${activeProduct.name} to your look — pick another piece to layer!`);
   };
@@ -602,9 +899,8 @@ const VirtualTryOn = () => {
   return (
     <Page narrow>
       <PageHeader
-        eyebrow="Real-Time Anatomical Mirror"
         title="Virtual Try-On Studio"
-        text="Rings curve cylindrically around the finger, necklaces drape smoothly along the collarbone, and Live AR tracks your face and hand in real time."
+        text="Rings curve naturally around the finger, necklaces drape along the collarbone, and Live AR tracks your portrait in real time."
       />
 
       <div className="grid lg:grid-cols-2 gap-8 lg:gap-12 items-start">
@@ -624,18 +920,19 @@ const VirtualTryOn = () => {
                   className="w-full h-full object-cover block"
                 />
                 <div className="absolute top-3 left-3 flex gap-2">
-                  <span className="text-[11px] uppercase tracking-[0.14em] px-3 py-1 rounded-full bg-[var(--emerald)] text-[var(--ivory)]">
-                    {liveArReady ? '● Live AR Active' : 'Initializing Live AR…'}
+                  <span className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-[var(--radius)] bg-[var(--color-primary)] text-[var(--color-bg)]">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--color-accent)]" aria-hidden="true" />
+                    {liveArReady ? 'Live AR Active' : 'Initializing Live AR…'}
                   </span>
                 </div>
                 <div className="absolute bottom-4 inset-x-4 flex justify-center gap-2.5 flex-wrap">
                   <button type="button" onClick={download} className="btn-primary text-xs px-3.5 py-2">
-                    📷 Capture Photo
+                    <Camera size={14} strokeWidth={1.5} /> Capture Photo
                   </button>
-                  <button type="button" onClick={captureCameraFrame} className="btn-outline bg-[var(--ivory)] text-xs px-3.5 py-2">
-                    ✂️ Snap &amp; Fine-Tune
+                  <button type="button" onClick={captureCameraFrame} className="btn-secondary bg-[var(--color-surface)] text-xs px-3.5 py-2">
+                    <Scissors size={14} strokeWidth={1.5} /> Snap &amp; Fine-Tune
                   </button>
-                  <button type="button" onClick={stopCamera} className="btn-outline bg-[var(--ivory)] text-xs px-3.5 py-2">
+                  <button type="button" onClick={stopCamera} className="btn-secondary bg-[var(--color-surface)] text-xs px-3.5 py-2">
                     Close Camera
                   </button>
                 </div>
@@ -682,8 +979,8 @@ const VirtualTryOn = () => {
 
             {resultReady && !cameraOpen && (
               <div className="absolute top-3 left-3 flex flex-wrap gap-2">
-                <span className="text-[11px] uppercase tracking-[0.14em] px-3 py-1 rounded-full bg-[var(--emerald)] text-[var(--ivory)]">
-                  ✋ Drag to adjust
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-[var(--radius)] bg-[var(--color-primary)] text-[var(--color-bg)]">
+                  <Move size={13} strokeWidth={1.5} /> Drag to adjust
                 </span>
               </div>
             )}
@@ -700,7 +997,7 @@ const VirtualTryOn = () => {
                   onPointerLeave={() => setShowOriginal(false)}
                   className="tryon-compare-btn"
                 >
-                  👁️ Hold to compare
+                  <Eye size={14} strokeWidth={1.5} /> Hold to compare
                 </motion.button>
               )}
             </AnimatePresence>
@@ -712,20 +1009,23 @@ const VirtualTryOn = () => {
                 type="button"
                 key={m.id}
                 onClick={() => selectPresetModel(m)}
-                className={sourcePresetId === m.id && !cameraOpen ? 'btn-primary text-xs px-3.5 py-2' : 'btn-outline text-xs px-3.5 py-2'}
+                className={sourcePresetId === m.id && !cameraOpen ? 'btn-primary text-xs px-3.5 py-2' : 'btn-secondary text-xs px-3.5 py-2'}
               >
+                <m.Icon size={14} strokeWidth={1.5} />
                 {m.label}
               </button>
             ))}
             <button
               type="button"
               onClick={cameraOpen ? stopCamera : startCamera}
-              className={cameraOpen ? 'btn-primary text-xs px-3.5 py-2' : 'btn-outline text-xs px-3.5 py-2'}
+              className={cameraOpen ? 'btn-primary text-xs px-3.5 py-2' : 'btn-secondary text-xs px-3.5 py-2'}
             >
-              {cameraOpen ? '⏹ Stop Live AR' : '📹 Live AR Camera'}
+              {cameraOpen ? <VideoOff size={14} strokeWidth={1.5} /> : <Video size={14} strokeWidth={1.5} />}
+              {cameraOpen ? 'Stop Live AR' : 'Live AR Camera'}
             </button>
-            <label className="btn-outline cursor-pointer inline-flex items-center gap-1.5 text-xs px-3.5 py-2">
-              📤 Upload Photo
+            <label className="btn-secondary cursor-pointer inline-flex items-center gap-1.5 text-xs px-3.5 py-2">
+              <Upload size={14} strokeWidth={1.5} />
+              Upload Photo
               <input type="file" accept="image/*" onChange={handleUpload} className="sr-only" />
             </label>
           </div>
@@ -733,7 +1033,7 @@ const VirtualTryOn = () => {
           {layeredItems.length > 0 && (
             <div className="mt-4 paper-box p-3 flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap gap-1.5 items-center">
-                <span className="label-caps mr-1">Layered Stack:</span>
+                <span className="text-xs font-medium ink-muted mr-1">Layered Stack:</span>
                 {layeredItems.map((item) => (
                   <button
                     key={item.product._id}
@@ -741,9 +1041,9 @@ const VirtualTryOn = () => {
                     onClick={() =>
                       setLayeredItems((prev) => prev.filter((x) => x.product._id !== item.product._id))
                     }
-                    className="chip text-xs px-2.5 py-1"
+                    className="chip text-xs px-2.5 py-1 inline-flex items-center gap-1"
                   >
-                    {item.product.name} ✕
+                    {item.product.name} <X size={12} strokeWidth={1.5} />
                   </button>
                 ))}
               </div>
@@ -814,12 +1114,12 @@ const VirtualTryOn = () => {
               className="paper-box p-4 flex flex-wrap items-center justify-between gap-3"
             >
               <div>
-                <p className="label-caps">Selected Piece</p>
+                <p className="text-xs font-medium ink-muted">Selected Piece</p>
                 <h2 className="font-display text-2xl mt-0.5">
                   {activeProduct ? activeProduct.name : 'Choose a piece above'}
                 </h2>
                 {activeProduct && (
-                  <p className="font-medium text-sm text-[var(--rose-gold)]">
+                  <p className="font-medium text-sm ink-brass">
                     {formatPrice(activeProduct.price)}
                   </p>
                 )}
@@ -828,9 +1128,9 @@ const VirtualTryOn = () => {
                 <button
                   type="button"
                   onClick={pinActiveLayer}
-                  className="btn-outline text-xs px-3 py-2"
+                  className="btn-secondary text-xs px-3 py-2"
                 >
-                  ✨ + Pin to Stack
+                  <Sparkles size={14} strokeWidth={1.5} /> Pin to Stack
                 </button>
               )}
             </motion.div>
@@ -839,7 +1139,10 @@ const VirtualTryOn = () => {
           {activeProduct && (
             <div className="paper-box p-5 space-y-4">
               <div className="flex items-center justify-between">
-                <p className="label-caps">📐 Precision Fit Controls</p>
+                <p className="text-xs font-medium ink-soft inline-flex items-center gap-1.5">
+                  <SlidersHorizontal size={13} strokeWidth={1.5} />
+                  Precision Fit Controls
+                </p>
                 <button
                   type="button"
                   onClick={() => setAdjust((prev) => ({ ...DEFAULT_ADJUST, removeBg: prev.removeBg }))}
@@ -900,7 +1203,7 @@ const VirtualTryOn = () => {
                     step="0.05"
                     value={adjust.scale}
                     onChange={(e) => setAdjust((a) => ({ ...a, scale: Number(e.target.value) }))}
-                    className="w-full accent-[var(--emerald)]"
+                    className="w-full accent-[var(--color-primary)]"
                   />
                 </label>
 
@@ -916,39 +1219,47 @@ const VirtualTryOn = () => {
                     step="1"
                     value={adjust.rotationDeg}
                     onChange={(e) => setAdjust((a) => ({ ...a, rotationDeg: Number(e.target.value) }))}
-                    className="w-full accent-[var(--emerald)]"
+                    className="w-full accent-[var(--color-primary)]"
                   />
                 </label>
 
                 <label className="block text-xs">
                   <div className="flex justify-between mb-1">
                     <span className="ink-soft">Horizontal Offset</span>
-                    <span className="font-medium">{adjust.offsetX > 0 ? `+${adjust.offsetX}` : adjust.offsetX} px</span>
+                    <span className="font-medium">
+                      {activeProduct.tryOnType === 'necklace'
+                        ? `${adjust.offsetX > 0 ? '+' : ''}${Math.round(adjust.offsetX * 100)}%`
+                        : `${adjust.offsetX > 0 ? '+' : ''}${adjust.offsetX} px`}
+                    </span>
                   </div>
                   <input
                     type="range"
-                    min="-80"
-                    max="80"
-                    step="1"
+                    min={activeProduct.tryOnType === 'necklace' ? '-0.4' : '-80'}
+                    max={activeProduct.tryOnType === 'necklace' ? '0.4' : '80'}
+                    step={activeProduct.tryOnType === 'necklace' ? '0.01' : '1'}
                     value={adjust.offsetX}
                     onChange={(e) => setAdjust((a) => ({ ...a, offsetX: Number(e.target.value) }))}
-                    className="w-full accent-[var(--emerald)]"
+                    className="w-full accent-[var(--color-primary)]"
                   />
                 </label>
 
                 <label className="block text-xs">
                   <div className="flex justify-between mb-1">
                     <span className="ink-soft">Vertical Offset</span>
-                    <span className="font-medium">{adjust.offsetY > 0 ? `+${adjust.offsetY}` : adjust.offsetY} px</span>
+                    <span className="font-medium">
+                      {activeProduct.tryOnType === 'necklace'
+                        ? `${adjust.offsetY > 0 ? '+' : ''}${Math.round(adjust.offsetY * 100)}%`
+                        : `${adjust.offsetY > 0 ? '+' : ''}${adjust.offsetY} px`}
+                    </span>
                   </div>
                   <input
                     type="range"
-                    min="-80"
-                    max="80"
-                    step="1"
+                    min={activeProduct.tryOnType === 'necklace' ? '-0.4' : '-80'}
+                    max={activeProduct.tryOnType === 'necklace' ? '0.4' : '80'}
+                    step={activeProduct.tryOnType === 'necklace' ? '0.01' : '1'}
                     value={adjust.offsetY}
                     onChange={(e) => setAdjust((a) => ({ ...a, offsetY: Number(e.target.value) }))}
-                    className="w-full accent-[var(--emerald)]"
+                    className="w-full accent-[var(--color-primary)]"
                   />
                 </label>
               </div>
@@ -980,6 +1291,242 @@ const VirtualTryOn = () => {
             </div>
           )}
 
+          {activeProduct && (
+            <div className="paper-box p-4 space-y-3" data-testid="tryon-debug-panel">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-medium ink-muted">Debug &amp; Product Config</p>
+                <div className="flex items-center gap-3">
+                  <label className="flex items-center gap-1.5 text-xs ink-soft cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={showLandmarks}
+                      onChange={(e) => setShowLandmarks(e.target.checked)}
+                    />
+                    <span>Show landmarks</span>
+                  </label>
+                  {(activeProduct.tryOnType === 'ring' || activeProduct.tryOnType === 'necklace') && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPieceConfig(getProductTryOnConfig(activeProduct));
+                        setCopiedConfig(false);
+                      }}
+                      className="text-xs underline ink-brass bg-transparent border-0 cursor-pointer"
+                    >
+                      Reset Config
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {activeProduct.tryOnType === 'ring' && (
+                <div className="grid sm:grid-cols-2 gap-3">
+                  <label className="block text-xs">
+                    <div className="flex justify-between mb-1">
+                      <span className="ink-soft">seatT</span>
+                      <span className="font-medium">{Number(pieceConfig.seatT ?? DEFAULT_RING_CONFIG.seatT).toFixed(3)}</span>
+                    </div>
+                    <input
+                      type="range"
+                      min="0.15"
+                      max="0.85"
+                      step="0.005"
+                      value={pieceConfig.seatT ?? DEFAULT_RING_CONFIG.seatT}
+                      onChange={(e) => setPieceConfig((c) => ({ ...c, seatT: Number(e.target.value) }))}
+                      className="w-full accent-[var(--color-primary)]"
+                    />
+                  </label>
+
+                  <label className="block text-xs">
+                    <div className="flex justify-between mb-1">
+                      <span className="ink-soft">anchorY</span>
+                      <span className="font-medium">{Number(pieceConfig.anchorY ?? DEFAULT_RING_CONFIG.anchorY).toFixed(2)}</span>
+                    </div>
+                    <input
+                      type="range"
+                      min="0.10"
+                      max="0.90"
+                      step="0.01"
+                      value={pieceConfig.anchorY ?? DEFAULT_RING_CONFIG.anchorY}
+                      onChange={(e) => setPieceConfig((c) => ({ ...c, anchorY: Number(e.target.value) }))}
+                      className="w-full accent-[var(--color-primary)]"
+                    />
+                  </label>
+
+                  <label className="block text-xs">
+                    <div className="flex justify-between mb-1">
+                      <span className="ink-soft">widthMul</span>
+                      <span className="font-medium">{Number(pieceConfig.widthMul ?? DEFAULT_RING_CONFIG.widthMul).toFixed(2)}</span>
+                    </div>
+                    <input
+                      type="range"
+                      min="0.50"
+                      max="1.80"
+                      step="0.02"
+                      value={pieceConfig.widthMul ?? DEFAULT_RING_CONFIG.widthMul}
+                      onChange={(e) => setPieceConfig((c) => ({ ...c, widthMul: Number(e.target.value) }))}
+                      className="w-full accent-[var(--color-primary)]"
+                    />
+                  </label>
+
+                  <label className="block text-xs">
+                    <div className="flex justify-between mb-1">
+                      <span className="ink-soft">rotationOffsetDeg</span>
+                      <span className="font-medium">{pieceConfig.rotationOffsetDeg ?? DEFAULT_RING_CONFIG.rotationOffsetDeg}°</span>
+                    </div>
+                    <input
+                      type="range"
+                      min="-180"
+                      max="180"
+                      step="1"
+                      value={pieceConfig.rotationOffsetDeg ?? DEFAULT_RING_CONFIG.rotationOffsetDeg}
+                      onChange={(e) => setPieceConfig((c) => ({ ...c, rotationOffsetDeg: Number(e.target.value) }))}
+                      className="w-full accent-[var(--color-primary)]"
+                    />
+                  </label>
+                </div>
+              )}
+
+              {activeProduct.tryOnType === 'necklace' && (
+                <div className="grid sm:grid-cols-2 gap-3">
+                  <label className="block text-xs">
+                    <div className="flex justify-between mb-1">
+                      <span className="ink-soft">anchorY</span>
+                      <span className="font-medium">{Number(pieceConfig.anchorY ?? DEFAULT_NECKLACE_CONFIG.anchorY).toFixed(2)}</span>
+                    </div>
+                    <input
+                      type="range"
+                      min="0.05"
+                      max="0.80"
+                      step="0.01"
+                      value={pieceConfig.anchorY ?? DEFAULT_NECKLACE_CONFIG.anchorY}
+                      onChange={(e) => setPieceConfig((c) => ({ ...c, anchorY: Number(e.target.value) }))}
+                      className="w-full accent-[var(--color-primary)]"
+                    />
+                  </label>
+
+                  <label className="block text-xs">
+                    <div className="flex justify-between mb-1">
+                      <span className="ink-soft">widthMul</span>
+                      <span className="font-medium">{Number(pieceConfig.widthMul ?? DEFAULT_NECKLACE_CONFIG.widthMul).toFixed(2)}</span>
+                    </div>
+                    <input
+                      type="range"
+                      min="0.50"
+                      max="1.80"
+                      step="0.02"
+                      value={pieceConfig.widthMul ?? DEFAULT_NECKLACE_CONFIG.widthMul}
+                      onChange={(e) => setPieceConfig((c) => ({ ...c, widthMul: Number(e.target.value) }))}
+                      className="w-full accent-[var(--color-primary)]"
+                    />
+                  </label>
+                </div>
+              )}
+
+              {(activeProduct.tryOnType === 'ring' || activeProduct.tryOnType === 'necklace') && (() => {
+                const payload =
+                  activeProduct.tryOnType === 'ring'
+                    ? {
+                        anchorY: Number((pieceConfig.anchorY ?? DEFAULT_RING_CONFIG.anchorY).toFixed(2)),
+                        widthMul: Number((pieceConfig.widthMul ?? DEFAULT_RING_CONFIG.widthMul).toFixed(2)),
+                        rotationOffsetDeg: Math.round(pieceConfig.rotationOffsetDeg ?? DEFAULT_RING_CONFIG.rotationOffsetDeg),
+                        seatT: Number((pieceConfig.seatT ?? DEFAULT_RING_CONFIG.seatT).toFixed(3)),
+                      }
+                    : {
+                        anchorY: Number((pieceConfig.anchorY ?? DEFAULT_NECKLACE_CONFIG.anchorY).toFixed(2)),
+                        widthMul: Number((pieceConfig.widthMul ?? DEFAULT_NECKLACE_CONFIG.widthMul).toFixed(2)),
+                      };
+                const jsonStr = JSON.stringify(payload);
+                const copyJson = async () => {
+                  try {
+                    if (navigator.clipboard?.writeText) {
+                      await navigator.clipboard.writeText(jsonStr);
+                    }
+                    setCopiedConfig(true);
+                    toast.success('Copied config JSON!');
+                  } catch {
+                    setCopiedConfig(true);
+                    toast.success('Config JSON ready below');
+                  }
+                };
+                return (
+                  <div className="pt-2 border-t hairline-rule flex flex-wrap items-center justify-between gap-2">
+                    <code className="text-[11px] ink-muted break-all">{jsonStr}</code>
+                    <button type="button" onClick={copyJson} className="btn-secondary text-xs px-3 py-1.5">
+                      {copiedConfig ? 'Copied!' : 'Copy config JSON'}
+                    </button>
+                  </div>
+                );
+              })()}
+
+              <div className="pt-2 border-t hairline-rule space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs ink-soft">Placement &amp; Landmark Telemetry</span>
+                  <button
+                    type="button"
+                    data-testid="copy-debug-report-btn"
+                    onClick={async () => {
+                      const snap = debugSnapshotRef.current || {};
+                      const activeCanvas = cameraOpen ? liveCanvasRef.current : canvasRef.current;
+                      const resolution = snap.resolution || (
+                        activeCanvas?.width && activeCanvas?.height
+                          ? { width: activeCanvas.width, height: activeCanvas.height }
+                          : null
+                      );
+                      const report = {
+                        product: activeProduct
+                          ? {
+                              id: activeProduct._id || activeProduct.id || null,
+                              name: activeProduct.name || '',
+                              category:
+                                typeof activeProduct.category === 'object'
+                                  ? activeProduct.category?.name || activeProduct.category?.slug || activeProduct.tryOnType || ''
+                                  : activeProduct.category || activeProduct.tryOnType || '',
+                            }
+                          : null,
+                        image: snap.image || null,
+                        resolution,
+                        ...(snap.ring ? { ring: snap.ring } : {}),
+                        ...(snap.necklace ? { necklace: snap.necklace } : {}),
+                        tryOnConfig: pieceConfig,
+                        sliders: {
+                          offsetX: adjust.offsetX,
+                          offsetY: adjust.offsetY,
+                          scale: adjust.scale,
+                          rotation: adjust.rotationDeg,
+                        },
+                        timestamp: new Date().toISOString(),
+                      };
+                      const formatted = JSON.stringify(report, null, 2);
+                      setDebugReportJson(formatted);
+                      try {
+                        if (navigator.clipboard?.writeText) {
+                          await navigator.clipboard.writeText(formatted);
+                        }
+                        setCopiedDebugReport(true);
+                        toast.success('Copied Debug Report!');
+                      } catch {
+                        setCopiedDebugReport(true);
+                        toast.success('Debug Report ready below');
+                      }
+                    }}
+                    className="btn-secondary text-xs px-3 py-1.5"
+                  >
+                    {copiedDebugReport ? 'Copied Debug Report!' : 'Copy Debug Report'}
+                  </button>
+                </div>
+                {debugReportJson && (
+                  <pre
+                    data-testid="tryon-debug-report"
+                    className="text-[11px] leading-relaxed p-3 rounded-[var(--radius)] bg-[var(--color-surface-alt)] border hairline-rule overflow-x-auto max-h-56 overflow-y-auto whitespace-pre"
+                  >
+                    {debugReportJson}
+                  </pre>
+                )}
+              </div>
+            </div>
+          )}
+
           <div className="grid grid-cols-3 gap-3">
             <button
               type="button"
@@ -987,23 +1534,26 @@ const VirtualTryOn = () => {
               disabled={!activeProduct && layeredItems.length === 0}
               className="btn-primary col-span-3 sm:col-span-1"
             >
-              🛍️ Add to Bag
+              <ShoppingBag size={15} strokeWidth={1.5} />
+              Add to Bag
             </button>
             <button
               type="button"
               onClick={download}
               disabled={!resultReady && !cameraOpen}
-              className="btn-outline"
+              className="btn-secondary"
             >
-              💾 Save Look
+              <Bookmark size={15} strokeWidth={1.5} />
+              Save Look
             </button>
             <button
               type="button"
               onClick={renderComposite}
               disabled={processing || !activeProduct || cameraOpen}
-              className="btn-outline"
+              className="btn-secondary"
             >
-              {processing ? 'Fitting…' : '✨ Refit'}
+              <RefreshCw size={15} strokeWidth={1.5} />
+              {processing ? 'Fitting…' : 'Refit'}
             </button>
           </div>
         </div>

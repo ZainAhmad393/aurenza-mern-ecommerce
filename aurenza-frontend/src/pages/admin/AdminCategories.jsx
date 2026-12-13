@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Star } from 'lucide-react';
 import api from '../../api/axios';
 import toast from 'react-hot-toast';
 import ConfirmDialog from '../../components/admin/products/ConfirmDialog';
@@ -152,7 +153,7 @@ export default function AdminCategories() {
         <div className="mt-4 flex gap-3">
           <button type="submit" className="btn-primary">{editing ? 'Save changes' : 'Create category'}</button>
           {editing && (
-            <button type="button" className="btn-outline" onClick={() => { setEditing(''); setForm(empty); }}>
+            <button type="button" className="btn-secondary" onClick={() => { setEditing(''); setForm(empty); }}>
               Cancel
             </button>
           )}
@@ -169,14 +170,19 @@ export default function AdminCategories() {
           <div key={category._id} className="paper-box flex flex-wrap items-center justify-between gap-3 p-4">
             <div>
               <strong>{category.name}</strong>
-              {category.showInHero && <span className="ml-2 ink-brass">★ Hero</span>}
+              {category.showInHero && (
+                <span className="ml-2 ink-brass inline-flex items-center gap-1 text-xs font-medium">
+                  <Star size={12} strokeWidth={1.5} fill="currentColor" aria-hidden="true" />
+                  <span>Hero</span>
+                </span>
+              )}
               <p className="text-sm ink-muted">
                 /{category.slug} · {category.tryOnType || 'none'} · {category.isActive ? 'Active' : 'Archived'}
               </p>
             </div>
             <div className="flex gap-2">
-              <button type="button" className="btn-outline" onClick={() => edit(category)}>Edit</button>
-              <button type="button" className="btn-outline" onClick={() => setArchiveTarget(category)}>
+              <button type="button" className="btn-secondary" onClick={() => edit(category)}>Edit</button>
+              <button type="button" className="btn-secondary" onClick={() => setArchiveTarget(category)}>
                 {category.isActive ? 'Archive' : 'Delete'}
               </button>
             </div>

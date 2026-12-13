@@ -1,12 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion, useScroll, useTransform } from 'framer-motion';
+import {
+  ArrowRight,
+  Check,
+  Copy,
+  Eye,
+  Gem,
+  Gift,
+  RotateCcw,
+  ScanFace,
+  ShoppingBag,
+  Star,
+} from 'lucide-react';
 import toast from 'react-hot-toast';
 
 import api from '../api/axios';
 import ProductCard from '../components/ProductCard';
 import QuickViewModal from '../components/QuickViewModal';
-import { ProductGridSkeleton } from '../components/ui/Primitives';
+import { BlurImage, ProductGridSkeleton } from '../components/ui/Primitives';
 import { useCart } from '../context/CartContext';
 import { useCurrency } from '../context/CurrencyContext';
 import { useStoreConfig } from '../context/StoreConfigContext';
@@ -33,7 +45,6 @@ const HERO_PLATE_IMAGE = '/assets/aurenza-hero-necklace-pearls.webp';
 const CATEGORY_TILES = [
   {
     key: 'necklaces',
-    emoji: '📿',
     title: 'Necklaces & Haars',
     note: '18k medallions & hand-knotted pearl drops',
     src: '/assets/jewellery_solstice_pendant_1796451477988.jpg',
@@ -42,7 +53,6 @@ const CATEGORY_TILES = [
   },
   {
     key: 'earrings',
-    emoji: '💎',
     title: 'Earrings & Jhumkas',
     note: 'Freshwater baroque pearls & filigree domes',
     src: '/assets/jewellery_pearl_earrings_1796451479609.jpg',
@@ -51,7 +61,6 @@ const CATEGORY_TILES = [
   },
   {
     key: 'rings',
-    emoji: '💍',
     title: 'Solitaire Rings',
     note: 'Emerald-cut solitaires & stackable bands',
     src: '/assets/jewellery_emerald_ring_1796451480433.jpg',
@@ -60,7 +69,6 @@ const CATEGORY_TILES = [
   },
   {
     key: 'bracelets',
-    emoji: '✨',
     title: 'Bangles & Cuffs',
     note: 'Fluted 22k brushed cuffs in 2.4 & 2.6',
     src: '/assets/jewellery_golden_bangles_1796451478836.jpg',
@@ -68,15 +76,6 @@ const CATEGORY_TILES = [
     slot: 'az-uneven-tile--wide',
   },
 ];
-
-const CATEGORY_EMOJI = {
-  all: '✨',
-  rings: '💍',
-  necklaces: '📿',
-  earrings: '💎',
-  bracelets: '✨',
-  sets: '👑',
-};
 
 const CUSTOMER_REVIEWS = [
   {
@@ -192,7 +191,7 @@ const Home = () => {
     target: spotlightRef,
     offset: ['start end', 'end start'],
   });
-  const spotlightImageY = useTransform(spotlightProgress, [0, 1], [-22, 22]);
+  const spotlightImageY = useTransform(spotlightProgress, [0, 1], [-18, 18]);
 
   useEffect(() => {
     document.title = 'AURENZA — Modern Jewellery Atelier (PKR)';
@@ -256,10 +255,12 @@ const Home = () => {
     return counts;
   }, [products]);
 
-  const visiblePlates = useMemo(
-    () => filterProductsByIndex(products, activeIndex).slice(0, 8),
-    [products, activeIndex]
-  );
+  const visiblePlates = useMemo(() => {
+    const filtered = filterProductsByIndex(products, activeIndex);
+    if (filtered.length >= 8) return filtered.slice(0, 8);
+    if (filtered.length >= 4) return filtered.slice(0, 4);
+    return filtered;
+  }, [products, activeIndex]);
 
   const heroFeatured = useMemo(() => {
     if (!products.length) return null;
@@ -300,8 +301,11 @@ const Home = () => {
     [config.heroTitle]
   );
 
-  const marqueeList = useMemo(
-    () => (Array.isArray(config.marqueeItems) && config.marqueeItems.length > 0 ? config.marqueeItems : []),
+  const trustHighlights = useMemo(
+    () =>
+      Array.isArray(config.marqueeItems) && config.marqueeItems.length > 0
+        ? config.marqueeItems.slice(0, 4)
+        : [],
     [config.marqueeItems]
   );
 
@@ -331,15 +335,15 @@ const Home = () => {
       {activeAnnouncement && (
         <div className="catalogue-announcement">
           {activeAnnouncement.title && (
-            <strong className="mr-2 text-[var(--ivory)]">
-              ✨ {activeAnnouncement.title} ·
+            <strong className="mr-2 text-[var(--color-bg)]">
+              {activeAnnouncement.title} ·
             </strong>
           )}
           <span>{activeAnnouncement.body}</span>
         </div>
       )}
 
-      {/* 1. CINEMATIC HERO + FLOATING FEATURED PIECE + ROTATING SEAL */}
+      {/* 1. HERO */}
       <section className="atelier-hero" aria-label="AURENZA Studio Campaign">
         <img
           src={HERO_PLATE_IMAGE}
@@ -352,22 +356,22 @@ const Home = () => {
 
         <div className="atelier-hero-inner">
           <div>
-            <motion.div
+            <motion.p
               className="atelier-hero-eyebrow"
               variants={folioFadeUp}
               initial="hidden"
               animate="visible"
               custom={0.04}
             >
-              <span>{config.heroEyebrow}</span>
-            </motion.div>
+              {config.heroEyebrow}
+            </motion.p>
 
             <motion.h1
               className="atelier-hero-title"
               variants={folioFadeUp}
               initial="hidden"
               animate="visible"
-              custom={0.12}
+              custom={0.1}
             >
               {heroTitleSegments.map((seg, i) =>
                 seg.italic ? <em key={i}>{seg.text}</em> : <span key={i}>{seg.text}</span>
@@ -379,7 +383,7 @@ const Home = () => {
               variants={folioFadeUp}
               initial="hidden"
               animate="visible"
-              custom={0.2}
+              custom={0.18}
             >
               {config.heroSubtitle}
             </motion.p>
@@ -389,28 +393,25 @@ const Home = () => {
               variants={folioFadeUp}
               initial="hidden"
               animate="visible"
-              custom={0.28}
+              custom={0.24}
             >
-              <a href="#curated-collection" className="btn-rosegold btn-shimmer">
+              <a href="#curated-collection" className="btn-gold">
                 <span>{config.heroPrimaryCtaText}</span>
+                <ArrowRight size={16} strokeWidth={1.5} aria-hidden="true" />
               </a>
               <Link to="/try-on" className="atelier-hero-link">
+                <ScanFace size={16} strokeWidth={1.5} aria-hidden="true" />
                 <span>{config.heroSecondaryCtaText}</span>
-                <span aria-hidden="true">→</span>
               </Link>
             </motion.div>
           </div>
 
           <div className="atelier-hero-aside">
-            <div className="atelier-seal" aria-hidden="true">
-              <span className="px-2">{config.heroSealText}</span>
-            </div>
-
             {heroFeatured && (
               <motion.div
-                initial={{ opacity: 0, y: 18 }}
+                initial={{ opacity: 0, y: 16 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.65, delay: 0.25 }}
+                transition={{ duration: 0.5, delay: 0.2 }}
                 className="atelier-hero-card"
               >
                 <Link to={`/product/${heroFeatured.slug}`} className="atelier-hero-card-thumb">
@@ -422,33 +423,35 @@ const Home = () => {
                   />
                 </Link>
                 <div className="min-w-0 flex-1">
-                  <p className="text-[10.5px] uppercase tracking-[0.18em] text-[var(--champagne)]">
-                    ✨ Featured Plate
+                  <p className="text-xs text-[var(--color-accent-on-dark)]">
+                    Featured Piece
                   </p>
                   <Link
                     to={`/product/${heroFeatured.slug}`}
-                    className="font-display text-xl text-[var(--ivory)] hover:text-[var(--champagne)] transition-colors block truncate mt-0.5"
+                    className="font-display text-xl text-[var(--color-bg)] hover:text-[var(--color-accent-on-dark)] transition-colors block truncate mt-0.5"
                   >
                     {heroFeatured.name}
                   </Link>
-                  <p className="text-sm font-semibold text-[var(--champagne)] mt-1">
+                  <p className="text-sm font-semibold text-[var(--color-accent-on-dark)] mt-1">
                     {formatPrice(heroFeatured.price)}
                   </p>
                   <div className="flex flex-wrap gap-2 mt-3">
                     <button
                       type="button"
                       onClick={() => setQuickViewTarget(heroFeatured)}
-                      className="btn-outline btn-outline-on-green btn-compact"
+                      className="btn-secondary btn-secondary-on-green btn-compact"
                     >
-                      👁️ Quick View
+                      <Eye size={14} strokeWidth={1.5} aria-hidden="true" />
+                      <span>Quick view</span>
                     </button>
                     {!(heroFeatured.variants || []).some((v) => v.isActive) && (
                       <button
                         type="button"
                         onClick={() => addToCart(heroFeatured)}
-                        className="btn-rosegold btn-compact"
+                        className="btn-gold btn-compact"
                       >
-                        🛍️ Add
+                        <ShoppingBag size={14} strokeWidth={1.5} aria-hidden="true" />
+                        <span>Add</span>
                       </button>
                     )}
                   </div>
@@ -459,13 +462,14 @@ const Home = () => {
         </div>
       </section>
 
-      {/* MARQUEE TRUST STRIP */}
-      {marqueeList.length > 0 && (
-        <div className="atelier-marquee" aria-label="Atelier benefits">
-          <div className="atelier-marquee-track">
-            {[...marqueeList, ...marqueeList].map((item, idx) => (
-              <span key={idx} className="atelier-marquee-item">
-                {item}
+      {/* CALM TRUST STRIP */}
+      {trustHighlights.length > 0 && (
+        <div className="atelier-trust-bar" aria-label="Atelier service guarantees">
+          <div className="atelier-trust-inner">
+            {trustHighlights.map((item, idx) => (
+              <span key={idx} className="inline-flex items-center gap-2">
+                <Check size={14} strokeWidth={1.5} className="text-[var(--color-primary)] shrink-0" aria-hidden="true" />
+                <span>{item}</span>
               </span>
             ))}
           </div>
@@ -477,13 +481,13 @@ const Home = () => {
         <motion.section
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.45 }}
+          transition={{ duration: 0.4 }}
           aria-label="Active atelier offer"
           className="atelier-offer-strip"
         >
-          <div className="max-w-[1380px] mx-auto px-4 md:px-9 py-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="az-container py-3.5 flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm font-medium flex items-center gap-2">
-              <span aria-hidden="true">🎁</span>
+              <Gift size={16} strokeWidth={1.5} className="text-[var(--color-primary)]" aria-hidden="true" />
               <span>{config.activeOfferBanner}</span>
             </p>
             <div className="flex items-center gap-3">
@@ -494,32 +498,33 @@ const Home = () => {
                   className="chip py-1.5 px-3.5 min-h-[34px] text-xs font-semibold"
                   title="Copy discount code"
                 >
-                  🏷️ Code: {config.activeOfferCode} · Copy
+                  <Copy size={13} strokeWidth={1.5} aria-hidden="true" />
+                  <span>Code: {config.activeOfferCode}</span>
                 </button>
               )}
               <Link to="/collections" className="catalogue-hero-link text-xs">
-                Shop Offer →
+                <span>Shop Offer</span>
+                <ArrowRight size={14} strokeWidth={1.5} aria-hidden="true" />
               </Link>
             </div>
           </div>
         </motion.section>
       )}
 
-      {/* 2. UNEVEN EDITORIAL CATEGORY GRID */}
+      {/* 2. EDITORIAL CATEGORY GRID */}
       <section className="catalogue-wrap" aria-labelledby="categories-heading">
         <div className="catalogue-section-head">
           <div>
-            <p className="specimen-stamp">💍 Curated Departments</p>
             <h2 id="categories-heading">
-              Explore by <em>silhouette</em> &amp; metal.
+              Explore by silhouette &amp; metal
             </h2>
             <p className="catalogue-section-note">
               Everyday gold medallions, weight-balanced jhumkas, and ceremonial polki suites priced in PKR.
             </p>
           </div>
           <Link to="/combos" className="catalogue-hero-link">
-            <span>👑 Bridal &amp; Ceremony Suites</span>
-            <span aria-hidden="true">→</span>
+            <span>Bridal &amp; Ceremony Suites</span>
+            <ArrowRight size={15} strokeWidth={1.5} aria-hidden="true" />
           </Link>
         </div>
 
@@ -535,7 +540,7 @@ const Home = () => {
               className={cat.slot}
             >
               <Link to={cat.to} className="az-uneven-tile group h-full w-full">
-                <img
+                <BlurImage
                   src={cat.src}
                   alt={cat.title}
                   width="560"
@@ -545,14 +550,11 @@ const Home = () => {
                 />
                 <div className="az-uneven-tile-scrim" aria-hidden="true" />
                 <div className="az-uneven-tile-meta">
-                  <span className="emoji-circle" aria-hidden="true">
-                    {cat.emoji}
-                  </span>
                   <div>
-                    <h3 className="font-display text-2xl text-[var(--ivory)] leading-tight">
+                    <h3 className="font-display text-2xl text-[var(--color-bg)] leading-tight">
                       {cat.title}
                     </h3>
-                    <p className="text-xs text-[color-mix(in_srgb,var(--ivory)_84%,transparent)] mt-0.5">
+                    <p className="text-xs text-[rgba(250,248,244,0.88)] mt-1">
                       {cat.note}
                     </p>
                   </div>
@@ -563,7 +565,7 @@ const Home = () => {
         </div>
       </section>
 
-      {/* 3. CURATED COLLECTION GRID */}
+      {/* 3. CURATED COLLECTION GRID (4-COLUMN) */}
       <section
         id="curated-collection"
         className="catalogue-wrap pt-2 scroll-mt-20"
@@ -571,17 +573,17 @@ const Home = () => {
       >
         <div className="catalogue-section-head">
           <div>
-            <p className="specimen-stamp">✨ Current Release</p>
             <h2 id="plates-heading">
-              Hand-finished <em>works</em> in stock.
+              Hand-finished works in stock
             </h2>
             <p className="catalogue-section-note">
-              Hover any plate for alternate angles, quick view specs, or instant bag placement.
+              Hover any piece for alternate angles, quick view specs, or virtual try-on.
             </p>
           </div>
           <Link to="/build-your-bundle" className="catalogue-hero-link">
-            <span>🎁 Build Custom Gift Box</span>
-            <span aria-hidden="true">→</span>
+            <Gift size={15} strokeWidth={1.5} aria-hidden="true" />
+            <span>Build Custom Gift Box</span>
+            <ArrowRight size={15} strokeWidth={1.5} aria-hidden="true" />
           </Link>
         </div>
 
@@ -600,11 +602,8 @@ const Home = () => {
                 aria-pressed={isActive}
                 onClick={() => setActiveIndex(item.key)}
               >
-                <span aria-hidden="true" className="mr-1.5">
-                  {CATEGORY_EMOJI[item.key] || '✨'}
-                </span>
                 <span>{item.key === 'all' ? 'All Works' : item.label}</span>
-                <span className="ml-1.5 opacity-70">({countsByIndex[item.key] ?? 0})</span>
+                <span className="opacity-70">({countsByIndex[item.key] ?? 0})</span>
               </button>
             );
           })}
@@ -619,8 +618,9 @@ const Home = () => {
             <p className="mb-4 ink-soft">
               The catalogue is taking a moment to respond.
             </p>
-            <button type="button" className="btn-outline" onClick={retry}>
-              ↻ Reload Collection
+            <button type="button" className="btn-secondary" onClick={retry}>
+              <RotateCcw size={15} strokeWidth={1.5} aria-hidden="true" />
+              <span>Reload Collection</span>
             </button>
           </div>
         )}
@@ -675,48 +675,50 @@ const Home = () => {
           </div>
 
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[var(--champagne)] mb-3">
+            <p className="az-eyebrow mb-3">
               {config.spotlightEyebrow}
             </p>
 
-            <h2 id="spotlight-heading" className="font-display text-4xl md:text-5xl text-[var(--ivory)] leading-tight">
+            <h2 id="spotlight-heading" className="font-display text-4xl md:text-5xl text-[var(--color-bg)] leading-tight">
               {signaturePiece?.name || 'Nizam Kundan & Emerald Suite'}
             </h2>
 
-            <p className="mt-4 text-[color-mix(in_srgb,var(--ivory)_84%,transparent)] leading-relaxed max-w-xl">
+            <p className="mt-4 text-[rgba(250,248,244,0.88)] leading-relaxed max-w-xl">
               {signaturePiece?.description ||
                 'Hand-set uncut polki kundan stones nested in 24k foil bezels with emerald drops and a pivoting silk-tassel collar engineered to sit flat along the collarbone.'}
             </p>
 
-            <dl className="grid grid-cols-3 gap-4 my-7 py-5 border-y border-[color-mix(in_srgb,var(--champagne)_24%,transparent)]">
+            <dl className="grid grid-cols-3 gap-4 my-7 py-5 border-y hairline-rule-light">
               <div>
-                <dt className="text-[11px] uppercase tracking-[0.16em] text-[var(--champagne)]">Alloy &amp; Stones</dt>
+                <dt className="text-xs font-medium text-[var(--color-accent-on-dark)]">Alloy &amp; Stones</dt>
                 <dd className="text-sm mt-1">{signatureSpecimen?.metal || '22k Antique Polish & Polki'}</dd>
               </div>
               <div>
-                <dt className="text-[11px] uppercase tracking-[0.16em] text-[var(--champagne)]">Bench Weight</dt>
+                <dt className="text-xs font-medium text-[var(--color-accent-on-dark)]">Bench Weight</dt>
                 <dd className="text-sm mt-1">{signatureSpecimen?.weight || '64.0 g balanced'}</dd>
               </div>
               <div>
-                <dt className="text-[11px] uppercase tracking-[0.16em] text-[var(--champagne)]">PKR Price</dt>
-                <dd className="text-base font-semibold text-[var(--champagne)] mt-1">
+                <dt className="text-xs font-medium text-[var(--color-accent-on-dark)]">PKR Price</dt>
+                <dd className="text-base font-semibold text-[var(--color-accent-on-dark)] mt-1">
                   {formatPrice(signaturePiece?.price || 22500)}
                 </dd>
               </div>
             </dl>
 
-            <div className="flex flex-wrap items-center gap-5">
+            <div className="flex flex-wrap items-center gap-4">
               {signaturePiece && (
                 <button
                   type="button"
                   onClick={() => setQuickViewTarget(signaturePiece)}
-                  className="btn-rosegold btn-shimmer"
+                  className="btn-gold"
                 >
-                  👁️ Inspect Signature Piece
+                  <Eye size={16} strokeWidth={1.5} aria-hidden="true" />
+                  <span>Inspect Signature Piece</span>
                 </button>
               )}
-              <Link to="/try-on" className="btn-outline btn-outline-on-green">
-                💎 Virtual Try-On →
+              <Link to="/try-on" className="btn-secondary btn-secondary-on-green">
+                <ScanFace size={16} strokeWidth={1.5} aria-hidden="true" />
+                <span>Virtual Try-On</span>
               </Link>
             </div>
           </div>
@@ -729,12 +731,11 @@ const Home = () => {
         className="az-gift-finder-band scroll-mt-20"
         aria-labelledby="gift-finder-heading"
       >
-        <div className="max-w-[1380px] mx-auto px-4 md:px-9">
+        <div className="az-container">
           <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
             <div>
-              <p className="specimen-stamp">🎁 Private Gift Finder</p>
-              <h2 id="gift-finder-heading" className="font-display text-3xl md:text-5xl mt-1">
-                Match by occasion, <em>budget</em> &amp; finish.
+              <h2 id="gift-finder-heading" className="font-display text-3xl md:text-4xl">
+                Match by occasion, budget &amp; finish
               </h2>
               <p className="catalogue-section-note">
                 Choose the ceremony, PKR gift allocation, and gold tone for curated matches.
@@ -748,16 +749,16 @@ const Home = () => {
                   setGiftBudget('any');
                   setGiftMetal('any');
                 }}
-                className="btn-outline"
+                className="btn-secondary"
               >
                 Reset Finder
               </button>
             )}
           </div>
 
-          <div className="paper-box bg-[var(--ivory)] p-6 md:p-8 mb-8 space-y-6">
+          <div className="paper-box p-6 md:p-8 mb-8 space-y-6">
             <div>
-              <p className="label-caps mb-3">1. Choose Occasion</p>
+              <p className="text-xs font-semibold ink-muted mb-3">1. Choose Occasion</p>
               <div className="flex flex-wrap gap-2" role="group" aria-label="Gift occasion">
                 {GIFT_OCCASIONS.map((occ) => (
                   <button
@@ -767,7 +768,6 @@ const Home = () => {
                     className={`chip ${giftOccasion === occ.id ? 'is-selected' : ''}`}
                     onClick={() => setGiftOccasion(occ.id)}
                   >
-                    <span aria-hidden="true" className="mr-1.5">{occ.emoji}</span>
                     <span>{occ.label}</span>
                   </button>
                 ))}
@@ -776,7 +776,7 @@ const Home = () => {
 
             <div className="grid md:grid-cols-2 gap-6 pt-4 border-t hairline-rule">
               <div>
-                <p className="label-caps mb-3">2. Budget Range (PKR Only)</p>
+                <p className="text-xs font-semibold ink-muted mb-3">2. Budget Range (PKR Only)</p>
                 <div className="flex flex-wrap gap-2" role="group" aria-label="Gift budget">
                   {GIFT_BUDGETS.map((b) => (
                     <button
@@ -793,7 +793,7 @@ const Home = () => {
               </div>
 
               <div>
-                <p className="label-caps mb-3">3. Metal &amp; Stone Finish</p>
+                <p className="text-xs font-semibold ink-muted mb-3">3. Metal &amp; Stone Finish</p>
                 <div className="flex flex-wrap gap-2" role="group" aria-label="Metal finish">
                   {GIFT_METALS.map((m) => (
                     <button
@@ -818,8 +818,9 @@ const Home = () => {
                 : `Matched ${giftMatches.exactCount} ${giftMatches.exactCount === 1 ? 'piece' : 'pieces'} in PKR:`}
             </p>
             <Link to="/combos" className="catalogue-hero-link">
-              <span>👑 Explore Bridal Suites</span>
-              <span aria-hidden="true">→</span>
+              <Gem size={14} strokeWidth={1.5} aria-hidden="true" />
+              <span>Explore Bridal Suites</span>
+              <ArrowRight size={14} strokeWidth={1.5} aria-hidden="true" />
             </Link>
           </div>
 
@@ -835,7 +836,7 @@ const Home = () => {
             </div>
           ) : (
             <div className="paper-box p-8 text-center text-sm ink-muted">
-              Loading studio recommendations…
+              Loading studio recommendations...
             </div>
           )}
         </div>
@@ -845,33 +846,36 @@ const Home = () => {
       <section className="catalogue-wrap" aria-labelledby="reviews-heading">
         <div className="catalogue-section-head">
           <div>
-            <p className="specimen-stamp">⭐ Collector Reviews</p>
             <h2 id="reviews-heading">
-              Loved across <em>Lahore, Karachi &amp; Islamabad.</em>
+              Loved across Lahore, Karachi &amp; Islamabad
             </h2>
           </div>
           <Link to="/collections" className="catalogue-hero-link">
             <span>View Full Catalogue</span>
-            <span aria-hidden="true">→</span>
+            <ArrowRight size={15} strokeWidth={1.5} aria-hidden="true" />
           </Link>
         </div>
 
         <div className="grid lg:grid-cols-[0.9fr_2fr] gap-6 items-start">
           <div className="paper-box p-6 space-y-4">
             <div className="flex items-baseline gap-3">
-              <span className="font-display text-5xl text-[var(--emerald)]">4.9</span>
+              <span className="font-display text-5xl text-[var(--color-primary)]">4.9</span>
               <div>
-                <p className="text-sm" aria-label="4.9 out of 5 stars">⭐⭐⭐⭐⭐</p>
-                <p className="text-xs ink-muted mt-0.5">Based on 184 verified studio orders</p>
+                <div className="flex items-center gap-0.5 text-[var(--color-accent-text)]" aria-label="4.9 out of 5 stars">
+                  {Array.from({ length: 5 }).map((_, i) => (
+                    <Star key={i} size={15} strokeWidth={1.5} fill="currentColor" aria-hidden="true" />
+                  ))}
+                </div>
+                <p className="text-xs ink-muted mt-1">Based on 184 verified studio orders</p>
               </div>
             </div>
             <div className="space-y-2 pt-2 border-t hairline-rule">
               {RATING_BREAKDOWN.map((row) => (
                 <div key={row.stars} className="flex items-center gap-2.5 text-xs">
-                  <span className="w-8 ink-muted">{row.stars} ★</span>
-                  <div className="flex-1 h-2 rounded-full bg-[var(--blush)] overflow-hidden">
+                  <span className="w-8 ink-muted inline-flex items-center gap-0.5">{row.stars} <Star size={11} strokeWidth={1.5} fill="currentColor" aria-hidden="true" /></span>
+                  <div className="flex-1 h-2 rounded-[var(--radius)] bg-[var(--color-surface-subtle)] overflow-hidden">
                     <div
-                      className="h-full bg-[var(--emerald)] rounded-full"
+                      className="h-full bg-[var(--color-primary)]"
                       style={{ width: `${row.pct}%` }}
                     />
                   </div>
@@ -893,19 +897,26 @@ const Home = () => {
               >
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-3">
-                    <span className="text-xs">{'⭐'.repeat(rev.rating)}</span>
-                    <span className="catalogue-badge-green text-[10px]">✓ Verified</span>
+                    <div className="flex items-center gap-0.5 text-[var(--color-accent-text)]" aria-label={`${rev.rating} out of 5 stars`}>
+                      {Array.from({ length: rev.rating }).map((_, i) => (
+                        <Star key={i} size={14} strokeWidth={1.5} fill="currentColor" aria-hidden="true" />
+                      ))}
+                    </div>
+                    <span className="az-badge az-badge--primary text-[11px] py-0.5 px-2">
+                      <Check size={12} strokeWidth={1.5} aria-hidden="true" />
+                      <span>Verified</span>
+                    </span>
                   </div>
                   <p className="text-sm ink-soft leading-relaxed">“{rev.body}”</p>
                 </div>
                 <div className="mt-5 pt-4 border-t hairline-rule flex items-center justify-between gap-2 text-xs">
                   <div>
-                    <p className="font-semibold text-[var(--espresso)]">{rev.author}</p>
+                    <p className="font-semibold text-[var(--color-ink)]">{rev.author}</p>
                     <p className="ink-muted">{rev.city}</p>
                   </div>
                   <Link
                     to={`/product/${rev.productSlug}`}
-                    className="underline text-[var(--emerald)] hover:text-[var(--rose-gold)] text-right"
+                    className="underline text-[var(--color-primary)] hover:text-[var(--color-accent-text)] text-right"
                   >
                     {rev.productName}
                   </Link>
@@ -920,14 +931,13 @@ const Home = () => {
       <section className="catalogue-wrap pt-2" aria-labelledby="gallery-heading">
         <div className="catalogue-section-head">
           <div>
-            <p className="specimen-stamp">✨ @aurenza.atelier</p>
             <h2 id="gallery-heading">
-              Studio styling &amp; <em>candlelight</em> plates.
+              Studio styling &amp; gallery
             </h2>
           </div>
           <Link to="/lookbook" className="catalogue-hero-link">
             <span>Open 3D Lookbook</span>
-            <span aria-hidden="true">→</span>
+            <ArrowRight size={15} strokeWidth={1.5} aria-hidden="true" />
           </Link>
         </div>
 
@@ -942,7 +952,7 @@ const Home = () => {
               custom={getStaggerDelay(idx, 0.04, 0.24)}
             >
               <Link to={shot.to} className="az-gallery-tile group">
-                <img
+                <BlurImage
                   src={shot.src}
                   alt={shot.caption}
                   width="360"

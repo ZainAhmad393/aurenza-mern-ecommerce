@@ -79,7 +79,7 @@ export function buildAdminDashboardModel({
   const kpis = [
     {
       id: 'revenue',
-      emoji: '💰',
+      icon: 'revenue',
       label: 'Revenue (PKR)',
       value: liveRevenue,
       format: 'pkr',
@@ -90,7 +90,7 @@ export function buildAdminDashboardModel({
     },
     {
       id: 'orders',
-      emoji: '📦',
+      icon: 'orders',
       label: 'Orders',
       value: liveOrders,
       format: 'number',
@@ -101,7 +101,7 @@ export function buildAdminDashboardModel({
     },
     {
       id: 'customers',
-      emoji: '👥',
+      icon: 'customers',
       label: 'Customers',
       value: liveCustomers,
       format: 'number',
@@ -112,7 +112,7 @@ export function buildAdminDashboardModel({
     },
     {
       id: 'conversion',
-      emoji: '🛒',
+      icon: 'conversion',
       label: 'Conversion Rate',
       value: 3.4,
       format: 'percent',
@@ -123,7 +123,7 @@ export function buildAdminDashboardModel({
     },
     {
       id: 'aov',
-      emoji: '📈',
+      icon: 'aov',
       label: 'Avg Order Value',
       value: avgOrderValue,
       format: 'pkr',

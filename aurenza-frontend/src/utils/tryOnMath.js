@@ -8,6 +8,34 @@ export const FINGER_LANDMARKS = {
   pinky: { mcp: 17, pip: 18, widthRatio: 0.270 },
 };
 
+export const DEFAULT_RING_CONFIG = {
+  anchorY: 0.5,
+  widthMul: 1.0,
+  rotationOffsetDeg: 0,
+  seatT: 0.425,
+};
+
+export const DEFAULT_NECKLACE_CONFIG = {
+  anchorY: 0.24,
+  widthMul: 1.0,
+};
+
+export const PRODUCT_TRYON_CONFIGS = {
+  // Paste tuned JSON per product slug/id here when ready, e.g.:
+  // 'emerald-solitaire-ring': { anchorY: 0.65, widthMul: 1.0, rotationOffsetDeg: 0, seatT: 0.425 },
+};
+
+export function getProductTryOnConfig(product, typeOverride) {
+  const type = String(typeOverride || product?.tryOnType || '').toLowerCase();
+  const base = type === 'necklace' ? DEFAULT_NECKLACE_CONFIG : DEFAULT_RING_CONFIG;
+  const matched =
+    PRODUCT_TRYON_CONFIGS[product?.slug] ||
+    PRODUCT_TRYON_CONFIGS[product?._id] ||
+    PRODUCT_TRYON_CONFIGS[product?.id] ||
+    null;
+  return { ...base, ...(matched || {}), ...(product?.tryOnConfig || {}) };
+}
+
 export function dist2D(a, b) {
   return Math.hypot((b?.x || 0) - (a?.x || 0), (b?.y || 0) - (a?.y || 0));
 }
@@ -107,12 +135,23 @@ export function computeEarringPlacements(landmarks, w, h, options = {}) {
 }
 
 /**
- * Compute collarbone/necklace placement using FaceMesh 152 (chin) + Pose 11 & 12 (shoulders)
- * when available, falling back cleanly to FaceMesh tragus/chin proportions on tight portraits.
+ * Compute collarbone/necklace placement anchored primarily to Pose 11 & 12 shoulders
+ * with normalized offsetX/offsetY (fraction of shoulderDist or faceWidth) and per-product config.
  */
 export function computeNecklacePlacement(landmarks, w, h, options = {}) {
   if (!Array.isArray(landmarks) || landmarks.length < 460) return null;
-  const { scale = 1, offsetX = 0, offsetY = 0, extraRotationDeg = 0, poseLandmarks = null } = options;
+  const {
+    scale = 1,
+    offsetX = 0,
+    offsetY = 0,
+    extraRotationDeg = 0,
+    poseLandmarks = null,
+    config = null,
+  } = options;
+
+  const cfg = { ...DEFAULT_NECKLACE_CONFIG, ...(config || {}) };
+  const anchorY = Number.isFinite(options.anchorY) ? options.anchorY : cfg.anchorY;
+  const widthMul = Number.isFinite(options.widthMul) ? options.widthMul : cfg.widthMul;
 
   const leftEye = ptToPx(landmarks[33], w, h);
   const rightEye = ptToPx(landmarks[263], w, h);
@@ -131,10 +170,10 @@ export function computeNecklacePlacement(landmarks, w, h, options = {}) {
     (poseLandmarks[11].visibility ?? 1) > 0.35 &&
     (poseLandmarks[12].visibility ?? 1) > 0.35
   ) {
-    const rawA = ptToPx(poseLandmarks[11], w, h);
-    const rawB = ptToPx(poseLandmarks[12], w, h);
-    const leftShoulder = rawA.x <= rawB.x ? rawA : rawB;
-    const rightShoulder = rawA.x <= rawB.x ? rawB : rawA;
+    const raw11 = ptToPx(poseLandmarks[11], w, h);
+    const raw12 = ptToPx(poseLandmarks[12], w, h);
+    const leftShoulder = raw11.x <= raw12.x ? raw11 : raw12;
+    const rightShoulder = raw11.x <= raw12.x ? raw12 : raw11;
     const shoulderDist = dist2D(leftShoulder, rightShoulder);
 
     if (shoulderDist > 24) {
@@ -144,16 +183,31 @@ export function computeNecklacePlacement(landmarks, w, h, options = {}) {
         Math.atan2(rightShoulder.y - leftShoulder.y, rightShoulder.x - leftShoulder.x)
       );
 
+      const neckBaseY = midShoulderY - shoulderDist * 0.16;
+      const baseX = (chin.x + midShoulderX) * 0.5;
+      const baseY = neckBaseY + (chin.y - neckBaseY) * 0.10;
+      const finalX = baseX + offsetX * shoulderDist;
+      const finalY = baseY + offsetY * shoulderDist;
+
       return {
+        mode: 'pose',
+        usesPose: true,
+        refSpan: shoulderDist,
         faceWidth,
         shoulderDist,
         roll: shoulderAngle,
-        x: (chin.x + midShoulderX) * 0.5 + offsetX,
-        y: chin.y + (midShoulderY - chin.y) * 0.42 + offsetY,
-        width: Math.min(shoulderDist * 0.48, faceWidth * 1.36) * scale,
+        x: finalX,
+        y: finalY,
+        width: Math.min(shoulderDist * 0.48, faceWidth * 1.36) * widthMul * scale,
         collarCurveDepth: shoulderDist * 0.03,
         rotation: shoulderAngle + extraRad,
-        anchorYRatio: 0.24,
+        anchorYRatio: anchorY,
+        debug: {
+          chin,
+          pose11: raw11,
+          pose12: raw12,
+          anchor: { x: finalX, y: finalY },
+        },
       };
     }
   }
@@ -161,44 +215,156 @@ export function computeNecklacePlacement(landmarks, w, h, options = {}) {
   const downX = -Math.sin(roll);
   const downY = Math.cos(roll);
   const drop = faceWidth * 0.50;
+  const finalX = chin.x + downX * drop + offsetX * faceWidth;
+  const finalY = chin.y + downY * drop + offsetY * faceWidth;
 
   return {
+    mode: 'fallback',
+    usesPose: false,
+    refSpan: faceWidth,
     faceWidth,
     roll,
-    x: chin.x + downX * drop + offsetX,
-    y: chin.y + downY * drop + offsetY,
-    width: faceWidth * 1.34 * scale,
+    x: finalX,
+    y: finalY,
+    width: faceWidth * 1.34 * widthMul * scale,
     collarCurveDepth: faceWidth * 0.05,
     rotation: roll + extraRad,
-    anchorYRatio: 0.24,
+    anchorYRatio: anchorY,
+    debug: {
+      chin,
+      pose11: null,
+      pose12: null,
+      anchor: { x: finalX, y: finalY },
+    },
   };
 }
 
 /**
- * Compute proximal phalanx ring placement at 42.5% from MCP (13) toward PIP (14),
- * scaled by segment length * 1.1 with z-depth compensation so rings hug the finger base naturally.
+ * Smoothly blends necklace placement over ~300ms when transitioning between Pose-anchored
+ * and face-only fallback modes so there is no sudden jump.
+ */
+export function smoothNecklaceTransition(trackerState, nextPlacement, nowMs, durationMs = 300) {
+  if (!nextPlacement) {
+    return { placement: null, state: null };
+  }
+  if (!trackerState || !trackerState.lastPlacement) {
+    return {
+      placement: nextPlacement,
+      state: {
+        lastMode: nextPlacement.mode,
+        lastPlacement: nextPlacement,
+        transition: null,
+      },
+    };
+  }
+
+  let transition = trackerState.transition;
+  if (nextPlacement.mode !== trackerState.lastMode) {
+    transition = {
+      from: trackerState.lastPlacement,
+      startMs: Number.isFinite(nowMs) ? nowMs : 0,
+      durationMs: Math.max(1, durationMs),
+    };
+  }
+
+  if (!transition) {
+    return {
+      placement: nextPlacement,
+      state: {
+        lastMode: nextPlacement.mode,
+        lastPlacement: nextPlacement,
+        transition: null,
+      },
+    };
+  }
+
+  const elapsed = Math.max(0, (Number.isFinite(nowMs) ? nowMs : 0) - transition.startMs);
+  const rawT = Math.min(1, elapsed / transition.durationMs);
+  if (rawT >= 1) {
+    return {
+      placement: nextPlacement,
+      state: {
+        lastMode: nextPlacement.mode,
+        lastPlacement: nextPlacement,
+        transition: null,
+      },
+    };
+  }
+
+  // Smoothstep ease over ~300ms
+  const t = rawT * rawT * (3 - 2 * rawT);
+  const from = transition.from;
+  const lerpVal = (a, b) => a + (b - a) * t;
+  const blended = {
+    ...nextPlacement,
+    x: lerpVal(from.x, nextPlacement.x),
+    y: lerpVal(from.y, nextPlacement.y),
+    width: lerpVal(from.width, nextPlacement.width),
+    collarCurveDepth: lerpVal(from.collarCurveDepth || 0, nextPlacement.collarCurveDepth || 0),
+    rotation: lerpVal(from.rotation || 0, nextPlacement.rotation || 0),
+    anchorYRatio: lerpVal(from.anchorYRatio ?? 0.24, nextPlacement.anchorYRatio ?? 0.24),
+    debug: nextPlacement.debug
+      ? {
+          ...nextPlacement.debug,
+          anchor: {
+            x: lerpVal(from.x, nextPlacement.x),
+            y: lerpVal(from.y, nextPlacement.y),
+          },
+        }
+      : undefined,
+  };
+
+  return {
+    placement: blended,
+    state: {
+      lastMode: nextPlacement.mode,
+      lastPlacement: blended,
+      transition,
+    },
+  };
+}
+
+/**
+ * Compute proximal phalanx ring placement matching FINGER THICKNESS:
+ * baseFingerWidth = clamp(segmentLength * 0.50, knuckleSpan * 0.20, knuckleSpan * 0.32),
+ * reading seatT, anchorY, widthMul, and rotationOffsetDeg from per-product config.
  */
 export function computeRingPlacement(handLandmarks, w, h, fingerKey = 'ring', options = {}) {
   if (!Array.isArray(handLandmarks) || handLandmarks.length < 21) return null;
-  const { scale = 1, offsetX = 0, offsetY = 0, extraRotationDeg = 0, measuredSpanPx = 0, measuredCenterOffsetPx = 0 } = options;
+  const {
+    scale = 1,
+    offsetX = 0,
+    offsetY = 0,
+    extraRotationDeg = 0,
+    measuredSpanPx = 0,
+    measuredCenterOffsetPx = 0,
+    config = null,
+  } = options;
   const spec = FINGER_LANDMARKS[fingerKey] || FINGER_LANDMARKS.ring;
+  const cfg = { ...DEFAULT_RING_CONFIG, ...(config || {}) };
+
+  const seatT = Number.isFinite(options.seatT) ? options.seatT : cfg.seatT;
+  const anchorY = Number.isFinite(options.anchorY) ? options.anchorY : cfg.anchorY;
+  const widthMul = Number.isFinite(options.widthMul) ? options.widthMul : cfg.widthMul;
+  const configRotDeg = Number.isFinite(options.rotationOffsetDeg)
+    ? options.rotationOffsetDeg
+    : cfg.rotationOffsetDeg;
 
   const indexMcp = ptToPx(handLandmarks[5], w, h);
   const pinkyMcp = ptToPx(handLandmarks[17], w, h);
-  const knuckleSpan = Math.max(18, dist2D(indexMcp, pinkyMcp));
+  const rawKnuckleSpan = dist2D(indexMcp, pinkyMcp);
 
   const mcpRaw = handLandmarks[spec.mcp];
   const pipRaw = handLandmarks[spec.pip];
   const mcp = ptToPx(mcpRaw, w, h);
   const pip = ptToPx(pipRaw, w, h);
 
-  // Sit around the base of the finger (42.5% from MCP 13 to PIP 14) rather than floating above
-  const t = 0.425;
+  const t = Math.max(0, Math.min(1, seatT));
   const rawSeatX = mcp.x + (pip.x - mcp.x) * t;
   const rawSeatY = mcp.y + (pip.y - mcp.y) * t;
 
   const fingerAngle = Math.atan2(pip.y - mcp.y, pip.x - mcp.x);
-  const rotation = fingerAngle + Math.PI / 2 + (extraRotationDeg * Math.PI) / 180;
+  const rotation = fingerAngle + Math.PI / 2 + ((extraRotationDeg + configRotDeg) * Math.PI) / 180;
 
   const perpX = Math.cos(fingerAngle + Math.PI / 2);
   const perpY = Math.sin(fingerAngle + Math.PI / 2);
@@ -206,22 +372,46 @@ export function computeRingPlacement(handLandmarks, w, h, fingerKey = 'ring', op
   const seatY = rawSeatY + perpY * measuredCenterOffsetPx;
 
   const segmentLength = Math.max(8, dist2D(mcp, pip));
+  const knuckleReliable = Boolean(
+    handLandmarks[5] &&
+      handLandmarks[17] &&
+      Number.isFinite(rawKnuckleSpan) &&
+      rawKnuckleSpan >= 18 &&
+      rawKnuckleSpan >= segmentLength * 0.4
+  );
+  const knuckleSpan = knuckleReliable ? rawKnuckleSpan : segmentLength / 0.66;
+  const baseFingerWidth = knuckleReliable ? rawKnuckleSpan * 0.30 : segmentLength * 0.45;
+
   const avgZ = ((mcpRaw?.z || 0) + (pipRaw?.z || 0)) * 0.5;
   const depthScale = Math.max(0.8, Math.min(1.35, 1 - avgZ * 1.4));
-
-  const baseFingerWidth = measuredSpanPx > 4 ? measuredSpanPx * 1.15 : Math.max(segmentLength * 1.1, knuckleSpan * spec.widthRatio * 1.25);
-  const ringWidth = baseFingerWidth * depthScale * scale;
+  const ringWidth = baseFingerWidth * widthMul * depthScale * scale;
+  const finalX = seatX + offsetX;
+  const finalY = seatY + offsetY;
 
   return {
     fingerKey,
     knuckleSpan,
     fingerAngle,
-    fingerWidthPx: baseFingerWidth * scale,
-    x: seatX + offsetX,
-    y: seatY + offsetY,
+    fingerWidthPx: baseFingerWidth * widthMul * scale,
+    x: finalX,
+    y: finalY,
     width: ringWidth,
     rotation,
-    anchorYRatio: 0.50,
+    anchorYRatio: anchorY,
+    debug: {
+      p5: indexMcp,
+      p17: pinkyMcp,
+      p13: mcp,
+      p14: pip,
+      ring13: ptToPx(handLandmarks[13], w, h),
+      ring14: ptToPx(handLandmarks[14], w, h),
+      segmentLength,
+      depthScale,
+      baseWidth: baseFingerWidth,
+      knuckleReliable,
+      seat: { x: seatX, y: seatY },
+      anchor: { x: finalX, y: finalY },
+    },
   };
 }
 

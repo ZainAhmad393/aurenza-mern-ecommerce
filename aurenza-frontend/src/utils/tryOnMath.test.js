@@ -46,31 +46,60 @@ test('computeNecklacePlacement drops smoothly onto collarbone well below chin', 
   const res = computeNecklacePlacement(landmarks, 1000, 1000);
   assert.ok(res);
   const chinY = landmarks[152].y * 1000;
-  // Drop should sit meaningfully onto the collarbone (~0.50 * faceWidth below chin)
+  // Fallback drop sits below chin (~0.50 * faceWidth)
   assert.ok(res.y >= chinY + res.faceWidth * 0.49);
   assert.ok(res.width > res.faceWidth);
+  assert.equal(res.usesPose, false);
+
+  const offsetFallback = computeNecklacePlacement(landmarks, 1000, 1000, {
+    offsetX: 0.1,
+    offsetY: -0.05,
+    config: { anchorY: 0.35, widthMul: 1.2 },
+  });
+  assert.ok(Math.abs(offsetFallback.x - (res.x + res.faceWidth * 0.1)) < 1e-4);
+  assert.ok(Math.abs(offsetFallback.y - (res.y - res.faceWidth * 0.05)) < 1e-4);
+  assert.equal(offsetFallback.anchorYRatio, 0.35);
+  assert.ok(Math.abs(offsetFallback.width - res.width * 1.2) < 1e-4);
 });
 
-test('computeRingPlacement aligns perpendicular to vertical finger, honors measuredSpanPx/center shift, and matches studio hand order', () => {
+test('computeRingPlacement uses knuckleSpan * 0.30 base width with segmentLength * 0.45 unreliable fallback and honors config', () => {
   const verticalHand = Array.from({ length: 21 }, () => ({ x: 0.5, y: 0.5 }));
   verticalHand[5] = { x: 0.35, y: 0.7 };
-  verticalHand[17] = { x: 0.65, y: 0.7 };
+  verticalHand[17] = { x: 0.65, y: 0.7 }; // knuckleSpan = 300 -> base = 90
   verticalHand[13] = { x: 0.55, y: 0.7 };
-  verticalHand[14] = { x: 0.55, y: 0.5 };
+  verticalHand[14] = { x: 0.55, y: 0.5 }; // segmentLength = 200
 
   const vRes = computeRingPlacement(verticalHand, 1000, 1000, 'ring');
   assert.ok(Math.abs(vRes.rotation) < 0.001);
-  assert.ok(Math.abs(vRes.y - 604) < 5);
-  assert.ok(vRes.fingerWidthPx > 0);
-  assert.ok(vRes.width <= vRes.fingerWidthPx * 1.15);
+  assert.ok(Math.abs(vRes.y - 615) < 0.5);
+  assert.ok(Math.abs(vRes.fingerWidthPx - 90) < 0.01);
+  assert.ok(Math.abs(vRes.width - 90) < 0.01);
+  assert.equal(vRes.anchorYRatio, 0.5);
+  assert.ok(vRes.debug.p13 && vRes.debug.p14 && vRes.debug.seat && vRes.debug.anchor);
 
-  const measured = computeRingPlacement(verticalHand, 1000, 1000, 'ring', {
-    measuredSpanPx: 96,
+  // Foreshortened finger tilted toward camera keeps base = knuckleSpan * 0.30 = 90 without shrinking
+  const tiltedHand = verticalHand.map((p) => ({ ...p }));
+  tiltedHand[14] = { x: 0.55, y: 0.65 }; // segmentLength = 50
+  const tiltedRes = computeRingPlacement(tiltedHand, 1000, 1000, 'ring');
+  assert.ok(Math.abs(tiltedRes.width - 90) < 0.01);
+
+  // Unreliable knuckleSpan falls back to segmentLength * 0.45
+  const unreliableKnuckle = verticalHand.map((p) => ({ ...p }));
+  unreliableKnuckle[5] = { x: 0.50, y: 0.7 };
+  unreliableKnuckle[17] = { x: 0.505, y: 0.7 }; // knuckleSpan = 5 -> unreliable
+  const fallbackRes = computeRingPlacement(unreliableKnuckle, 1000, 1000, 'ring');
+  assert.ok(Math.abs(fallbackRes.width - 200 * 0.45) < 0.01);
+
+  const configured = computeRingPlacement(verticalHand, 1000, 1000, 'ring', {
     measuredCenterOffsetPx: 6,
+    config: { seatT: 0.5, anchorY: 0.66, widthMul: 1.25, rotationOffsetDeg: 10 },
   });
-  assert.ok(Math.abs(measured.fingerWidthPx - 96) < 0.01);
-  assert.ok(Math.abs(measured.width - 96 * 1.10) < 0.1);
-  assert.ok(Math.abs(measured.x - (vRes.x + 6)) < 0.5);
+  assert.ok(Math.abs(configured.fingerWidthPx - 90 * 1.25) < 0.01);
+  assert.ok(Math.abs(configured.width - 90 * 1.25) < 0.01);
+  assert.ok(Math.abs(configured.x - (vRes.x + 6)) < 0.5);
+  assert.ok(Math.abs(configured.y - 600) < 0.5);
+  assert.equal(configured.anchorYRatio, 0.66);
+  assert.ok(Math.abs(configured.rotation - (10 * Math.PI) / 180) < 1e-4);
 
   const { landmarks } = getStudioFallbackLandmarks('studio-hand');
   assert.ok(landmarks[5].x > landmarks[9].x);

@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
+import { Eye, Heart, ScanFace, ShoppingBag, Star } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { useCurrency } from '../context/CurrencyContext';
 import QuickViewModal from './QuickViewModal';
+import { BlurImage } from './ui/Primitives';
 import { getPlateSpecimen } from '../utils/cataloguePlates';
 import { getProductImageSrc, getSecondaryHoverImage } from '../utils/productImages';
 import { ATELIER_EASE, VIEWPORT_ONCE, folioFadeUp, getStaggerDelay } from '../utils/motionPresets';
@@ -39,8 +41,8 @@ const ProductCard = ({ product, index = 0 }) => {
   const stock = hasVariants
     ? totalVariantStock
     : typeof product.stock === 'number'
-    ? product.stock
-    : null;
+      ? product.stock
+      : null;
 
   const soldOut = stock === 0;
   const specimen = getPlateSpecimen(product, index);
@@ -51,17 +53,15 @@ const ProductCard = ({ product, index = 0 }) => {
     secondaryRaw && secondaryRaw !== primaryImage ? optimizeImg(secondaryRaw) : '';
   const fallbackImage = getProductImageSrc({ ...product, images: [], image: '', imageUrl: '' });
 
-  let badge = null;
-  if (soldOut) {
-    badge = { text: 'Sold Out', sale: false };
-  } else if (specimen.compareAtPrice > specimen.price) {
-    badge = { text: '✨ Sale', sale: true };
-  } else if (product.isFeatured) {
-    badge = { text: '✨ Bestseller', sale: false };
-  }
+  const isOnSale = Number(specimen.compareAtPrice) > Number(specimen.price);
+  const badge = soldOut
+    ? { text: 'Sold Out', sale: false }
+    : isOnSale
+      ? { text: 'SALE', sale: true }
+      : null;
 
-  const rating = Number(product.rating || 4.8).toFixed(1);
-  const reviewCount = Number(product.numReviews || 12);
+  const hasReviews = Number(product.numReviews) > 0 && Number(product.rating) > 0;
+  const canTryOn = Boolean(product.tryOnType && product.tryOnType !== 'none');
 
   const handleAction = async () => {
     if (busy || soldOut) return;
@@ -100,31 +100,39 @@ const ProductCard = ({ product, index = 0 }) => {
             type="button"
             onClick={() => toggleWishlist(product._id)}
             aria-pressed={wished}
-            aria-label={wished ? `Remove ${product.name || specimen.title} from wishlist` : `Save ${product.name || specimen.title} to wishlist`}
+            aria-label={
+              wished
+                ? `Remove ${product.name || specimen.title} from wishlist`
+                : `Save ${product.name || specimen.title} to wishlist`
+            }
             className="plate-wishlist-fab"
           >
             <motion.span
               key={String(wished)}
-              initial={{ scale: 0.72 }}
-              animate={{ scale: [0.72, 1.22, 1] }}
-              transition={{ duration: 0.28, ease: ATELIER_EASE }}
+              initial={{ scale: 0.8 }}
+              animate={{ scale: [0.8, 1.15, 1] }}
+              transition={{ duration: 0.22, ease: ATELIER_EASE }}
               aria-hidden="true"
+              className="inline-flex"
             >
-              {wished ? '❤️' : '🤍'}
+              <Heart
+                size={16}
+                strokeWidth={1.5}
+                fill={wished ? 'currentColor' : 'none'}
+              />
             </motion.span>
           </button>
 
           <Link to={`/product/${product.slug}`} aria-label={`View ${product.name || specimen.title}`}>
             {primaryImage || fallbackImage ? (
               <>
-                <img
+                <BlurImage
                   src={imageFailed ? fallbackImage : primaryImage}
                   alt={product.name || specimen.title}
                   width="560"
                   height="700"
                   loading="lazy"
                   decoding="async"
-                  referrerPolicy="no-referrer"
                   onError={() => {
                     if (!imageFailed) setImageFailed(true);
                   }}
@@ -146,8 +154,10 @@ const ProductCard = ({ product, index = 0 }) => {
                 )}
               </>
             ) : (
-              <div className="w-full h-full grid place-items-center bg-[var(--blush)]">
-                <span className="font-display text-2xl tracking-[0.2em]">AURENZA</span>
+              <div className="w-full h-full grid place-items-center bg-[var(--color-surface-subtle)]">
+                <span className="font-display text-xl tracking-[0.18em] text-[var(--color-ink-muted)]">
+                  AURENZA
+                </span>
               </div>
             )}
           </Link>
@@ -159,36 +169,44 @@ const ProductCard = ({ product, index = 0 }) => {
               className="plate-quickview-btn"
               aria-label={`Quick view ${product.name || specimen.title}`}
             >
-              👁️ Quick View
+              <Eye size={15} strokeWidth={1.5} aria-hidden="true" />
+              <span>Quick view</span>
             </button>
           </div>
         </div>
 
         <div className="plate-label">
-          <div className="plate-label-top">
-            <span className="specimen-stamp">{specimen.categoryLabel}</span>
-            <span className="text-xs font-medium ink-muted">
-              ⭐ {rating} ({reviewCount})
-            </span>
+          <div className="flex items-start justify-between gap-2">
+            <Link to={`/product/${product.slug}`} className="plate-title line-clamp-2 flex-1">
+              {product.name || specimen.title}
+            </Link>
+            {canTryOn && (
+              <Link
+                to={`/try-on?productId=${product._id}`}
+                aria-label={`Try on ${product.name || specimen.title}`}
+                title="Try on"
+                className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium rounded-[var(--radius)] border border-[var(--color-border)] text-[var(--color-primary)] hover:bg-[var(--color-surface-subtle)] shrink-0"
+              >
+                <ScanFace size={14} strokeWidth={1.5} aria-hidden="true" />
+                <span>Try on</span>
+              </Link>
+            )}
           </div>
 
-          <Link to={`/product/${product.slug}`} className="plate-title">
-            {product.name || specimen.title}
-          </Link>
-
-          <p className="text-xs ink-muted line-clamp-1 mb-1">
-            💎 {specimen.metal} · {specimen.weight}
-          </p>
+          {hasReviews && (
+            <div className="inline-flex items-center gap-1 text-xs ink-muted">
+              <Star size={13} strokeWidth={1.5} fill="currentColor" className="text-[var(--color-accent-text)]" aria-hidden="true" />
+              <span>
+                {Number(product.rating).toFixed(1)} ({product.numReviews})
+              </span>
+            </div>
+          )}
 
           <div className="plate-foot">
             <div className="flex flex-wrap items-baseline">
-              <span className="plate-price">
-                {formatPrice(specimen.price)}
-              </span>
-              {specimen.compareAtPrice > specimen.price && (
-                <span className="plate-compare">
-                  {formatPrice(specimen.compareAtPrice)}
-                </span>
+              <span className="plate-price">{formatPrice(specimen.price)}</span>
+              {isOnSale && (
+                <span className="plate-compare">{formatPrice(specimen.compareAtPrice)}</span>
               )}
             </div>
 
@@ -198,7 +216,12 @@ const ProductCard = ({ product, index = 0 }) => {
               disabled={busy || soldOut}
               className="plate-link-btn"
             >
-              {soldOut ? 'Sold Out' : hasVariants ? 'Options →' : busy ? 'Adding…' : '🛍️ Add'}
+              {!soldOut && !hasVariants && !busy && (
+                <ShoppingBag size={14} strokeWidth={1.5} aria-hidden="true" />
+              )}
+              <span>
+                {soldOut ? 'Sold Out' : hasVariants ? 'Options' : busy ? 'Adding...' : 'Add'}
+              </span>
             </button>
           </div>
         </div>

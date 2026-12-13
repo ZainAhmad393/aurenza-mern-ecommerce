@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
+import { ArrowRight, Check, Heart, Minus, Plus, Ruler, ScanFace, ShoppingBag, Star, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
@@ -47,11 +48,12 @@ const QuickViewModal = ({ product, specimen: passedSpecimen, open, onClose }) =>
   const stock = selectedVariant
     ? selectedVariant.stock
     : activeVariants.length
-    ? activeVariants.reduce((s, v) => s + Number(v.stock || 0), 0)
-    : typeof product?.stock === 'number'
-    ? product.stock
-    : 12;
+      ? activeVariants.reduce((s, v) => s + Number(v.stock || 0), 0)
+      : typeof product?.stock === 'number'
+        ? product.stock
+        : 12;
   const wished = product ? isWished(product._id) : false;
+  const hasReviews = Number(product?.numReviews) > 0 && Number(product?.rating) > 0;
 
   const handleAdd = async () => {
     if (!product || busy || stock < 1) return;
@@ -65,7 +67,7 @@ const QuickViewModal = ({ product, specimen: passedSpecimen, open, onClose }) =>
       setAdded(true);
       onClose();
     } catch (err) {
-      toast.error(err?.userMessage || err?.message || 'Could not add this plate.');
+      toast.error(err?.userMessage || err?.message || 'Could not add this piece.');
     } finally {
       setBusy(false);
     }
@@ -79,20 +81,20 @@ const QuickViewModal = ({ product, specimen: passedSpecimen, open, onClose }) =>
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.22, ease: ATELIER_EASE }}
+          transition={{ duration: 0.2, ease: ATELIER_EASE }}
           className="catalogue-modal-backdrop"
           role="dialog"
           aria-modal="true"
-          aria-label={`Plate inspection: ${specimen.title}`}
+          aria-label={`Product quick view: ${specimen.title}`}
           onClick={(e) => {
             if (e.target === e.currentTarget) onClose();
           }}
         >
           <motion.div
             key="quickview-modal"
-            initial={{ opacity: 0, y: 18, scale: 0.985 }}
+            initial={{ opacity: 0, y: 14, scale: 0.985 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 12, scale: 0.985 }}
+            exit={{ opacity: 0, y: 10, scale: 0.985 }}
             transition={modalRevealTransition}
             className="catalogue-modal"
           >
@@ -102,7 +104,8 @@ const QuickViewModal = ({ product, specimen: passedSpecimen, open, onClose }) =>
               aria-label="Close quick view"
               className="catalogue-modal-close"
             >
-              ✕ Close
+              <X size={15} strokeWidth={1.5} aria-hidden="true" />
+              <span>Close</span>
             </button>
 
             <div className="catalogue-modal-media">
@@ -115,10 +118,10 @@ const QuickViewModal = ({ product, specimen: passedSpecimen, open, onClose }) =>
                     width="480"
                     height="600"
                     referrerPolicy="no-referrer"
-                    initial={{ opacity: 0.35 }}
+                    initial={{ opacity: 0.4 }}
                     animate={{ opacity: 1 }}
-                    exit={{ opacity: 0.35 }}
-                    transition={{ duration: 0.22, ease: ATELIER_EASE }}
+                    exit={{ opacity: 0.4 }}
+                    transition={{ duration: 0.2, ease: ATELIER_EASE }}
                     className="w-full h-full object-cover"
                   />
                 </AnimatePresence>
@@ -130,7 +133,7 @@ const QuickViewModal = ({ product, specimen: passedSpecimen, open, onClose }) =>
                       type="button"
                       key={i}
                       onClick={() => setActivePhoto(i)}
-                      aria-label={`View study ${i + 1}`}
+                      aria-label={`View image ${i + 1}`}
                       className={`catalogue-modal-thumb ${i === activePhoto ? 'is-active' : ''}`}
                     >
                       <img src={src} alt="" width="56" height="64" referrerPolicy="no-referrer" className="w-full h-full object-cover" />
@@ -142,16 +145,22 @@ const QuickViewModal = ({ product, specimen: passedSpecimen, open, onClose }) =>
 
             <div className="p-6 md:p-8 md:pt-14 pt-12 flex flex-col overflow-y-auto">
               <div className="flex items-center justify-between gap-2 pb-3 mb-4 border-b hairline-rule">
-                <span className="specimen-stamp">💎 {specimen.categoryLabel}</span>
-                <span className="text-xs ink-muted">
-                  ⭐ {Number(product.rating || 4.9).toFixed(1)} · {stock > 0 ? `${stock} in studio` : 'Out of stock'}
+                <span className="text-xs font-medium ink-muted">{specimen.categoryLabel}</span>
+                <span className="text-xs ink-muted inline-flex items-center gap-1.5">
+                  {hasReviews && (
+                    <>
+                      <Star size={12} strokeWidth={1.5} fill="currentColor" className="text-[var(--color-accent-text)]" aria-hidden="true" />
+                      <span>{Number(product.rating).toFixed(1)} ·</span>
+                    </>
+                  )}
+                  <span>{stock > 0 ? `${stock} in studio` : 'Out of stock'}</span>
                 </span>
               </div>
 
               <h2 className="font-display text-3xl leading-tight mb-2">{product.name || specimen.title}</h2>
 
               <div className="flex items-baseline gap-3 mb-4">
-                <span className="text-lg font-semibold text-[var(--emerald)]">{formatPrice(price)}</span>
+                <span className="text-lg font-semibold text-[var(--color-primary)]">{formatPrice(price)}</span>
                 {compareAt > price && (
                   <span className="text-sm line-through ink-muted">
                     {formatPrice(compareAt)}
@@ -173,7 +182,7 @@ const QuickViewModal = ({ product, specimen: passedSpecimen, open, onClose }) =>
               </dl>
 
               <div className="flex items-center justify-between gap-2 mb-5">
-                <p className="font-hand text-lg ink-soft">
+                <p className="font-hand text-base ink-soft">
                   “{specimen.benchNote}”
                 </p>
                 <button
@@ -181,13 +190,14 @@ const QuickViewModal = ({ product, specimen: passedSpecimen, open, onClose }) =>
                   onClick={() => setSizeGuideOpen(true)}
                   className="plate-link-btn shrink-0"
                 >
-                  📏 Size Guide
+                  <Ruler size={14} strokeWidth={1.5} aria-hidden="true" />
+                  <span>Size Guide</span>
                 </button>
               </div>
 
               {activeVariants.length > 0 && (
                 <div className="mb-5">
-                  <p className="text-xs uppercase tracking-[0.16em] mb-2 ink-muted">
+                  <p className="text-xs font-medium mb-2 ink-muted">
                     Choose fit
                   </p>
                   <div className="flex flex-wrap gap-2">
@@ -221,7 +231,7 @@ const QuickViewModal = ({ product, specimen: passedSpecimen, open, onClose }) =>
                     aria-label="Decrease quantity"
                     className="w-10 h-11 grid place-items-center"
                   >
-                    −
+                    <Minus size={14} strokeWidth={1.5} aria-hidden="true" />
                   </button>
                   <span className="w-7 text-center text-sm font-medium">{qty}</span>
                   <button
@@ -230,7 +240,7 @@ const QuickViewModal = ({ product, specimen: passedSpecimen, open, onClose }) =>
                     aria-label="Increase quantity"
                     className="w-10 h-11 grid place-items-center"
                   >
-                    +
+                    <Plus size={14} strokeWidth={1.5} aria-hidden="true" />
                   </button>
                 </div>
 
@@ -240,7 +250,19 @@ const QuickViewModal = ({ product, specimen: passedSpecimen, open, onClose }) =>
                   onClick={handleAdd}
                   className="btn-primary flex-1"
                 >
-                  {added ? '✓ Added to Bag' : stock < 1 ? 'Out of stock' : '🛍️ Add to Bag'}
+                  {added ? (
+                    <>
+                      <Check size={16} strokeWidth={1.5} aria-hidden="true" />
+                      <span>Added to Bag</span>
+                    </>
+                  ) : stock < 1 ? (
+                    'Out of stock'
+                  ) : (
+                    <>
+                      <ShoppingBag size={16} strokeWidth={1.5} aria-hidden="true" />
+                      <span>Add to Bag</span>
+                    </>
+                  )}
                 </button>
 
                 <button
@@ -248,9 +270,10 @@ const QuickViewModal = ({ product, specimen: passedSpecimen, open, onClose }) =>
                   onClick={() => toggleWishlist(product._id)}
                   aria-pressed={wished}
                   aria-label={wished ? 'Remove from wishlist' : 'Save to wishlist'}
-                  className="btn-outline px-3.5"
+                  className="btn-secondary px-3.5"
                 >
-                  {wished ? '❤️ Saved' : '🤍 Save'}
+                  <Heart size={16} strokeWidth={1.5} fill={wished ? 'currentColor' : 'none'} aria-hidden="true" />
+                  <span>{wished ? 'Saved' : 'Save'}</span>
                 </button>
               </div>
 
@@ -259,9 +282,10 @@ const QuickViewModal = ({ product, specimen: passedSpecimen, open, onClose }) =>
                   <Link
                     to={`/try-on?productId=${product._id}`}
                     onClick={onClose}
-                    className="hover:underline ink-soft"
+                    className="inline-flex items-center gap-1.5 hover:underline ink-soft"
                   >
-                    🪞 Portrait try-on →
+                    <ScanFace size={15} strokeWidth={1.5} aria-hidden="true" />
+                    <span>Virtual try-on</span>
                   </Link>
                 ) : (
                   <span />
@@ -272,7 +296,7 @@ const QuickViewModal = ({ product, specimen: passedSpecimen, open, onClose }) =>
                   className="catalogue-hero-link"
                 >
                   <span>Full product page</span>
-                  <span aria-hidden="true">→</span>
+                  <ArrowRight size={14} strokeWidth={1.5} aria-hidden="true" />
                 </Link>
               </div>
             </div>

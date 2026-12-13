@@ -32,7 +32,7 @@ export default function ResetPassword() {
         onSubmit={submit}
         className="mx-auto max-w-md card-surface p-7 sm:p-8"
       >
-        <p className="specimen-stamp mb-2">Account security</p>
+        <p className="text-xs font-medium ink-brass mb-2">Account security</p>
         <h1 className="mb-5 font-display text-3xl">Reset your password</h1>
         {!token && (
           <p className="mb-4 text-sm ink-oxblood">

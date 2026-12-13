@@ -1,6 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { AnimatePresence, motion, useMotionValueEvent, useScroll, useSpring } from 'framer-motion';
+import { AnimatePresence, motion, useMotionValueEvent, useScroll } from 'framer-motion';
+import {
+  ArrowRight,
+  Bell,
+  ChevronDown,
+  Heart,
+  Menu,
+  Package,
+  Search,
+  ShoppingBag,
+  User,
+  X,
+} from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../api/axios';
 import BagDrawer from './BagDrawer';
@@ -13,10 +25,10 @@ import { cachedFetch, getCachedSync } from '../utils/apiCache';
 import { ATELIER_EASE } from '../utils/motionPresets';
 
 const OCCASION_LINKS = [
-  { to: '/combos?event=eid', label: '🌙 Eid Gathering Edit' },
-  { to: '/combos?event=mehndi', label: '🌼 Mehndi & Sangeet' },
-  { to: '/combos?event=nikkah', label: '🤍 Nikkah Ivory Pearls' },
-  { to: '/combos?event=wedding', label: '💍 Valima & Reception' },
+  { to: '/combos?event=eid', label: 'Eid Gathering Edit' },
+  { to: '/combos?event=mehndi', label: 'Mehndi & Sangeet' },
+  { to: '/combos?event=nikkah', label: 'Nikkah Ivory Pearls' },
+  { to: '/combos?event=wedding', label: 'Valima & Reception' },
 ];
 
 const FALLBACK_CATEGORIES = [
@@ -49,11 +61,10 @@ const Navbar = () => {
   const accountRef = useRef(null);
   const notifRef = useRef(null);
   const closeTimerRef = useRef(null);
-  const { scrollY, scrollYProgress } = useScroll();
-  const ribbonScaleX = useSpring(scrollYProgress, { stiffness: 180, damping: 28, restDelta: 0.001 });
+  const { scrollY } = useScroll();
 
   useMotionValueEvent(scrollY, 'change', (latest) => {
-    setScrolled(latest > 36);
+    setScrolled(latest > 24);
   });
 
   const loadNotifications = useCallback(async () => {
@@ -195,8 +206,7 @@ const Navbar = () => {
 
         <div className="atelier-nav-inner">
           <Link to="/" className="atelier-wordmark whitespace-nowrap shrink-0" aria-label="Aurenza home">
-            <span>AURENZA</span>
-            <span aria-hidden="true" className="text-sm text-[var(--rose-gold)]">✨</span>
+            AURENZA
           </Link>
 
           <nav className="atelier-nav-links" aria-label="Main navigation">
@@ -209,6 +219,7 @@ const Navbar = () => {
                 onClick={() => setMegaOpen((prev) => !prev)}
               >
                 <span>Collections</span>
+                <ChevronDown size={14} strokeWidth={1.5} aria-hidden="true" />
               </button>
             </div>
 
@@ -225,7 +236,7 @@ const Navbar = () => {
               onMouseEnter={() => setMegaOpen(false)}
               className={({ isActive }) => `atelier-nav-link whitespace-nowrap shrink-0${isActive ? ' active' : ''}`}
             >
-              <span>🎁 Gift Box</span>
+              <span>Gift Box</span>
             </NavLink>
 
             <NavLink
@@ -233,7 +244,7 @@ const Navbar = () => {
               onMouseEnter={() => setMegaOpen(false)}
               className={({ isActive }) => `atelier-nav-link whitespace-nowrap shrink-0${isActive ? ' active' : ''}`}
             >
-              <span>💎 Try-On</span>
+              <span>Try-On</span>
             </NavLink>
 
             <NavLink
@@ -241,7 +252,7 @@ const Navbar = () => {
               onMouseEnter={() => setMegaOpen(false)}
               className={({ isActive }) => `atelier-nav-link whitespace-nowrap shrink-0${isActive ? ' active' : ''}`}
             >
-              <span>📦 Track Order</span>
+              <span>Track Order</span>
             </NavLink>
           </nav>
 
@@ -252,7 +263,7 @@ const Navbar = () => {
               className="atelier-action-btn"
               aria-label="Search jewellery"
             >
-              <span aria-hidden="true">🔍</span>
+              <Search size={17} strokeWidth={1.5} aria-hidden="true" />
               <span className="hidden sm:inline">Search</span>
             </button>
 
@@ -262,7 +273,12 @@ const Navbar = () => {
               className="atelier-action-btn atelier-desktop-only"
               aria-label={`Saved wishlist, ${wishlistIds.length}`}
             >
-              <span aria-hidden="true">{wishlistIds.length > 0 ? '❤️' : '🤍'}</span>
+              <Heart
+                size={17}
+                strokeWidth={1.5}
+                fill={wishlistIds.length > 0 ? 'currentColor' : 'none'}
+                aria-hidden="true"
+              />
               <span>{wishlistIds.length > 0 ? wishlistIds.length : 'Saved'}</span>
             </button>
 
@@ -280,7 +296,7 @@ const Navbar = () => {
                   aria-label={`Notifications, ${unreadCount} unread`}
                   aria-expanded={notifOpen}
                 >
-                  <span aria-hidden="true">🔔</span>
+                  <Bell size={17} strokeWidth={1.5} aria-hidden="true" />
                   {unreadCount > 0 && (
                     <span className="atelier-notif-badge">{unreadCount > 9 ? '9+' : unreadCount}</span>
                   )}
@@ -303,7 +319,7 @@ const Navbar = () => {
                           <button
                             type="button"
                             onClick={handleMarkAllRead}
-                            className="text-[11px] uppercase tracking-[0.12em] underline text-[var(--emerald)] bg-transparent border-0 cursor-pointer"
+                            className="text-xs underline text-[var(--color-primary)] bg-transparent border-0 cursor-pointer"
                           >
                             Mark all read
                           </button>
@@ -320,16 +336,20 @@ const Navbar = () => {
                               key={n._id}
                               type="button"
                               onClick={() => handleNotificationClick(n)}
-                              className={`w-full text-left px-4 py-3 text-xs transition-colors bg-transparent border-0 cursor-pointer hover:bg-[var(--blush)] ${
-                                !n.isRead ? 'bg-[color-mix(in_srgb,var(--blush)_45%,var(--ivory))]' : ''
+                              className={`w-full text-left px-4 py-3 text-xs transition-colors bg-transparent border-0 cursor-pointer hover:bg-[var(--color-surface-subtle)] ${
+                                !n.isRead ? 'bg-[var(--color-bg)]' : ''
                               }`}
                             >
                               <div className="flex items-start justify-between gap-2">
-                                <span className="font-semibold text-[var(--espresso)]">
-                                  {n.type === 'promotion' ? '🎁 ' : n.type === 'support' ? '✨ ' : '📦 '}
+                                <span className="font-semibold text-[var(--color-ink)] inline-flex items-center gap-1.5">
+                                  <Package size={13} strokeWidth={1.5} aria-hidden="true" />
                                   {n.title}
                                 </span>
-                                {!n.isRead && <span className="w-2 h-2 rounded-full bg-[var(--rose-gold)] shrink-0 mt-1" />}
+                                {!n.isRead && (
+                                  <span className="text-[11px] font-medium text-[var(--color-accent-text)] shrink-0">
+                                    New
+                                  </span>
+                                )}
                               </div>
                               <p className="ink-soft mt-1 leading-relaxed line-clamp-2">{n.message}</p>
                             </button>
@@ -353,6 +373,7 @@ const Navbar = () => {
                 aria-label="Account and orders menu"
                 aria-expanded={accountOpen}
               >
+                <User size={17} strokeWidth={1.5} aria-hidden="true" />
                 <span>{user ? user.name.split(' ')[0] : 'Account'}</span>
               </button>
 
@@ -373,15 +394,15 @@ const Navbar = () => {
                         </div>
                         <Link to="/account" className="atelier-account-item" role="menuitem">
                           <span>My account</span>
-                          <span>→</span>
+                          <ArrowRight size={14} strokeWidth={1.5} aria-hidden="true" />
                         </Link>
                         <Link to="/orders" className="atelier-account-item" role="menuitem">
                           <span>Order history</span>
-                          <span>→</span>
+                          <ArrowRight size={14} strokeWidth={1.5} aria-hidden="true" />
                         </Link>
                         <Link to="/track-order" className="atelier-account-item" role="menuitem">
                           <span>Track parcel</span>
-                          <span>→</span>
+                          <ArrowRight size={14} strokeWidth={1.5} aria-hidden="true" />
                         </Link>
                         <button
                           type="button"
@@ -396,11 +417,11 @@ const Navbar = () => {
                       <>
                         <Link to="/login" className="atelier-account-item" role="menuitem">
                           <span>Sign in</span>
-                          <span>→</span>
+                          <ArrowRight size={14} strokeWidth={1.5} aria-hidden="true" />
                         </Link>
                         <Link to="/signup" className="atelier-account-item" role="menuitem">
                           <span>Create account</span>
-                          <span>→</span>
+                          <ArrowRight size={14} strokeWidth={1.5} aria-hidden="true" />
                         </Link>
                         <Link
                           to="/track-order"
@@ -408,7 +429,7 @@ const Navbar = () => {
                           role="menuitem"
                         >
                           <span>Track parcel</span>
-                          <span>→</span>
+                          <ArrowRight size={14} strokeWidth={1.5} aria-hidden="true" />
                         </Link>
                       </>
                     )}
@@ -423,12 +444,12 @@ const Navbar = () => {
               className="atelier-action-btn atelier-bag-btn atelier-desktop-only"
               aria-label={`Shopping bag, ${cartCount} items`}
             >
-              <span aria-hidden="true">🛍️</span>
+              <ShoppingBag size={16} strokeWidth={1.5} aria-hidden="true" />
               <motion.span
                 key={cartCount}
-                initial={{ scale: 0.86 }}
+                initial={{ scale: 0.9 }}
                 animate={{ scale: 1 }}
-                transition={{ duration: 0.24, ease: ATELIER_EASE }}
+                transition={{ duration: 0.2, ease: ATELIER_EASE }}
               >
                 Bag ({cartCount})
               </motion.span>
@@ -441,15 +462,20 @@ const Navbar = () => {
               aria-label={mobileOpen ? 'Close menu' : 'Open menu'}
               aria-expanded={mobileOpen}
             >
-              {mobileOpen ? '✕ Close' : '☰ Menu'}
+              {mobileOpen ? (
+                <>
+                  <X size={16} strokeWidth={1.5} aria-hidden="true" />
+                  <span>Close</span>
+                </>
+              ) : (
+                <>
+                  <Menu size={16} strokeWidth={1.5} aria-hidden="true" />
+                  <span>Menu</span>
+                </>
+              )}
             </button>
           </div>
         </div>
-        <motion.div
-          aria-hidden="true"
-          className="atelier-scroll-ribbon"
-          style={{ scaleX: ribbonScaleX }}
-        />
 
         <AnimatePresence>
           {megaOpen && (
@@ -464,11 +490,11 @@ const Navbar = () => {
             >
               <div className="atelier-mega-inner">
                 <div>
-                  <p className="label-caps mb-3">By Category</p>
+                  <p className="text-xs font-medium ink-muted mb-3">By Category</p>
                   <ul className="list-none m-0 p-0 grid gap-2.5 text-sm">
                     <li>
                       <Link to="/collections" className="hover:underline font-medium">
-                        ✨ All Fine Pieces
+                        All Fine Pieces
                       </Link>
                     </li>
                     {categories.slice(0, 6).map((cat) => (
@@ -485,7 +511,7 @@ const Navbar = () => {
                 </div>
 
                 <div>
-                  <p className="label-caps mb-3">Occasions &amp; Fitting</p>
+                  <p className="text-xs font-medium ink-muted mb-3">Occasions &amp; Fitting</p>
                   <ul className="list-none m-0 p-0 grid gap-2.5 text-sm">
                     {OCCASION_LINKS.map((item) => (
                       <li key={item.to}>
@@ -495,8 +521,8 @@ const Navbar = () => {
                       </li>
                     ))}
                     <li>
-                      <Link to="/lookbook" className="hover:underline">
-                        💎 3D Lookbook Study
+                      <Link to="/lookbook" className="hover:underline font-medium">
+                        3D Lookbook Study
                       </Link>
                     </li>
                   </ul>
@@ -511,7 +537,7 @@ const Navbar = () => {
                     className="w-[120px] h-[148px] object-cover"
                   />
                   <div>
-                    <span className="label-caps block mb-1">✨ Bridal Suites</span>
+                    <span className="text-xs font-medium ink-brass block mb-1">Bridal Suites</span>
                     <p className="font-display text-2xl leading-tight mb-1">
                       Nizam Heritage Suites
                     </p>
@@ -542,8 +568,7 @@ const Navbar = () => {
                 onClick={() => setMobileOpen(false)}
                 className="atelier-wordmark atelier-wordmark--on-green"
               >
-                <span>AURENZA</span>
-                <span aria-hidden="true" className="text-base">✨</span>
+                AURENZA
               </Link>
               <button
                 type="button"
@@ -551,7 +576,8 @@ const Navbar = () => {
                 className="atelier-mobile-close"
                 aria-label="Close navigation menu"
               >
-                ✕ Close
+                <X size={16} strokeWidth={1.5} aria-hidden="true" />
+                <span>Close</span>
               </button>
             </div>
 
@@ -561,16 +587,16 @@ const Navbar = () => {
               onClick={() => setMobileCollectionsOpen((v) => !v)}
               aria-expanded={mobileCollectionsOpen}
             >
-              <span>💍 Collections</span>
-              <span className="text-xs uppercase tracking-widest text-[var(--champagne)]">
+              <span>Collections</span>
+              <span className="text-xs font-sans text-[var(--color-accent-on-dark)]">
                 {mobileCollectionsOpen ? 'Hide' : 'Open'}
               </span>
             </button>
 
             {mobileCollectionsOpen && (
               <div className="atelier-mobile-sub space-y-1.5">
-                <Link to="/collections" className="block py-2 text-sm text-[var(--champagne)]">
-                  ✨ All Fine Pieces
+                <Link to="/collections" className="block py-2 text-sm text-[var(--color-accent-on-dark)]">
+                  All Fine Pieces
                 </Link>
                 {categories.slice(0, 6).map((cat) => (
                   <Link
@@ -585,53 +611,53 @@ const Navbar = () => {
             )}
 
             <Link to="/combos" className="atelier-mobile-link">
-              <span>✨ Bridal Suites</span>
-              <span className="text-[var(--champagne)]">→</span>
+              <span>Bridal Suites</span>
+              <ArrowRight size={18} strokeWidth={1.5} className="text-[var(--color-accent-on-dark)]" aria-hidden="true" />
             </Link>
             <Link to="/build-your-bundle" className="atelier-mobile-link">
-              <span>🎁 Custom Gift Box</span>
-              <span className="text-[var(--champagne)]">→</span>
+              <span>Custom Gift Box</span>
+              <ArrowRight size={18} strokeWidth={1.5} className="text-[var(--color-accent-on-dark)]" aria-hidden="true" />
             </Link>
             <Link to="/try-on" className="atelier-mobile-link">
-              <span>💎 Virtual Try-On</span>
-              <span className="text-[var(--champagne)]">→</span>
+              <span>Virtual Try-On</span>
+              <ArrowRight size={18} strokeWidth={1.5} className="text-[var(--color-accent-on-dark)]" aria-hidden="true" />
             </Link>
             <Link to="/lookbook" className="atelier-mobile-link">
-              <span>🪞 3D Lookbook</span>
-              <span className="text-[var(--champagne)]">→</span>
+              <span>3D Lookbook</span>
+              <ArrowRight size={18} strokeWidth={1.5} className="text-[var(--color-accent-on-dark)]" aria-hidden="true" />
             </Link>
             <Link to="/wishlist" className="atelier-mobile-link">
-              <span>❤️ Saved Wishlist {wishlistIds.length > 0 ? `(${wishlistIds.length})` : ''}</span>
-              <span className="text-[var(--champagne)]">→</span>
+              <span>Saved Wishlist {wishlistIds.length > 0 ? `(${wishlistIds.length})` : ''}</span>
+              <ArrowRight size={18} strokeWidth={1.5} className="text-[var(--color-accent-on-dark)]" aria-hidden="true" />
             </Link>
             <Link to="/track-order" className="atelier-mobile-link">
-              <span>📦 Track Order</span>
-              <span className="text-[var(--champagne)]">→</span>
+              <span>Track Order</span>
+              <ArrowRight size={18} strokeWidth={1.5} className="text-[var(--color-accent-on-dark)]" aria-hidden="true" />
             </Link>
 
             {user ? (
               <>
                 <Link to="/account" className="atelier-mobile-link">
-                  <span>👤 My Account</span>
-                  <span className="text-[var(--champagne)]">→</span>
+                  <span>My Account</span>
+                  <ArrowRight size={18} strokeWidth={1.5} className="text-[var(--color-accent-on-dark)]" aria-hidden="true" />
                 </Link>
                 <button
                   type="button"
                   className="atelier-mobile-link w-full text-left bg-transparent border-x-0 border-t-0"
                   onClick={logout}
                 >
-                  <span>🚪 Sign out</span>
+                  <span>Sign out</span>
                 </button>
               </>
             ) : (
               <Link to="/login" className="atelier-mobile-link">
-                <span>🔒 Sign in / Register</span>
-                <span className="text-[var(--champagne)]">→</span>
+                <span>Sign in / Register</span>
+                <ArrowRight size={18} strokeWidth={1.5} className="text-[var(--color-accent-on-dark)]" aria-hidden="true" />
               </Link>
             )}
 
-            <div className="pt-8 mt-auto flex flex-wrap items-center justify-between gap-3 text-xs uppercase tracking-[0.18em] text-[var(--champagne)]">
-              <span>✨ Lahore Atelier</span>
+            <div className="pt-8 mt-auto flex flex-wrap items-center justify-between gap-3 text-xs text-[var(--color-accent-on-dark)]">
+              <span>Lahore Atelier</span>
               <span>PKR (Rs.) Only</span>
             </div>
           </motion.nav>
@@ -645,7 +671,12 @@ const Navbar = () => {
             onClick={() => navigate('/wishlist')}
             className="atelier-mobile-dock-btn"
           >
-            <span aria-hidden="true">{wishlistIds.length > 0 ? '❤️' : '🤍'}</span>
+            <Heart
+              size={16}
+              strokeWidth={1.5}
+              fill={wishlistIds.length > 0 ? 'currentColor' : 'none'}
+              aria-hidden="true"
+            />
             <span>Saved {wishlistIds.length > 0 ? `(${wishlistIds.length})` : ''}</span>
           </button>
           <button
@@ -653,7 +684,7 @@ const Navbar = () => {
             onClick={openDrawer}
             className="atelier-mobile-dock-btn"
           >
-            <span aria-hidden="true">🛍️</span>
+            <ShoppingBag size={16} strokeWidth={1.5} aria-hidden="true" />
             <span>Bag ({cartCount})</span>
           </button>
         </div>

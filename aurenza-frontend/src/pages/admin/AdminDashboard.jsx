@@ -2,6 +2,25 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
+  AlertTriangle,
+  ArrowDownRight,
+  ArrowRight,
+  ArrowUpRight,
+  Banknote,
+  BarChart3,
+  ClipboardList,
+  Download,
+  Mail,
+  Package,
+  Plus,
+  RefreshCw,
+  Settings,
+  ShoppingCart,
+  Tag,
+  TrendingUp,
+  Users,
+} from 'lucide-react';
+import {
   Area,
   AreaChart,
   Bar,
@@ -18,7 +37,15 @@ import {
 import api from '../../api/axios';
 import { buildAdminDashboardModel } from '../../utils/adminAnalytics';
 
-const CHART_COLORS = ['#0F3D33', '#C98B7B', '#E8D5B0', '#231B17', '#6B2A2E'];
+const CHART_COLORS = ['#0F3D33', '#C4A259', '#4A4945', '#181816', '#8C2D2D'];
+
+const KPI_ICONS = {
+  revenue: Banknote,
+  orders: Package,
+  customers: Users,
+  conversion: ShoppingCart,
+  aov: TrendingUp,
+};
 
 const STATUS_BADGE = {
   pending: 'catalogue-badge-brass',
@@ -79,7 +106,7 @@ const ChartHeader = ({ title, subtitle, isSample, rightSlot }) => (
         <h2 className="font-display text-xl">{title}</h2>
         {isSample && (
           <span
-            className="text-[10px] uppercase tracking-[0.14em] px-2.5 py-0.5 rounded-full border border-[var(--rose-gold)] text-[var(--rose-gold)]"
+            className="text-xs font-medium px-2.5 py-0.5 rounded-[var(--radius)] border border-[var(--color-accent)] text-[var(--color-accent-text)] bg-[var(--color-surface-subtle)]"
             title="Live database records are empty for this series; showing sample figures"
           >
             Sample
@@ -294,8 +321,9 @@ const AdminDashboard = () => {
     return (
       <div role="alert" className="catalogue-alert-error">
         <p className="font-medium">{error}</p>
-        <button type="button" className="btn-outline mt-4" onClick={loadAll}>
-          ↻ Retry Dashboard
+        <button type="button" className="btn-secondary mt-4" onClick={loadAll}>
+          <RefreshCw size={15} strokeWidth={1.5} aria-hidden="true" />
+          <span>Retry Dashboard</span>
         </button>
       </div>
     );
@@ -306,64 +334,81 @@ const AdminDashboard = () => {
       {/* Header & Quick Actions */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="label-caps">📊 AURENZA Operations &amp; Analytics</p>
+          <p className="text-xs font-medium ink-muted inline-flex items-center gap-1.5">
+            <BarChart3 size={14} strokeWidth={1.5} aria-hidden="true" />
+            <span>AURENZA Operations &amp; Analytics</span>
+          </p>
           <h1 className="text-3xl font-display mt-1">Dashboard</h1>
         </div>
         <div className="flex flex-wrap gap-2.5">
           <Link to="/admin/products?new=1" className="btn-primary py-2 px-4 min-h-[40px]">
-            ✨ + Add Product
+            <Plus size={15} strokeWidth={1.5} aria-hidden="true" />
+            <span>Add Product</span>
           </Link>
-          <Link to="/admin/operations?tab=settings" className="btn-outline py-2 px-4 min-h-[40px]">
-            ⚙️ Studio Controls
+          <Link to="/admin/operations?tab=settings" className="btn-secondary py-2 px-4 min-h-[40px]">
+            <Settings size={15} strokeWidth={1.5} aria-hidden="true" />
+            <span>Studio Controls</span>
           </Link>
-          <Link to="/admin/operations?tab=emails" className="btn-outline py-2 px-4 min-h-[40px]">
-            ✉️ Email Outbox
+          <Link to="/admin/operations?tab=emails" className="btn-secondary py-2 px-4 min-h-[40px]">
+            <Mail size={15} strokeWidth={1.5} aria-hidden="true" />
+            <span>Email Outbox</span>
           </Link>
-          <Link to="/admin/operations?tab=coupons" className="btn-outline py-2 px-4 min-h-[40px]">
-            🏷️ Create Coupon
+          <Link to="/admin/operations?tab=coupons" className="btn-secondary py-2 px-4 min-h-[40px]">
+            <Tag size={15} strokeWidth={1.5} aria-hidden="true" />
+            <span>Create Coupon</span>
           </Link>
-          <button type="button" onClick={handleExportCSV} className="btn-outline py-2 px-4 min-h-[40px]">
-            📥 Export Orders CSV
+          <button type="button" onClick={handleExportCSV} className="btn-secondary py-2 px-4 min-h-[40px]">
+            <Download size={15} strokeWidth={1.5} aria-hidden="true" />
+            <span>Export Orders CSV</span>
           </button>
-          <button type="button" onClick={handleExportInventoryCSV} className="btn-outline py-2 px-4 min-h-[40px]">
-            📋 Export Inventory
+          <button type="button" onClick={handleExportInventoryCSV} className="btn-secondary py-2 px-4 min-h-[40px]">
+            <ClipboardList size={15} strokeWidth={1.5} aria-hidden="true" />
+            <span>Export Inventory</span>
           </button>
-          <button type="button" onClick={loadAll} className="btn-outline py-2 px-4 min-h-[40px]">
-            ↻ Refresh
+          <button type="button" onClick={loadAll} className="btn-secondary py-2 px-4 min-h-[40px]">
+            <RefreshCw size={15} strokeWidth={1.5} aria-hidden="true" />
+            <span>Refresh</span>
           </button>
         </div>
       </div>
 
       {/* 5 Animated KPI Stat Cards */}
       <section aria-label="Key store metrics" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
-        {model.kpis.map((kpi) => (
-          <div key={kpi.id} className="paper-box p-5 flex flex-col justify-between">
-            <div className="flex items-start justify-between gap-2">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span className="emoji-circle" aria-hidden="true">
-                  {kpi.emoji}
-                </span>
-                <p className="label-caps truncate">{kpi.label}</p>
-              </div>
-              <span className={`text-xs font-semibold shrink-0 ${kpi.trendUp ? 'admin-accent-text' : 'ink-oxblood'}`}>
-                {kpi.trendUp ? '↗' : '↘'} {kpi.trend}
-              </span>
-            </div>
-            <div className="mt-3">
-              <p className="text-2xl font-display font-semibold">
-                <AnimatedCounter value={kpi.value} format={kpi.format} />
-              </p>
-              <div className="flex items-center justify-between gap-2 mt-1">
-                <p className="text-xs ink-muted">{kpi.note}</p>
-                {kpi.isSample && (
-                  <span className="text-[9.5px] uppercase tracking-[0.12em] text-[var(--rose-gold)]">
-                    Sample
+        {model.kpis.map((kpi) => {
+          const KpiIcon = KPI_ICONS[kpi.icon] || Banknote;
+          return (
+            <div key={kpi.id} className="paper-box p-5 flex flex-col justify-between">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span
+                    className="w-9 h-9 rounded-[var(--radius)] bg-[var(--color-surface-subtle)] border border-[var(--color-border)] flex items-center justify-center text-[var(--color-primary)] shrink-0"
+                    aria-hidden="true"
+                  >
+                    <KpiIcon size={17} strokeWidth={1.5} />
                   </span>
-                )}
+                  <p className="text-xs font-medium ink-muted truncate">{kpi.label}</p>
+                </div>
+                <span className={`text-xs font-semibold shrink-0 inline-flex items-center gap-0.5 ${kpi.trendUp ? 'admin-accent-text' : 'ink-oxblood'}`}>
+                  {kpi.trendUp ? <ArrowUpRight size={13} strokeWidth={1.5} aria-hidden="true" /> : <ArrowDownRight size={13} strokeWidth={1.5} aria-hidden="true" />}
+                  <span>{kpi.trend}</span>
+                </span>
+              </div>
+              <div className="mt-3">
+                <p className="text-2xl font-display font-semibold">
+                  <AnimatedCounter value={kpi.value} format={kpi.format} />
+                </p>
+                <div className="flex items-center justify-between gap-2 mt-1">
+                  <p className="text-xs ink-muted">{kpi.note}</p>
+                  {kpi.isSample && (
+                    <span className="text-[11px] font-medium text-[var(--color-accent-text)]">
+                      Sample
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </section>
 
       {/* Row 1 of Recharts: Revenue Line + Orders Bar */}
@@ -398,12 +443,12 @@ const AdminDashboard = () => {
                     <stop offset="95%" stopColor="#0F3D33" stopOpacity={0.02} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(201,139,123,0.22)" />
-                <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#C98B7B' }} />
-                <YAxis tick={{ fontSize: 11, fill: '#C98B7B' }} width={58} />
+                <CartesianGrid strokeDasharray="3 3" stroke="rgba(24,24,22,0.08)" />
+                <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#63615B' }} />
+                <YAxis tick={{ fontSize: 11, fill: '#63615B' }} width={58} />
                 <Tooltip
                   formatter={(v) => [`Rs. ${Number(v).toLocaleString('en-PK')}`, 'Revenue']}
-                  contentStyle={{ borderRadius: '10px', border: '1px solid #E8D5B0', background: '#FBF7F2', color: '#231B17' }}
+                  contentStyle={{ borderRadius: '12px', border: '1px solid #E4E0D6', background: '#FFFFFF', color: '#181816' }}
                 />
                 <Area type="monotone" dataKey="revenue" stroke="#0F3D33" strokeWidth={2.5} fill="url(#azRevGrad)" />
               </AreaChart>
@@ -420,14 +465,14 @@ const AdminDashboard = () => {
           <div className="h-[260px] w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={model.timeSeries} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(201,139,123,0.22)" />
-                <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#C98B7B' }} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#C98B7B' }} />
+                <CartesianGrid strokeDasharray="3 3" stroke="rgba(24,24,22,0.08)" />
+                <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#63615B' }} />
+                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#63615B' }} />
                 <Tooltip
                   formatter={(v) => [`${v} orders`, 'Parcels']}
-                  contentStyle={{ borderRadius: '10px', border: '1px solid #E8D5B0', background: '#FBF7F2', color: '#231B17' }}
+                  contentStyle={{ borderRadius: '12px', border: '1px solid #E4E0D6', background: '#FFFFFF', color: '#181816' }}
                 />
-                <Bar dataKey="orders" fill="#C98B7B" radius={[6, 6, 0, 0]} />
+                <Bar dataKey="orders" fill="#C4A259" radius={[6, 6, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -461,7 +506,7 @@ const AdminDashboard = () => {
                 </Pie>
                 <Tooltip
                   formatter={(v) => [`Rs. ${Number(v).toLocaleString('en-PK')}`, 'Revenue']}
-                  contentStyle={{ borderRadius: '10px', border: '1px solid #E8D5B0', background: '#FBF7F2', color: '#231B17' }}
+                  contentStyle={{ borderRadius: '12px', border: '1px solid #E4E0D6', background: '#FFFFFF', color: '#181816' }}
                 />
               </PieChart>
             </ResponsiveContainer>
@@ -470,7 +515,7 @@ const AdminDashboard = () => {
             {model.categorySales.map((cat, idx) => (
               <span key={cat.name} className="inline-flex items-center gap-1.5 text-xs ink-soft">
                 <span
-                  className="w-2.5 h-2.5 rounded-full inline-block"
+                  className="w-2.5 h-2.5 rounded-[var(--radius)] inline-block"
                   style={{ backgroundColor: CHART_COLORS[idx % CHART_COLORS.length] }}
                 />
                 {cat.name}
@@ -492,12 +537,12 @@ const AdminDashboard = () => {
                 layout="vertical"
                 margin={{ top: 4, right: 16, left: 6, bottom: 4 }}
               >
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(201,139,123,0.2)" />
-                <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11, fill: '#C98B7B' }} />
-                <YAxis type="category" dataKey="name" width={118} tick={{ fontSize: 11, fill: '#C98B7B' }} />
+                <CartesianGrid strokeDasharray="3 3" stroke="rgba(24,24,22,0.08)" />
+                <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11, fill: '#63615B' }} />
+                <YAxis type="category" dataKey="name" width={118} tick={{ fontSize: 11, fill: '#63615B' }} />
                 <Tooltip
                   formatter={(v) => [`${v} units`, 'Sold']}
-                  contentStyle={{ borderRadius: '10px', border: '1px solid #E8D5B0', background: '#FBF7F2', color: '#231B17' }}
+                  contentStyle={{ borderRadius: '12px', border: '1px solid #E4E0D6', background: '#FFFFFF', color: '#181816' }}
                 />
                 <Bar dataKey="units" fill="#0F3D33" radius={[0, 6, 6, 0]} />
               </BarChart>
@@ -514,12 +559,12 @@ const AdminDashboard = () => {
           <div className="h-[250px] w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={model.statusSeries} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(201,139,123,0.22)" />
-                <XAxis dataKey="status" tick={{ fontSize: 10.5, fill: '#C98B7B' }} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#C98B7B' }} />
+                <CartesianGrid strokeDasharray="3 3" stroke="rgba(24,24,22,0.08)" />
+                <XAxis dataKey="status" tick={{ fontSize: 10.5, fill: '#63615B' }} />
+                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#63615B' }} />
                 <Tooltip
                   formatter={(v) => [`${v} orders`, 'Count']}
-                  contentStyle={{ borderRadius: '10px', border: '1px solid #E8D5B0', background: '#FBF7F2', color: '#231B17' }}
+                  contentStyle={{ borderRadius: '12px', border: '1px solid #E4E0D6', background: '#FFFFFF', color: '#181816' }}
                 />
                 <Bar dataKey="count" radius={[6, 6, 0, 0]}>
                   {model.statusSeries.map((entry, idx) => (
@@ -532,13 +577,17 @@ const AdminDashboard = () => {
         </section>
       </div>
 
-      {/* Low Stock ⚠️ & Out-of-Stock Lists */}
+      {/* Low Stock & Out-of-Stock Lists */}
       <div className="grid md:grid-cols-2 gap-6">
         <section className="paper-box p-6">
           <div className="flex items-center justify-between gap-2 mb-4">
-            <h2 className="font-display text-xl">⚠️ Low Stock Alerts (≤ 5)</h2>
-            <Link to="/admin/inventory" className="text-xs underline text-[var(--rose-gold)]">
-              Adjust stock →
+            <h2 className="font-display text-xl inline-flex items-center gap-2">
+              <AlertTriangle size={18} strokeWidth={1.5} className="text-[var(--color-accent-text)]" aria-hidden="true" />
+              <span>Low Stock Alerts (≤ 5)</span>
+            </h2>
+            <Link to="/admin/inventory" className="text-xs underline text-[var(--color-primary)] inline-flex items-center gap-1">
+              <span>Adjust stock</span>
+              <ArrowRight size={13} strokeWidth={1.5} aria-hidden="true" />
             </Link>
           </div>
           {model.lowStockList.length === 0 ? (
@@ -560,9 +609,13 @@ const AdminDashboard = () => {
 
         <section className="paper-box p-6">
           <div className="flex items-center justify-between gap-2 mb-4">
-            <h2 className="font-display text-xl">📦 Out-of-Stock Pieces</h2>
-            <Link to="/admin/products" className="text-xs underline text-[var(--rose-gold)]">
-              Manage catalogue →
+            <h2 className="font-display text-xl inline-flex items-center gap-2">
+              <Package size={18} strokeWidth={1.5} className="text-[var(--color-danger)]" aria-hidden="true" />
+              <span>Out-of-Stock Pieces</span>
+            </h2>
+            <Link to="/admin/products" className="text-xs underline text-[var(--color-primary)] inline-flex items-center gap-1">
+              <span>Manage catalogue</span>
+              <ArrowRight size={13} strokeWidth={1.5} aria-hidden="true" />
             </Link>
           </div>
           {model.outOfStockList.length === 0 ? (
@@ -587,7 +640,10 @@ const AdminDashboard = () => {
       <section className="paper-box p-6">
         <div className="flex flex-wrap items-center justify-between gap-4 mb-5">
           <div>
-            <h2 className="font-display text-2xl">📦 Recent Orders</h2>
+            <h2 className="font-display text-2xl inline-flex items-center gap-2">
+              <Package size={20} strokeWidth={1.5} className="text-[var(--color-primary)]" aria-hidden="true" />
+              <span>Recent Orders</span>
+            </h2>
             <p className="text-xs ink-muted mt-0.5">
               Click any order row to inspect parcel details or jump to fulfillment.
             </p>
@@ -666,7 +722,7 @@ const AdminDashboard = () => {
                         {o.orderStatus}
                       </span>
                     </td>
-                    <td className="text-right font-semibold text-[var(--rose-gold)]">
+                    <td className="text-right font-semibold text-[var(--color-accent-text)]">
                       Rs. {Number(o.totalPrice || 0).toLocaleString('en-PK')}
                     </td>
                     <td className="text-right">
@@ -676,9 +732,10 @@ const AdminDashboard = () => {
                           e.stopPropagation();
                           openOrderDrawer(o);
                         }}
-                        className="btn-outline px-3 py-1 min-h-[32px]"
+                        className="btn-secondary px-3 py-1 min-h-[32px]"
                       >
-                        View →
+                        <span>View</span>
+                        <ArrowRight size={13} strokeWidth={1.5} aria-hidden="true" />
                       </button>
                     </td>
                   </tr>
@@ -698,7 +755,7 @@ const AdminDashboard = () => {
                 type="button"
                 disabled={orderPage <= 1}
                 onClick={() => setOrderPage((p) => Math.max(1, p - 1))}
-                className="btn-outline px-3 py-1 min-h-[32px]"
+                className="btn-secondary px-3 py-1 min-h-[32px]"
               >
                 Prev
               </button>
@@ -706,7 +763,7 @@ const AdminDashboard = () => {
                 type="button"
                 disabled={orderPage >= totalPages}
                 onClick={() => setOrderPage((p) => Math.min(totalPages, p + 1))}
-                className="btn-outline px-3 py-1 min-h-[32px]"
+                className="btn-secondary px-3 py-1 min-h-[32px]"
               >
                 Next
               </button>
@@ -729,13 +786,13 @@ const AdminDashboard = () => {
           <div className="bag-drawer p-6 overflow-y-auto">
             <div className="flex items-center justify-between pb-4 mb-5 border-b hairline-rule">
               <div>
-                <p className="label-caps">Parcel Inspection</p>
+                <p className="text-xs font-medium ink-muted">Parcel Inspection</p>
                 <h2 className="font-display text-2xl mt-0.5">{drawerOrder.orderNumber}</h2>
               </div>
               <button
                 type="button"
                 onClick={() => setDrawerOrder(null)}
-                className="btn-outline px-3 py-1.5 min-h-[36px]"
+                className="btn-secondary px-3 py-1.5 min-h-[36px]"
               >
                 Close
               </button>
@@ -743,7 +800,7 @@ const AdminDashboard = () => {
 
             <div className="space-y-4 text-sm">
               <div className="paper-box p-4 space-y-1">
-                <p className="label-caps mb-1">Collector</p>
+                <p className="text-xs font-medium ink-muted mb-1">Collector</p>
                 <p className="font-medium">
                   {drawerOrder.user?.name || drawerOrder.guestInfo?.name || 'Guest'}
                 </p>
@@ -759,19 +816,19 @@ const AdminDashboard = () => {
 
               <div className="paper-box p-4 space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="label-caps">Status</span>
+                  <span className="text-xs font-medium ink-muted">Status</span>
                   <span className={STATUS_BADGE[drawerOrder.orderStatus] || 'catalogue-badge-ink'}>
                     {drawerOrder.orderStatus}
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="label-caps">Payment</span>
+                  <span className="text-xs font-medium ink-muted">Payment</span>
                   <span className="capitalize">
                     {String(drawerOrder.paymentMethod || 'cod').replace('_', ' ')} ({drawerOrder.paymentStatus || 'pending'})
                   </span>
                 </div>
                 <div className="flex items-center justify-between pt-2 border-t hairline-rule">
-                  <span className="label-caps">Total (PKR)</span>
+                  <span className="text-xs font-medium ink-muted">Total (PKR)</span>
                   <span className="font-display text-xl admin-accent-text">
                     Rs. {Number(drawerOrder.totalPrice || 0).toLocaleString('en-PK')}
                   </span>
@@ -780,7 +837,7 @@ const AdminDashboard = () => {
 
               {Array.isArray(drawerOrder.items) && drawerOrder.items.length > 0 && (
                 <div className="paper-box p-4">
-                  <p className="label-caps mb-2">Pieces in Parcel</p>
+                  <p className="text-xs font-medium ink-muted mb-2">Pieces in Parcel</p>
                   <ul className="space-y-2">
                     {drawerOrder.items.map((it, idx) => (
                       <li key={idx} className="flex justify-between gap-2 text-xs border-t hairline-rule pt-2 first:border-t-0 first:pt-0">
@@ -797,7 +854,7 @@ const AdminDashboard = () => {
               )}
 
               <form onSubmit={saveDrawerDispatch} className="paper-box p-4 space-y-3">
-                <p className="label-caps">Quick Dispatch Update</p>
+                <p className="text-xs font-medium ink-muted">Quick Dispatch Update</p>
                 <div className="space-y-2.5 text-xs">
                   <select
                     aria-label="Quick order status"
@@ -839,8 +896,9 @@ const AdminDashboard = () => {
                 </div>
               </form>
 
-              <Link to="/admin/orders" className="btn-outline w-full mt-2">
-                Open Full Orders Manager →
+              <Link to="/admin/orders" className="btn-secondary w-full mt-2">
+                <span>Open Full Orders Manager</span>
+                <ArrowRight size={14} strokeWidth={1.5} aria-hidden="true" />
               </Link>
             </div>
           </div>

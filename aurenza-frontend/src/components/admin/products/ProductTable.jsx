@@ -1,5 +1,16 @@
 import { useState, useMemo, useEffect } from 'react';
 import toast from 'react-hot-toast';
+import {
+  AlertTriangle,
+  Check,
+  Gem,
+  LayoutGrid,
+  Pencil,
+  Star,
+  Table,
+  Trash2,
+  Zap,
+} from 'lucide-react';
 import { toggleHeroItem } from '../../../api/hero';
 import { formatPKR } from '../../../utils/format';
 
@@ -99,7 +110,7 @@ export default function ProductTable({
     <div className="paper-box overflow-hidden">
       {/* Toolbar: Count + Grid/Table View Toggle */}
       <div className="px-5 py-3.5 border-b hairline-rule flex flex-wrap items-center justify-between gap-3">
-        <p className="text-xs uppercase tracking-[0.16em] ink-muted">
+        <p className="text-xs font-medium ink-muted">
           {meta.total || products.length} studio pieces listed (PKR)
         </p>
         <div className="flex items-center gap-2" role="group" aria-label="Product display mode">
@@ -107,17 +118,19 @@ export default function ProductTable({
             type="button"
             onClick={() => setViewMode('table')}
             aria-pressed={viewMode === 'table'}
-            className={`chip px-3 py-1 min-h-[34px] ${viewMode === 'table' ? 'is-selected' : ''}`}
+            className={`chip inline-flex items-center gap-1.5 px-3 py-1 min-h-[34px] ${viewMode === 'table' ? 'is-selected' : ''}`}
           >
-            📋 Table
+            <Table className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
+            <span>Table</span>
           </button>
           <button
             type="button"
             onClick={() => setViewMode('grid')}
             aria-pressed={viewMode === 'grid'}
-            className={`chip px-3 py-1 min-h-[34px] ${viewMode === 'grid' ? 'is-selected' : ''}`}
+            className={`chip inline-flex items-center gap-1.5 px-3 py-1 min-h-[34px] ${viewMode === 'grid' ? 'is-selected' : ''}`}
           >
-            🖼️ Grid
+            <LayoutGrid className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
+            <span>Grid</span>
           </button>
         </div>
       </div>
@@ -131,14 +144,15 @@ export default function ProductTable({
             <button
               type="button"
               onClick={() => handleBulkActiveToggle(true)}
-              className="btn-outline btn-compact"
+              className="btn-secondary btn-compact inline-flex items-center gap-1.5"
             >
-              ✓ Set Active
+              <Check className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
+              <span>Set Active</span>
             </button>
             <button
               type="button"
               onClick={() => handleBulkActiveToggle(false)}
-              className="btn-outline btn-compact"
+              className="btn-secondary btn-compact"
             >
               Set Inactive
             </button>
@@ -175,7 +189,7 @@ export default function ProductTable({
                 className="paper-box overflow-hidden flex flex-col justify-between p-3.5 gap-3"
               >
                 <div>
-                  <div className="relative aspect-[4/4.2] rounded-[var(--radius-sm)] overflow-hidden bg-[var(--blush)] mb-3">
+                  <div className="relative aspect-[4/4.2] rounded-[var(--radius)] overflow-hidden bg-[var(--color-surface-subtle)] mb-3">
                     {product.images?.[0] ? (
                       <img
                         src={product.images[0]}
@@ -187,7 +201,7 @@ export default function ProductTable({
                         No Image
                       </div>
                     )}
-                    <label className="absolute top-2.5 left-2.5 bg-[var(--ivory)] rounded p-1 border hairline-rule cursor-pointer flex items-center">
+                    <label className="absolute top-2.5 left-2.5 bg-[var(--color-bg)] rounded-[var(--radius)] p-1 border hairline-rule cursor-pointer flex items-center">
                       <input
                         type="checkbox"
                         checked={isSelected}
@@ -198,15 +212,22 @@ export default function ProductTable({
                     <button
                       type="button"
                       onClick={() => quickToggleHero(product)}
-                      className={`chip absolute top-2.5 right-2.5 px-2.5 py-0.5 min-h-[28px] text-[10px] ${
+                      className={`chip inline-flex items-center gap-1 absolute top-2.5 right-2.5 px-2.5 py-0.5 min-h-[28px] text-[11px] ${
                         inHero ? 'is-selected' : ''
                       }`}
                     >
-                      {inHero ? '⭐ In Hero' : 'Set Hero'}
+                      {inHero ? (
+                        <>
+                          <Star className="w-3 h-3 fill-current" strokeWidth={1.5} aria-hidden="true" />
+                          <span>In Hero</span>
+                        </>
+                      ) : (
+                        'Set Hero'
+                      )}
                     </button>
                   </div>
 
-                  <p className="text-[11px] uppercase tracking-[0.14em] text-[var(--rose-gold)] font-semibold">
+                  <p className="text-xs font-medium text-[var(--color-accent-text)]">
                     {product.category?.name || 'Uncategorized'}
                   </p>
                   <p className="font-display text-lg leading-snug mt-0.5 truncate" title={product.name}>
@@ -224,7 +245,10 @@ export default function ProductTable({
                     {isOutOfStock ? (
                       <span className="catalogue-badge-oxblood">Out ({product.stock})</span>
                     ) : isLowStock ? (
-                      <span className="catalogue-badge-brass">⚠️ {product.stock} left</span>
+                      <span className="catalogue-badge-brass inline-flex items-center gap-1">
+                        <AlertTriangle className="w-3 h-3" strokeWidth={1.5} aria-hidden="true" />
+                        <span>{product.stock} left</span>
+                      </span>
                     ) : (
                       <span className="catalogue-badge-green">Stock: {product.stock}</span>
                     )}
@@ -239,25 +263,28 @@ export default function ProductTable({
                     <button
                       type="button"
                       onClick={() => openQuickEdit(product)}
-                      className="btn-outline btn-compact flex-1"
+                      className="btn-secondary btn-compact flex-1 inline-flex items-center justify-center gap-1.5"
                     >
-                      ⚡ Quick Edit
+                      <Zap className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
+                      <span>Quick Edit</span>
                     </button>
                   )}
                   <button
                     type="button"
                     onClick={() => onEdit(product)}
-                    className="btn-outline btn-compact"
+                    className="btn-secondary btn-compact inline-flex items-center gap-1.5"
                   >
-                    ✏️ Edit
+                    <Pencil className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
+                    <span>Edit</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => onDeleteRequest(product)}
-                    className="btn-outline btn-compact ink-oxblood"
+                    className="btn-secondary btn-compact ink-oxblood inline-flex items-center gap-1.5"
                     aria-label={`Delete ${product.name}`}
                   >
-                    🗑️ Delete
+                    <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
+                    <span>Delete</span>
                   </button>
                 </div>
               </div>
@@ -343,8 +370,9 @@ export default function ProductTable({
                           Out ({product.stock})
                         </span>
                       ) : isLowStock ? (
-                        <span className="catalogue-badge-brass">
-                          ⚠️ Low ({product.stock})
+                        <span className="catalogue-badge-brass inline-flex items-center gap-1">
+                          <AlertTriangle className="w-3 h-3" strokeWidth={1.5} aria-hidden="true" />
+                          <span>Low ({product.stock})</span>
                         </span>
                       ) : (
                         <span className="catalogue-badge-green">
@@ -354,7 +382,10 @@ export default function ProductTable({
                     </td>
                     <td>
                       {product.tryOnType && product.tryOnType !== 'none' ? (
-                        <span className="catalogue-badge-ink">💎 {product.tryOnType}</span>
+                        <span className="catalogue-badge-ink inline-flex items-center gap-1">
+                          <Gem className="w-3 h-3" strokeWidth={1.5} aria-hidden="true" />
+                          <span>{product.tryOnType}</span>
+                        </span>
                       ) : (
                         <span className="text-xs ink-muted">—</span>
                       )}
@@ -369,12 +400,19 @@ export default function ProductTable({
                     <td>
                       <button
                         type="button"
-                        className={`chip px-3 py-1 min-h-[32px] ${inHero ? 'is-selected' : ''}`}
+                        className={`chip inline-flex items-center gap-1 px-3 py-1 min-h-[32px] ${inHero ? 'is-selected' : ''}`}
                         aria-pressed={inHero}
                         onClick={() => quickToggleHero(product)}
                         title={inHero ? 'Remove from hero' : 'Add to hero'}
                       >
-                        {inHero ? '⭐ In Hero' : 'Set Hero'}
+                        {inHero ? (
+                          <>
+                            <Star className="w-3 h-3 fill-current" strokeWidth={1.5} aria-hidden="true" />
+                            <span>In Hero</span>
+                          </>
+                        ) : (
+                          'Set Hero'
+                        )}
                       </button>
                     </td>
                     <td className="text-right">
@@ -383,24 +421,27 @@ export default function ProductTable({
                           <button
                             type="button"
                             onClick={() => openQuickEdit(product)}
-                            className="btn-outline btn-compact"
+                            className="btn-secondary btn-compact inline-flex items-center gap-1"
                           >
-                            ⚡ Quick
+                            <Zap className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
+                            <span>Quick</span>
                           </button>
                         )}
                         <button
                           type="button"
                           onClick={() => onEdit(product)}
-                          className="btn-outline btn-compact"
+                          className="btn-secondary btn-compact inline-flex items-center gap-1"
                         >
-                          ✏️ Edit
+                          <Pencil className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
+                          <span>Edit</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => onDeleteRequest(product)}
-                          className="text-xs uppercase tracking-[0.12em] ink-oxblood underline px-2 py-1"
+                          className="text-xs font-medium ink-oxblood underline px-2 py-1 inline-flex items-center gap-1"
                         >
-                          🗑️ Delete
+                          <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
+                          <span>Delete</span>
                         </button>
                       </div>
                     </td>
@@ -423,7 +464,7 @@ export default function ProductTable({
               type="button"
               onClick={() => onPageChange(meta.page - 1)}
               disabled={meta.page <= 1}
-              className="btn-outline btn-compact"
+              className="btn-secondary btn-compact"
             >
               Prev
             </button>
@@ -434,7 +475,7 @@ export default function ProductTable({
               type="button"
               onClick={() => onPageChange(meta.page + 1)}
               disabled={meta.page >= meta.pages}
-              className="btn-outline btn-compact"
+              className="btn-secondary btn-compact"
             >
               Next
             </button>
@@ -456,13 +497,13 @@ export default function ProductTable({
           <form onSubmit={submitQuickEdit} className="admin-modal max-w-md p-6 space-y-4">
             <div className="flex items-center justify-between border-b hairline-rule pb-3">
               <div>
-                <p className="label-caps">Quick Edit (PKR)</p>
+                <p className="text-xs font-medium ink-muted">Quick Edit (PKR)</p>
                 <h2 className="font-display text-2xl">{quickTarget.name}</h2>
               </div>
               <button
                 type="button"
                 onClick={() => setQuickTarget(null)}
-                className="btn-outline btn-compact"
+                className="btn-secondary btn-compact"
               >
                 Close
               </button>
@@ -470,7 +511,7 @@ export default function ProductTable({
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label htmlFor="qe-price" className="block label-caps mb-1.5">
+                <label htmlFor="qe-price" className="block text-xs font-medium ink-soft mb-1.5">
                   Price (Rs.) *
                 </label>
                 <input
@@ -484,7 +525,7 @@ export default function ProductTable({
                 />
               </div>
               <div>
-                <label htmlFor="qe-compare" className="block label-caps mb-1.5">
+                <label htmlFor="qe-compare" className="block text-xs font-medium ink-soft mb-1.5">
                   Compare-At (Rs.)
                 </label>
                 <input
@@ -499,7 +540,7 @@ export default function ProductTable({
             </div>
 
             <div>
-              <label htmlFor="qe-stock" className="block label-caps mb-1.5">
+              <label htmlFor="qe-stock" className="block text-xs font-medium ink-soft mb-1.5">
                 Stock Quantity *
               </label>
               <input
@@ -523,11 +564,18 @@ export default function ProductTable({
             </label>
 
             <div className="flex justify-end gap-3 pt-2">
-              <button type="button" onClick={() => setQuickTarget(null)} className="btn-outline">
+              <button type="button" onClick={() => setQuickTarget(null)} className="btn-secondary">
                 Cancel
               </button>
-              <button type="submit" disabled={quickSaving} className="btn-primary">
-                {quickSaving ? 'Saving…' : '✓ Save Changes'}
+              <button type="submit" disabled={quickSaving} className="btn-primary inline-flex items-center gap-1.5">
+                {quickSaving ? (
+                  'Saving…'
+                ) : (
+                  <>
+                    <Check className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
+                    <span>Save Changes</span>
+                  </>
+                )}
               </button>
             </div>
           </form>

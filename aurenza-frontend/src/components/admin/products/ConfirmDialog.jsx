@@ -17,7 +17,7 @@ export default function ConfirmDialog({
         </h3>
         <p className="text-sm ink-muted mb-6">{message}</p>
         <div className="flex justify-end gap-3">
-          <button type="button" onClick={onCancel} className="btn-outline">
+          <button type="button" onClick={onCancel} className="btn-secondary">
             Cancel
           </button>
           <button

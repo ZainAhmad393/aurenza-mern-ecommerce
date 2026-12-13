@@ -1,4 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
+import {
+  Check,
+  Clock,
+  Gift,
+  Lock,
+  Mail,
+  MessageCircle,
+  Package,
+  Printer,
+  RefreshCw,
+  Truck,
+  X,
+} from 'lucide-react';
 import api from '../../api/axios';
 import toast from 'react-hot-toast';
 import ConfirmDialog from '../../components/admin/products/ConfirmDialog';
@@ -197,13 +210,17 @@ export default function AdminOrders() {
     <div>
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4 no-print">
         <div>
-          <h1 className="text-3xl font-display">📦 Orders</h1>
+          <h1 className="text-3xl font-display inline-flex items-center gap-2.5">
+            <Package size={24} strokeWidth={1.5} className="text-[var(--color-primary)]" aria-hidden="true" />
+            <span>Orders</span>
+          </h1>
           <p className="mt-1 text-sm ink-muted">
             Inspect parcels, record courier waybills, and print workshop packing slips.
           </p>
         </div>
-        <button type="button" onClick={load} className="btn-outline">
-          ↻ Refresh
+        <button type="button" onClick={load} className="btn-secondary">
+          <RefreshCw size={15} strokeWidth={1.5} aria-hidden="true" />
+          <span>Refresh</span>
         </button>
       </div>
 
@@ -269,21 +286,41 @@ export default function AdminOrders() {
                 <p className="font-display text-xl">{o.orderNumber}</p>
                 {o.isGuestOrder && <span className="catalogue-badge-green">Guest</span>}
                 {o.orderStatus === 'pending' && (
-                  <span className="catalogue-badge-brass">⏳ Awaiting Confirmation</span>
+                  <span className="catalogue-badge-brass">
+                    <Clock size={12} strokeWidth={1.5} aria-hidden="true" />
+                    <span>Awaiting Confirmation</span>
+                  </span>
                 )}
                 {o.orderStatus !== 'pending' && o.confirmationChannel && o.confirmationChannel !== 'none' && (
                   <span className="catalogue-badge-green">
-                    {o.confirmationChannel === 'whatsapp'
-                      ? '💬 WhatsApp Confirmed'
-                      : o.confirmationChannel === 'email_button'
-                        ? '✉️ Email Confirmed'
-                        : o.confirmationChannel === 'customer_account'
-                          ? '✓ Account Confirmed'
-                          : '✓ Studio Confirmed'}
+                    {o.confirmationChannel === 'whatsapp' ? (
+                      <>
+                        <MessageCircle size={12} strokeWidth={1.5} aria-hidden="true" />
+                        <span>WhatsApp Confirmed</span>
+                      </>
+                    ) : o.confirmationChannel === 'email_button' ? (
+                      <>
+                        <Mail size={12} strokeWidth={1.5} aria-hidden="true" />
+                        <span>Email Confirmed</span>
+                      </>
+                    ) : o.confirmationChannel === 'customer_account' ? (
+                      <>
+                        <Check size={12} strokeWidth={1.5} aria-hidden="true" />
+                        <span>Account Confirmed</span>
+                      </>
+                    ) : (
+                      <>
+                        <Check size={12} strokeWidth={1.5} aria-hidden="true" />
+                        <span>Studio Confirmed</span>
+                      </>
+                    )}
                   </span>
                 )}
                 {o.giftPackaging === 'cedar_box' && (
-                  <span className="catalogue-badge-brass">🎁 Cedar Box</span>
+                  <span className="catalogue-badge-brass">
+                    <Gift size={12} strokeWidth={1.5} aria-hidden="true" />
+                    <span>Cedar Box</span>
+                  </span>
                 )}
               </div>
               <p className="text-sm ink-soft mt-0.5">
@@ -319,14 +356,16 @@ export default function AdminOrders() {
                     onClick={() => handleStatusChange(o, 'confirmed', 'admin_manual')}
                     className="btn-primary px-3 py-1.5 min-h-[36px] text-xs"
                   >
-                    ✓ Confirm Order
+                    <Check size={13} strokeWidth={1.5} aria-hidden="true" />
+                    <span>Confirm Order</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => handleStatusChange(o, 'confirmed', 'whatsapp')}
-                    className="btn-outline px-3 py-1.5 min-h-[36px] text-xs"
+                    className="btn-secondary px-3 py-1.5 min-h-[36px] text-xs"
                   >
-                    💬 Mark WhatsApp Confirmed
+                    <MessageCircle size={13} strokeWidth={1.5} aria-hidden="true" />
+                    <span>Mark WhatsApp Confirmed</span>
                   </button>
                 </>
               )}
@@ -335,17 +374,19 @@ export default function AdminOrders() {
                   href={getCustomerWhatsappUrl(o)}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="btn-outline px-3 py-1.5 min-h-[36px] text-xs"
+                  className="btn-secondary px-3 py-1.5 min-h-[36px] text-xs"
                 >
-                  💬 Ask on WhatsApp
+                  <MessageCircle size={13} strokeWidth={1.5} aria-hidden="true" />
+                  <span>Ask on WhatsApp</span>
                 </a>
               )}
               <button
                 type="button"
                 onClick={() => openInspect(o)}
-                className="btn-outline px-3 py-1.5 min-h-[36px]"
+                className="btn-secondary px-3 py-1.5 min-h-[36px]"
               >
-                🚚 Inspect &amp; dispatch
+                <Truck size={14} strokeWidth={1.5} aria-hidden="true" />
+                <span>Inspect &amp; dispatch</span>
               </button>
               {o.paymentStatus === 'paid' && (
                 <button
@@ -355,7 +396,7 @@ export default function AdminOrders() {
                     setRefundReason('');
                     setRefundRestock(true);
                   }}
-                  className="btn-outline ink-oxblood px-3 py-1.5 min-h-[36px]"
+                  className="btn-secondary ink-oxblood px-3 py-1.5 min-h-[36px]"
                 >
                   Refund
                 </button>
@@ -382,10 +423,10 @@ export default function AdminOrders() {
       </div>
 
       <div className="mt-6 flex justify-end gap-3 no-print">
-        <button type="button" className="btn-outline" disabled={page <= 1 || loading} onClick={() => setPage((p) => p - 1)}>
+        <button type="button" className="btn-secondary" disabled={page <= 1 || loading} onClick={() => setPage((p) => p - 1)}>
           Previous
         </button>
-        <button type="button" className="btn-outline" disabled={page >= pages || loading} onClick={() => setPage((p) => p + 1)}>
+        <button type="button" className="btn-secondary" disabled={page >= pages || loading} onClick={() => setPage((p) => p + 1)}>
           Next
         </button>
       </div>
@@ -422,7 +463,7 @@ export default function AdminOrders() {
               Order amount: Rs. {Number(refundTarget.totalPrice || 0).toLocaleString('en-PK')}
             </p>
             <div>
-              <label htmlFor="refund-reason-input" className="block label-caps mb-1.5">
+              <label htmlFor="refund-reason-input" className="block text-xs font-medium ink-soft mb-1.5">
                 Reason for refund *
               </label>
               <textarea
@@ -444,7 +485,7 @@ export default function AdminOrders() {
               <span>Restore pieces back into inventory</span>
             </label>
             <div className="flex justify-end gap-3 pt-2">
-              <button type="button" onClick={() => setRefundTarget(null)} className="btn-outline">
+              <button type="button" onClick={() => setRefundTarget(null)} className="btn-secondary">
                 Cancel
               </button>
               <button type="submit" className="btn-danger">
@@ -461,7 +502,7 @@ export default function AdminOrders() {
           <div className="admin-modal max-w-2xl p-6 space-y-5 print-packing-slip">
             <div className="flex flex-wrap items-start justify-between gap-3 border-b hairline-rule pb-4">
               <div>
-                <p className="label-caps">AURENZA Atelier · Parcel Slip</p>
+                <p className="text-xs font-medium ink-muted">AURENZA Atelier · Parcel Slip</p>
                 <h2 className="font-display text-3xl mt-1">{inspectOrder.orderNumber}</h2>
                 <p className="text-xs ink-muted mt-1">
                   {new Date(inspectOrder.createdAt).toLocaleString()} ·{' '}
@@ -472,23 +513,25 @@ export default function AdminOrders() {
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="btn-outline px-3 py-1.5 min-h-[36px]"
+                  className="btn-secondary px-3 py-1.5 min-h-[36px]"
                 >
-                  🖨️ Print slip
+                  <Printer size={14} strokeWidth={1.5} aria-hidden="true" />
+                  <span>Print slip</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setInspectOrder(null)}
-                  className="btn-outline px-3 py-1.5 min-h-[36px]"
+                  className="btn-secondary px-3 py-1.5 min-h-[36px]"
                 >
-                  ✕ Close
+                  <X size={14} strokeWidth={1.5} aria-hidden="true" />
+                  <span>Close</span>
                 </button>
               </div>
             </div>
 
             <div className="grid sm:grid-cols-2 gap-4 text-sm">
               <div className="paper-box p-4 space-y-1">
-                <p className="label-caps mb-1">Ship To</p>
+                <p className="text-xs font-medium ink-muted mb-1">Ship To</p>
                 <p className="font-medium">{inspectOrder.shippingAddress?.fullName || inspectOrder.user?.name || inspectOrder.guestInfo?.name}</p>
                 <p className="ink-soft">{inspectOrder.shippingAddress?.phone || inspectOrder.guestInfo?.phone}</p>
                 <p className="ink-soft">{inspectOrder.shippingAddress?.street}</p>
@@ -499,7 +542,7 @@ export default function AdminOrders() {
               </div>
 
               <div className="paper-box p-4 space-y-1">
-                <p className="label-caps mb-1">Presentation &amp; Gift Instructions</p>
+                <p className="text-xs font-medium ink-muted mb-1">Presentation &amp; Gift Instructions</p>
                 <p className="font-medium">
                   {inspectOrder.giftPackaging === 'cedar_box'
                     ? 'Lahore Cedar Gift Box'
@@ -519,7 +562,7 @@ export default function AdminOrders() {
             </div>
 
             <div>
-              <p className="label-caps mb-2">Plates in Parcel</p>
+              <p className="text-xs font-medium ink-muted mb-2">Plates in Parcel</p>
               <table className="admin-table">
                 <thead>
                   <tr>
@@ -553,7 +596,7 @@ export default function AdminOrders() {
 
             {/* Dispatch & Courier Tracking Form (hidden during print) */}
             <form onSubmit={submitDispatchUpdate} className="pt-4 border-t hairline-rule space-y-3 no-print">
-              <p className="label-caps">Courier Dispatch &amp; Status</p>
+              <p className="text-xs font-medium ink-muted">Courier Dispatch &amp; Status</p>
               <div className="grid sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs ink-muted mb-1">Status</label>
@@ -603,7 +646,10 @@ export default function AdminOrders() {
             {/* Direct Payment Verification Workflow */}
             {inspectOrder.paymentStatus === 'pending' && inspectOrder.orderStatus !== 'cancelled' && (
               <div className="pt-4 border-t hairline-rule space-y-3 no-print">
-                <p className="label-caps">🔒 PKR Payment Verification</p>
+                <p className="text-xs font-medium ink-muted inline-flex items-center gap-1.5">
+                  <Lock size={13} strokeWidth={1.5} aria-hidden="true" />
+                  <span>PKR Payment Verification</span>
+                </p>
                 {inspectOrder.paymentMethod === 'bank_transfer' ? (
                   <div className="flex flex-wrap gap-3 items-center">
                     <input
@@ -618,7 +664,8 @@ export default function AdminOrders() {
                       onClick={handleVerifyPayment}
                       className="btn-primary px-4 py-2 min-h-[38px]"
                     >
-                      {verifyingPayment ? 'Verifying…' : '✓ Verify Bank Transfer'}
+                      <Check size={14} strokeWidth={1.5} aria-hidden="true" />
+                      <span>{verifyingPayment ? 'Verifying…' : 'Verify Bank Transfer'}</span>
                     </button>
                   </div>
                 ) : inspectOrder.paymentMethod === 'cod' ? (
@@ -631,7 +678,8 @@ export default function AdminOrders() {
                         onClick={handleVerifyPayment}
                         className="btn-primary px-4 py-2 min-h-[38px]"
                       >
-                        {verifyingPayment ? 'Saving…' : '✓ Confirm COD Paid'}
+                        <Check size={14} strokeWidth={1.5} aria-hidden="true" />
+                        <span>{verifyingPayment ? 'Saving…' : 'Confirm COD Paid'}</span>
                       </button>
                     </div>
                   ) : (

@@ -101,7 +101,7 @@ export default function AdminInventory() {
             Adjust plate and variant stock levels with an auditable movement ledger.
           </p>
         </div>
-        <button type="button" className="btn-outline" onClick={load}>
+        <button type="button" className="btn-secondary" onClick={load}>
           Refresh
         </button>
       </div>
@@ -169,7 +169,7 @@ export default function AdminInventory() {
                     />
                     <button
                       type="button"
-                      className="btn-outline"
+                      className="btn-secondary"
                       onClick={() => requestUpdate(p)}
                     >
                       Save stock
@@ -207,7 +207,7 @@ export default function AdminInventory() {
                           />
                           <button
                             type="button"
-                            className="btn-outline px-3 py-1.5 min-h-[34px]"
+                            className="btn-secondary px-3 py-1.5 min-h-[34px]"
                             onClick={() => requestUpdate(p, v)}
                           >
                             Save

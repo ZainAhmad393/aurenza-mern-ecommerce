@@ -1,10 +1,10 @@
 export const GIFT_OCCASIONS = [
-  { id: 'all', label: 'Any Occasion', emoji: '✨' },
-  { id: 'eid', label: 'Eid Gathering', emoji: '🌙' },
-  { id: 'mehndi', label: 'Mehndi & Sangeet', emoji: '🌼' },
-  { id: 'nikkah', label: 'Nikkah & Ivory', emoji: '🤍' },
-  { id: 'wedding', label: 'Valima & Reception', emoji: '💍' },
-  { id: 'general', label: 'Everyday & Milestone', emoji: '🎁' },
+  { id: 'all', label: 'Any Occasion' },
+  { id: 'eid', label: 'Eid Gathering' },
+  { id: 'mehndi', label: 'Mehndi & Sangeet' },
+  { id: 'nikkah', label: 'Nikkah & Ivory' },
+  { id: 'wedding', label: 'Valima & Reception' },
+  { id: 'general', label: 'Everyday & Milestone' },
 ];
 
 export const GIFT_BUDGETS = [
@@ -68,13 +68,12 @@ export function findGiftMatches(products, { occasion = 'all', budget = 'any', me
 
   if (exact.length > 0) {
     return {
-      items: exact.slice(0, 6),
+      items: exact.slice(0, 4),
       exactCount: exact.length,
       isFallback: false,
     };
   }
 
-  // Fallback: match at least occasion OR budget so users always see useful suggestions
   const relaxed = activeProducts.filter(
     (p) => matchesOccasionFilter(p, occasion) || matchesBudgetFilter(p, budget)
   );

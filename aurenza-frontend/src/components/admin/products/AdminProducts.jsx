@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { Gem, Plus, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../../../api/axios';
 import useProducts from '../../../hooks/useProducts';
@@ -102,7 +103,10 @@ const AdminProducts = () => {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="label-caps">💍 Catalogue Management</p>
+          <p className="text-xs font-medium ink-muted inline-flex items-center gap-1.5">
+            <Gem size={14} strokeWidth={1.5} aria-hidden="true" />
+            <span>Catalogue Management</span>
+          </p>
           <h1 className="text-3xl font-display mt-1">Products</h1>
         </div>
         <button
@@ -111,9 +115,19 @@ const AdminProducts = () => {
             if (editing) setEditing(null);
             setFormOpen((v) => !v);
           }}
-          className={formOpen ? 'btn-outline' : 'btn-primary'}
+          className={formOpen ? 'btn-secondary' : 'btn-primary'}
         >
-          {formOpen ? '✕ Close Form' : '✨ + Add New Product'}
+          {formOpen ? (
+            <>
+              <X size={15} strokeWidth={1.5} aria-hidden="true" />
+              <span>Close Form</span>
+            </>
+          ) : (
+            <>
+              <Plus size={15} strokeWidth={1.5} aria-hidden="true" />
+              <span>Add New Product</span>
+            </>
+          )}
         </button>
       </div>
 

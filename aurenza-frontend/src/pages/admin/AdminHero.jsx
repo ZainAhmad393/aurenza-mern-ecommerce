@@ -111,13 +111,13 @@ export default function AdminHero() {
       <div className="grid gap-6 xl:grid-cols-[1fr_420px]">
         <section className="space-y-6">
           <div className="paper-box p-5">
-            <p className="label-caps mb-3">Hero mode</p>
+            <p className="text-xs font-medium ink-muted mb-3">Hero mode</p>
             <div className="flex gap-2" role="group" aria-label="Hero mode">
               {['products', 'collections', 'combos'].map((value) => (
                 <button
                   key={value}
                   type="button"
-                  className={mode === value ? 'btn-primary' : 'btn-outline'}
+                  className={mode === value ? 'btn-primary' : 'btn-secondary'}
                   aria-pressed={mode === value}
                   onClick={() => changeMode(value)}
                 >
@@ -129,10 +129,10 @@ export default function AdminHero() {
 
           <div className="paper-box p-5">
             <div className="mb-4 flex items-center justify-between">
-              <p className="label-caps">
+              <p className="text-xs font-medium ink-muted">
                 Selected items <span aria-live="polite">{selected.length} / {maxItems}</span>
               </p>
-              <button type="button" className="btn-outline" onClick={() => setDrawer(true)}>
+              <button type="button" className="btn-secondary" onClick={() => setDrawer(true)}>
                 Add items
               </button>
             </div>
@@ -156,7 +156,7 @@ export default function AdminHero() {
                   </span>
                   {item.image && <img src={item.image} alt="" className="h-14 w-14 object-cover bag-drawer-thumb" />}
                   <strong className="flex-1 font-display text-lg">{item.name}</strong>
-                  <button type="button" className="btn-outline" onClick={() => toggleItem(item)}>
+                  <button type="button" className="btn-secondary" onClick={() => toggleItem(item)}>
                     Remove
                   </button>
                 </Reorder.Item>
@@ -168,7 +168,7 @@ export default function AdminHero() {
           </div>
 
           <div className="paper-box p-5">
-            <label className="label-caps block" htmlFor="hero-timer">
+            <label className="text-xs font-medium ink-muted block" htmlFor="hero-timer">
               Timer: {Math.round(autoplayMs / 1000)} seconds
             </label>
             <input
@@ -191,7 +191,7 @@ export default function AdminHero() {
         </section>
 
         <aside className="paper-box h-[520px] overflow-hidden">
-          <p className="label-caps p-4 border-b hairline-rule">Live preview</p>
+          <p className="text-xs font-medium ink-muted p-4 border-b hairline-rule">Live preview</p>
           <div className="admin-hero-preview">
             <LookbookHero source="static" previewItems={previewItems} fallback={null} />
           </div>
@@ -207,7 +207,7 @@ export default function AdminHero() {
         >
           <div className="mb-4 flex items-center justify-between">
             <h2 className="font-display text-xl">Add items</h2>
-            <button type="button" className="btn-outline" onClick={() => setDrawer(false)}>
+            <button type="button" className="btn-secondary" onClick={() => setDrawer(false)}>
               Close
             </button>
           </div>

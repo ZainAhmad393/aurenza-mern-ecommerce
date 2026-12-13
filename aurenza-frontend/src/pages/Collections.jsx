@@ -7,7 +7,7 @@ import { cachedFetch, getCachedSync } from '../utils/apiCache';
 import { Page, PageHeader, ProductGridSkeleton, EmptyState } from '../components/ui/Primitives';
 
 const SORTS = [
-  { key: 'new', label: 'Newest plates' },
+  { key: 'new', label: 'Newest pieces' },
   { key: 'low', label: 'Price: low to high' },
   { key: 'high', label: 'Price: high to low' },
 ];
@@ -103,14 +103,13 @@ const Collections = () => {
     return list;
   }, [products, query, sort, inStockOnly]);
 
-  const tabs = [{ _id: '', name: 'All plates' }, ...categories];
+  const tabs = [{ _id: '', name: 'All pieces' }, ...categories];
 
   return (
     <Page>
       <PageHeader
-        eyebrow="Complete Atelier Archive"
-        title="All workshop plates"
-        text="Every piece from the current Lahore batch with alloy, gram weight, and size recorded on its specimen card."
+        title="All workshop pieces"
+        text="Every piece from the current Lahore batch with alloy, gram weight, and size recorded on its product card."
       />
 
       <div className="collections-filter-bar">
@@ -142,8 +141,8 @@ const Collections = () => {
                   setQuery(e.target.value);
                   updateParam('search', e.target.value.trim());
                 }}
-                placeholder="Filter by metal or name…"
-                aria-label="Search plates"
+                placeholder="Filter by metal or name..."
+                aria-label="Search pieces"
                 className="w-full py-2 px-3 text-sm"
               />
               {query && (
@@ -154,7 +153,7 @@ const Collections = () => {
                     updateParam('search', '');
                   }}
                   aria-label="Clear search"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs uppercase tracking-wider ink-muted"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-medium ink-muted"
                 >
                   Clear
                 </button>
@@ -168,13 +167,13 @@ const Collections = () => {
               aria-selected={inStockOnly}
               className="chip"
             >
-              On bench only
+              In stock only
             </button>
 
             <select
               value={sort}
               onChange={(e) => updateParam('sort', e.target.value === 'new' ? '' : e.target.value)}
-              aria-label="Sort plates"
+              aria-label="Sort pieces"
               className="px-3.5 py-2 text-sm cursor-pointer"
             >
               {SORTS.map((s) => (
@@ -190,29 +189,29 @@ const Collections = () => {
       {!loading && (
         <div className="flex items-center justify-between mb-6 text-sm ink-soft">
           <span aria-live="polite">
-            {visible.length} {visible.length === 1 ? 'plate' : 'plates'}
+            {visible.length} {visible.length === 1 ? 'piece' : 'pieces'}
           </span>
           {(activeCategory || query || inStockOnly || sort !== 'new') && (
             <button type="button" onClick={clearAll} className="underline hover:opacity-80">
-              Reset ledger filters
+              Reset filters
             </button>
           )}
         </div>
       )}
 
       {loading ? (
-        <ProductGridSkeleton />
+        <ProductGridSkeleton cols="grid-cols-1 sm:grid-cols-2 lg:grid-cols-4" />
       ) : visible.length === 0 ? (
         <EmptyState
-          title={query ? `No plates for “${query}”` : 'No matching plates'}
-          text="Try clearing active filters to view all numbered workshop plates."
+          title={query ? `No pieces for “${query}”` : 'No matching pieces'}
+          text="Try clearing active filters to view all current workshop pieces."
           onAction={clearAll}
           cta="Reset filters"
         />
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-7 gap-y-12">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
           {visible.map((p, idx) => (
-            <ProductCard key={p._id} product={p} index={idx} uniform />
+            <ProductCard key={p._id} product={p} index={idx} />
           ))}
         </div>
       )}

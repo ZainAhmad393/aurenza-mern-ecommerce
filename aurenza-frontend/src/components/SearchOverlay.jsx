@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
+import { ArrowRight, Search, X } from 'lucide-react';
 import api from '../api/axios';
 import { getPlateSpecimen } from '../utils/cataloguePlates';
 import { getProductImageSrc } from '../utils/productImages';
@@ -95,22 +96,23 @@ const SearchOverlay = ({ open, onClose }) => {
 
           <motion.div
             key="search-panel"
-            initial={{ opacity: 0, y: -22 }}
+            initial={{ opacity: 0, y: -18 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -18 }}
-            transition={{ duration: 0.28, ease: ATELIER_EASE }}
+            exit={{ opacity: 0, y: -14 }}
+            transition={{ duration: 0.24, ease: ATELIER_EASE }}
             className="az-search-modal"
             role="dialog"
             aria-modal="true"
-            aria-label="Search plates"
+            aria-label="Search jewellery"
           >
-            <div className="max-w-5xl mx-auto px-6 py-8">
+            <div className="az-container py-8">
               <form onSubmit={handleSubmit} className="az-search-form">
+                <Search size={20} strokeWidth={1.5} className="ink-muted shrink-0" aria-hidden="true" />
                 <input
                   ref={inputRef}
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search plates by name, pearl, gold, kundan…"
+                  placeholder="Search by piece name, pearl, gold, kundan..."
                   className="az-search-input"
                 />
                 {query && (
@@ -128,13 +130,14 @@ const SearchOverlay = ({ open, onClose }) => {
                   aria-label="Close search"
                   className="atelier-action-btn"
                 >
-                  Close
+                  <X size={16} strokeWidth={1.5} aria-hidden="true" />
+                  <span>Close</span>
                 </button>
               </form>
 
               {!query.trim() ? (
                 <div className="pt-6">
-                  <p className="specimen-stamp mb-3">Index terms</p>
+                  <p className="text-xs font-medium ink-muted mb-3">Popular searches</p>
                   <div className="flex flex-wrap gap-2">
                     {QUICK_TERMS.map((term) => (
                       <button
@@ -151,16 +154,16 @@ const SearchOverlay = ({ open, onClose }) => {
               ) : (
                 <div className="pt-6">
                   <div className="flex items-center justify-between mb-4">
-                    <p className="specimen-stamp">
-                      {loading ? 'Searching…' : `${results.length} matching plates`}
+                    <p className="text-xs font-medium ink-muted">
+                      {loading ? 'Searching...' : `${results.length} matching pieces`}
                     </p>
                     <button
                       type="button"
                       onClick={handleSubmit}
                       className="catalogue-hero-link"
                     >
-                      <span>View full ledger</span>
-                      <span aria-hidden="true">→</span>
+                      <span>View all results</span>
+                      <ArrowRight size={14} strokeWidth={1.5} aria-hidden="true" />
                     </button>
                   </div>
 

@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { ArrowRight, Lock, Minus, Plus } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import { useCurrency } from '../context/CurrencyContext';
 import { useStoreConfig } from '../context/StoreConfigContext';
@@ -33,12 +34,11 @@ const Cart = () => {
   return (
     <Page narrow>
       <PageHeader
-        eyebrow="🛍️ Parcel Ledger"
         title={`Shopping Bag (${cartCount})`}
         text={
           remaining === 0
-            ? '🚚 Your order qualifies for complimentary insured delivery across Pakistan.'
-            : `🚚 Add ${formatPrice(remaining)} more for free nationwide delivery across Pakistan.`
+            ? 'Your order qualifies for complimentary insured delivery across Pakistan.'
+            : `Add ${formatPrice(remaining)} more for complimentary nationwide delivery across Pakistan.`
         }
       />
 
@@ -81,7 +81,7 @@ const Cart = () => {
                     aria-label="Decrease quantity"
                     className="w-8 h-8 grid place-items-center"
                   >
-                    −
+                    <Minus size={13} strokeWidth={1.5} />
                   </button>
                   <span className="w-8 text-center text-sm">{item.quantity}</span>
                   <button
@@ -90,7 +90,7 @@ const Cart = () => {
                     aria-label="Increase quantity"
                     className="w-8 h-8 grid place-items-center"
                   >
-                    +
+                    <Plus size={13} strokeWidth={1.5} />
                   </button>
                 </div>
 
@@ -98,7 +98,7 @@ const Cart = () => {
                   type="button"
                   onClick={() => removeItem(item._id)}
                   aria-label="Remove item"
-                  className="text-xs uppercase tracking-[0.12em] ink-oxblood p-2"
+                  className="text-xs font-medium ink-oxblood hover:underline p-2 bg-transparent border-0 cursor-pointer"
                 >
                   Remove
                 </button>
@@ -138,12 +138,15 @@ const Cart = () => {
           </div>
 
           <Link to="/checkout" className="btn-primary w-full">
-            🔒 Express Checkout →
+            <Lock size={15} strokeWidth={1.5} />
+            Express Checkout
+            <ArrowRight size={15} strokeWidth={1.5} />
           </Link>
-          <p className="text-xs ink-muted text-center">
-            🔒 No account or sign-in required — pay via COD or Bank Transfer in PKR.
+          <p className="text-xs ink-muted text-center flex items-center justify-center gap-1.5">
+            <Lock size={12} strokeWidth={1.5} />
+            <span>No account required — pay via COD or Bank Transfer in PKR.</span>
           </p>
-          <Link to="/collections" className="btn-outline w-full">
+          <Link to="/collections" className="btn-secondary w-full">
             Continue Shopping
           </Link>
         </aside>

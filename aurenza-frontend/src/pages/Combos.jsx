@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { ArrowRight } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import toast from 'react-hot-toast';
 import api from '../api/axios';
@@ -60,7 +61,6 @@ const Combos = () => {
   return (
     <Page>
       <PageHeader
-        eyebrow="Ceremony suites"
         title="Occasion sets"
         text="Jewellery suites weighed and matched for Eid, Mehndi, Nikkah, and evening receptions."
       />
@@ -125,7 +125,7 @@ const Combos = () => {
 
                   <div className="pt-5 px-1 pb-2 flex flex-col flex-1">
                     {combo.eventTag && (
-                      <p className="specimen-stamp mb-1">{combo.eventTag}</p>
+                      <p className="text-xs font-medium ink-muted capitalize mb-1">{combo.eventTag}</p>
                     )}
                     <h3 className="font-display text-2xl mb-2">{combo.name}</h3>
                     <p className="text-sm mb-5 flex-1 leading-relaxed ink-soft">
@@ -158,14 +158,14 @@ const Combos = () => {
 
       <div className="mt-16 card-surface p-8 md:p-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
         <div>
-          <p className="specimen-stamp mb-1.5">Bespoke box</p>
+          <p className="text-xs font-medium ink-brass mb-1">Bespoke box</p>
           <h2 className="font-display text-2xl md:text-3xl mb-1">Prefer to assemble your own combination?</h2>
           <p className="text-sm ink-soft">
-            Pair any 2, 3, or 5 pieces across our plates and receive up to 15% box savings automatically.
+            Pair any 2, 3, or 5 pieces across our collection and receive up to 15% box savings automatically.
           </p>
         </div>
-        <Link to="/build-your-bundle" className="btn-outline shrink-0">
-          Assemble a box →
+        <Link to="/build-your-bundle" className="btn-secondary shrink-0">
+          Assemble a box <ArrowRight size={15} strokeWidth={1.5} />
         </Link>
       </div>
     </Page>

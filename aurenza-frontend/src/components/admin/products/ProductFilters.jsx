@@ -33,7 +33,7 @@ export default function ProductFilters({ filters = {}, categories = [], onChange
             <button
               type="button"
               onClick={() => onChange({ search: '' })}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] uppercase tracking-[0.12em] ink-muted"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-medium ink-muted"
             >
               Clear
             </button>
@@ -81,7 +81,7 @@ export default function ProductFilters({ filters = {}, categories = [], onChange
       </div>
 
       {hasActiveFilters && (
-        <button type="button" onClick={handleClearFilters} className="btn-outline">
+        <button type="button" onClick={handleClearFilters} className="btn-secondary">
           Reset Filters
         </button>
       )}

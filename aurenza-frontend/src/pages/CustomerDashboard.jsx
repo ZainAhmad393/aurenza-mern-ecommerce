@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { Star } from 'lucide-react';
 import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
 import toast from 'react-hot-toast';
@@ -171,12 +172,11 @@ export default function CustomerDashboard() {
   return (
     <main className="catalogue-page">
       <div className="catalogue-page-head">
-        <p className="label-caps">Client Ledger</p>
-        <h1 className="mt-2 font-display text-4xl md:text-5xl">
+        <h1 className="font-display text-4xl md:text-5xl">
           Welcome back{user?.name ? `, ${user.name.split(' ')[0]}` : ''}
         </h1>
         <p className="mt-2 text-sm ink-soft">
-          Your orders, personal details, and bespoke bench requests in one register.
+          Your orders, personal details, and bespoke workshop requests in one place.
         </p>
       </div>
 
@@ -198,22 +198,22 @@ export default function CustomerDashboard() {
         <section className="min-w-0">
           {busy && (
             <p className="mb-3 text-sm ink-muted">
-              Loading your ledger…
+              Loading your account…
             </p>
           )}
 
           {tab === 'overview' && (
             <div className="grid gap-4 sm:grid-cols-3">
               <div className={panel}>
-                <p className="label-caps">Orders</p>
+                <p className="text-xs font-medium ink-muted">Orders</p>
                 <p className="mt-2 text-3xl font-display">{orders.length}</p>
               </div>
               <div className={panel}>
-                <p className="label-caps">Saved plates</p>
+                <p className="text-xs font-medium ink-muted">Saved pieces</p>
                 <p className="mt-2 text-3xl font-display">{wishlist.length}</p>
               </div>
               <div className={panel}>
-                <p className="label-caps">Open notes</p>
+                <p className="text-xs font-medium ink-muted">Open notes</p>
                 <p className="mt-2 text-3xl font-display">
                   {tickets.filter((t) => !['resolved', 'closed'].includes(t.status)).length}
                 </p>
@@ -456,7 +456,7 @@ export default function CustomerDashboard() {
                   </button>
                 </form>
 
-                <button type="button" onClick={saveProfile} className="btn-outline mt-3">
+                <button type="button" onClick={saveProfile} className="btn-secondary mt-3">
                   Save address book
                 </button>
               </div>
@@ -514,7 +514,7 @@ export default function CustomerDashboard() {
                     </div>
 
                     {['pending', 'confirmed'].includes(o.orderStatus) && (
-                      <button type="button" onClick={() => setCancelOrderId(o._id)} className="btn-outline mt-3">
+                      <button type="button" onClick={() => setCancelOrderId(o._id)} className="btn-secondary mt-3">
                         Cancel order
                       </button>
                     )}
@@ -525,7 +525,7 @@ export default function CustomerDashboard() {
                           setReturnOrderId(o._id);
                           setReturnReason('');
                         }}
-                        className="btn-outline mt-3 ml-2"
+                        className="btn-secondary mt-3 ml-2"
                       >
                         Request return
                       </button>
@@ -748,7 +748,7 @@ export default function CustomerDashboard() {
                             required
                             minLength={2}
                           />
-                          <button type="submit" className="btn-outline">
+                          <button type="submit" className="btn-secondary">
                             Reply
                           </button>
                         </form>
@@ -827,7 +827,7 @@ export default function CustomerDashboard() {
               </button>
             </div>
             <div>
-              <label htmlFor="customer-return-reason" className="block label-caps mb-1.5">
+              <label htmlFor="customer-return-reason" className="block text-xs font-medium ink-soft mb-1.5">
                 Reason for return *
               </label>
               <textarea
@@ -842,7 +842,7 @@ export default function CustomerDashboard() {
               />
             </div>
             <div className="flex justify-end gap-3 pt-2">
-              <button type="button" onClick={() => setReturnOrderId('')} className="btn-outline">
+              <button type="button" onClick={() => setReturnOrderId('')} className="btn-secondary">
                 Cancel
               </button>
               <button type="submit" className="btn-primary">
@@ -970,10 +970,19 @@ function ReviewsPanel() {
                   {r.status}
                 </span>
               </div>
-              <p className="text-sm mt-1">
-                {'★'.repeat(r.rating)}
-                {'☆'.repeat(5 - r.rating)} {r.title ? `· ${r.title}` : ''}
-              </p>
+              <div className="flex items-center gap-2 text-sm mt-1">
+                <span className="inline-flex items-center gap-0.5 ink-brass" aria-label={`${r.rating} out of 5 stars`}>
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <Star
+                      key={n}
+                      size={13}
+                      strokeWidth={1.5}
+                      fill={n <= r.rating ? 'currentColor' : 'none'}
+                    />
+                  ))}
+                </span>
+                {r.title && <span>{r.title}</span>}
+              </div>
               <p className="mt-1 text-sm ink-soft">
                 {r.body}
               </p>

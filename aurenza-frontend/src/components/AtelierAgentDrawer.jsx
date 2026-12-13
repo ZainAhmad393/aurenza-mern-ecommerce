@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
+import { ArrowRight, MessageCircle, MessageSquare, Package, ScanFace, Sparkles, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../api/axios';
 import { useCart } from '../context/CartContext';
@@ -11,19 +12,19 @@ import { getProductImageSrc } from '../utils/productImages';
 
 const QUICK_PROMPTS = [
   {
-    label: '💎 Eid pieces under Rs. 10,000',
+    label: 'Eid pieces under Rs. 10,000',
     text: 'Suggest AURENZA jewellery pieces for Eid under Rs. 10,000 with details.',
   },
   {
-    label: '💍 Help with ring & bangle sizing',
+    label: 'Ring & bangle sizing',
     text: 'Explain AURENZA ring sizes, bangle sizes, and how to measure properly.',
   },
   {
-    label: '📦 Track or confirm my order',
+    label: 'Track or confirm order',
     text: 'How do I track my order or confirm a pending order?',
   },
   {
-    label: '🛠️ Report an order or item issue',
+    label: 'Order or item support',
     text: 'I am facing an issue with my AURENZA order or product and need help.',
   },
 ];
@@ -65,7 +66,7 @@ const WELCOME_MSG = {
   id: 'welcome',
   role: 'assistant',
   content:
-    "Assalam-o-Alaikum ✨ I'm Auri, your personal AURENZA Atelier stylist & concierge. Ask me for detailed jewellery specs, occasion styling & PKR suggestions, live order tracking, confirmation help, sizing, Virtual Try-On tips, or any issue you need resolved.",
+    "Assalam-o-Alaikum. I'm Auri, your AURENZA Atelier stylist and concierge. Ask me for jewellery specs, occasion styling in PKR, live order tracking, sizing guidance, or Virtual Try-On tips.",
   cards: null,
 };
 
@@ -140,7 +141,7 @@ export default function AtelierAgentDrawer({ offsetClass = '' }) {
         });
         const replyText = String(data?.reply || '').trim();
         if (!replyText) {
-          throw new Error('Auri (AURENZA Concierge) returned an empty response.');
+          throw new Error('Auri returned an empty response.');
         }
         setMessages((prev) => [
           ...prev,
@@ -222,7 +223,7 @@ export default function AtelierAgentDrawer({ offsetClass = '' }) {
         aria-label="Open Auri, AURENZA Atelier Concierge"
         aria-expanded={open}
       >
-        <span aria-hidden="true">✨</span>
+        <MessageSquare size={15} strokeWidth={1.5} aria-hidden="true" />
         <span>Ask Auri</span>
       </button>
 
@@ -234,7 +235,7 @@ export default function AtelierAgentDrawer({ offsetClass = '' }) {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              transition={{ duration: 0.22, ease: ATELIER_EASE }}
+              transition={{ duration: 0.2, ease: ATELIER_EASE }}
               onClick={() => setOpen(false)}
               className="az-backdrop"
               aria-hidden="true"
@@ -253,9 +254,11 @@ export default function AtelierAgentDrawer({ offsetClass = '' }) {
             >
               <div className="flex items-center justify-between px-5 py-4 border-b bag-drawer-head">
                 <div className="flex items-center gap-3 min-w-0">
-                  <span className="emoji-circle" aria-hidden="true">✨</span>
+                  <div className="w-10 h-10 rounded-[var(--radius)] border border-[var(--color-border)] bg-[var(--color-surface)] grid place-items-center text-[var(--color-primary)] shrink-0">
+                    <Sparkles size={18} strokeWidth={1.5} aria-hidden="true" />
+                  </div>
                   <div className="min-w-0">
-                    <p className="specimen-stamp">AURENZA Atelier Stylist</p>
+                    <p className="text-xs font-medium ink-muted">AURENZA Atelier Stylist</p>
                     <h2 className="font-display text-2xl leading-none mt-1 truncate">
                       Auri
                     </h2>
@@ -280,19 +283,20 @@ export default function AtelierAgentDrawer({ offsetClass = '' }) {
                     aria-label="Close Auri concierge"
                     className="atelier-action-btn"
                   >
-                    ✕ Close
+                    <X size={16} strokeWidth={1.5} aria-hidden="true" />
+                    <span>Close</span>
                   </button>
                 </div>
               </div>
 
-              <div className="px-5 py-2.5 border-b hairline-rule bg-[var(--blush)]/45 flex gap-2 overflow-x-auto">
+              <div className="px-5 py-2.5 border-b hairline-rule bg-[var(--color-surface-subtle)] flex gap-2 overflow-x-auto no-scrollbar">
                 {QUICK_PROMPTS.map((q) => (
                   <button
                     key={q.label}
                     type="button"
                     disabled={sending}
                     onClick={() => sendMessage(q.text)}
-                    className="chip text-[11px] px-3 py-1.5 whitespace-nowrap shrink-0"
+                    className="chip text-xs px-3 py-1.5 min-h-[34px] whitespace-nowrap shrink-0"
                   >
                     {q.label}
                   </button>
@@ -332,7 +336,7 @@ export default function AtelierAgentDrawer({ offsetClass = '' }) {
                               >
                                 {p.name}
                               </Link>
-                              <p className="text-xs font-semibold text-[var(--emerald)] mt-0.5">
+                              <p className="text-xs font-semibold text-[var(--color-primary)] mt-0.5">
                                 {formatPrice(p.price)}
                                 {p.material ? <span className="font-normal ink-muted"> · {p.material}</span> : ''}
                               </p>
@@ -341,14 +345,14 @@ export default function AtelierAgentDrawer({ offsetClass = '' }) {
                                   type="button"
                                   disabled={!p.inStock || addingId === p.id}
                                   onClick={() => handleQuickAdd(p)}
-                                  className="plate-link-btn text-[10px]"
+                                  className="plate-link-btn text-xs"
                                 >
-                                  {addingId === p.id ? 'Adding…' : p.inStock ? '+ Add to Bag' : 'Out of Stock'}
+                                  {addingId === p.id ? 'Adding...' : p.inStock ? 'Add to Bag' : 'Out of Stock'}
                                 </button>
                                 <Link
                                   to={p.url || `/product/${p.slug}`}
                                   onClick={() => setOpen(false)}
-                                  className="text-[11px] underline ink-soft self-center"
+                                  className="text-xs underline ink-soft self-center"
                                 >
                                   Details
                                 </Link>
@@ -356,9 +360,10 @@ export default function AtelierAgentDrawer({ offsetClass = '' }) {
                                   <Link
                                     to={`/try-on?productId=${p.id}`}
                                     onClick={() => setOpen(false)}
-                                    className="text-[11px] underline ink-brass self-center"
+                                    className="text-xs underline ink-brass self-center inline-flex items-center gap-1"
                                   >
-                                    💎 Try On
+                                    <ScanFace size={12} strokeWidth={1.5} aria-hidden="true" />
+                                    <span>Try On</span>
                                   </Link>
                                 )}
                               </div>
@@ -375,25 +380,28 @@ export default function AtelierAgentDrawer({ offsetClass = '' }) {
                             key={c.id}
                             to={c.url || '/combos'}
                             onClick={() => setOpen(false)}
-                            className="paper-box p-3 flex items-center justify-between gap-3 hover:border-[var(--emerald)]"
+                            className="paper-box p-3 flex items-center justify-between gap-3 hover:border-[var(--color-primary)]"
                           >
                             <div className="min-w-0">
                               <p className="font-display text-base truncate">{c.name}</p>
-                              <p className="text-xs text-[var(--emerald)] font-medium">
+                              <p className="text-xs text-[var(--color-primary)] font-medium">
                                 {formatPrice(c.comboPrice)}
                                 {c.savings > 0 && (
                                   <span className="ink-brass ml-1.5">· Save {formatPrice(c.savings)}</span>
                                 )}
                               </p>
                             </div>
-                            <span className="text-xs uppercase tracking-[0.14em] shrink-0">Suite →</span>
+                            <span className="text-xs font-medium inline-flex items-center gap-1 shrink-0">
+                              <span>Suite</span>
+                              <ArrowRight size={13} strokeWidth={1.5} aria-hidden="true" />
+                            </span>
                           </Link>
                         ))}
                       </div>
                     )}
 
                     {msg.cards?.order && (
-                      <div className="w-full mt-2.5 paper-box p-3.5 space-y-2 border-[var(--rose-gold)]">
+                      <div className="w-full mt-2.5 paper-box p-3.5 space-y-2 border-[var(--color-border-strong)]">
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-display text-lg">{msg.cards.order.orderNumber}</span>
                           <span
@@ -404,7 +412,7 @@ export default function AtelierAgentDrawer({ offsetClass = '' }) {
                             }
                           >
                             {msg.cards.order.orderStatus === 'pending'
-                              ? '⏳ Awaiting Confirmation'
+                              ? 'Awaiting Confirmation'
                               : msg.cards.order.orderStatus.toUpperCase()}
                           </span>
                         </div>
@@ -419,18 +427,20 @@ export default function AtelierAgentDrawer({ offsetClass = '' }) {
                           <Link
                             to={msg.cards.order.trackUrl || '/track-order'}
                             onClick={() => setOpen(false)}
-                            className="plate-link-btn text-[10px]"
+                            className="plate-link-btn text-xs"
                           >
-                            📦 Open Full Tracker
+                            <Package size={13} strokeWidth={1.5} aria-hidden="true" />
+                            <span>Open Full Tracker</span>
                           </Link>
                           {msg.cards.order.whatsappConfirmUrl && (
                             <a
                               href={msg.cards.order.whatsappConfirmUrl}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="plate-link-btn text-[10px]"
+                              className="plate-link-btn text-xs"
                             >
-                              💬 Confirm on WhatsApp
+                              <MessageCircle size={13} strokeWidth={1.5} aria-hidden="true" />
+                              <span>Confirm on WhatsApp</span>
                             </a>
                           )}
                         </div>
@@ -438,8 +448,8 @@ export default function AtelierAgentDrawer({ offsetClass = '' }) {
                     )}
 
                     {msg.cards?.supportTicket && (
-                      <div className="w-full mt-2.5 paper-box p-3.5 space-y-1.5 border-[var(--emerald)]">
-                        <p className="label-caps">Support Reference Logged</p>
+                      <div className="w-full mt-2.5 paper-box p-3.5 space-y-1.5 border-[var(--color-primary)]">
+                        <p className="text-xs font-medium ink-muted">Support Reference Logged</p>
                         <p className="font-display text-lg">{msg.cards.supportTicket.reference}</p>
                         <p className="text-xs ink-soft">{msg.cards.supportTicket.subject}</p>
                         {msg.cards.supportTicket.whatsappEscalationUrl && (
@@ -447,9 +457,10 @@ export default function AtelierAgentDrawer({ offsetClass = '' }) {
                             href={msg.cards.supportTicket.whatsappEscalationUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-block text-xs underline text-[var(--emerald)] pt-1"
+                            className="inline-flex items-center gap-1.5 text-xs underline text-[var(--color-primary)] pt-1"
                           >
-                            💬 Continue directly on WhatsApp →
+                            <MessageCircle size={13} strokeWidth={1.5} aria-hidden="true" />
+                            <span>Continue directly on WhatsApp</span>
                           </a>
                         )}
                       </div>
@@ -460,7 +471,7 @@ export default function AtelierAgentDrawer({ offsetClass = '' }) {
                 {sending && (
                   <div className="flex items-start">
                     <div className="agent-bubble agent-bubble--bot text-xs ink-muted">
-                      ✨ Auri is checking the AURENZA Atelier…
+                      Auri is checking the AURENZA Atelier...
                     </div>
                   </div>
                 )}
@@ -493,7 +504,7 @@ export default function AtelierAgentDrawer({ offsetClass = '' }) {
                     value={input}
                     onChange={(e) => setInput(e.target.value)}
                     maxLength={1500}
-                    placeholder="Ask Auri about pieces, order #, sizing, or issues…"
+                    placeholder="Ask Auri about pieces, order #, sizing, or issues..."
                     aria-label="Message Auri, AURENZA Atelier Concierge"
                     className="flex-1 px-3.5 py-2.5 text-sm"
                   />
@@ -502,7 +513,7 @@ export default function AtelierAgentDrawer({ offsetClass = '' }) {
                     disabled={sending || !input.trim()}
                     className="btn-primary px-4 py-2.5 text-xs shrink-0"
                   >
-                    {sending ? '…' : 'Send'}
+                    {sending ? '...' : 'Send'}
                   </button>
                 </div>
                 <p className="text-[11px] ink-muted text-center">

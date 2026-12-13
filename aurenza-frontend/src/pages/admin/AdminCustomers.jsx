@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Eye, Mail, RefreshCw, Tag, Users } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../../api/axios';
 import ConfirmDialog from '../../components/admin/products/ConfirmDialog';
@@ -128,11 +129,15 @@ export default function AdminCustomers() {
     <div className="space-y-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="label-caps">👥 Clients &amp; Campaigns</p>
+          <p className="text-xs font-medium ink-muted inline-flex items-center gap-1.5">
+            <Users size={14} strokeWidth={1.5} aria-hidden="true" />
+            <span>Clients &amp; Campaigns</span>
+          </p>
           <h1 className="text-3xl font-display mt-1">Customers, Offers &amp; Aura Circle</h1>
         </div>
-        <button type="button" onClick={load} className="btn-outline">
-          ↻ Refresh
+        <button type="button" onClick={load} className="btn-secondary">
+          <RefreshCw size={15} strokeWidth={1.5} aria-hidden="true" />
+          <span>Refresh</span>
         </button>
       </div>
 
@@ -140,7 +145,10 @@ export default function AdminCustomers() {
       <form onSubmit={handleBroadcastSubmit} className="paper-box p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="font-display text-2xl">✉️ Offer Campaign &amp; Client Notification Composer</p>
+            <p className="font-display text-2xl inline-flex items-center gap-2">
+              <Mail size={20} strokeWidth={1.5} className="text-[var(--color-primary)]" aria-hidden="true" />
+              <span>Offer Campaign &amp; Client Notification Composer</span>
+            </p>
             <p className="text-xs ink-muted mt-0.5">
               Dispatches branded AURENZA HTML offer emails AND sends instant in-app customer notifications.
             </p>
@@ -148,15 +156,16 @@ export default function AdminCustomers() {
           <button
             type="button"
             onClick={() => setPreviewOpen((v) => !v)}
-            className="btn-outline py-1.5 px-4 min-h-[36px]"
+            className="btn-secondary py-1.5 px-4 min-h-[36px]"
           >
-            {previewOpen ? 'Hide Preview' : '👁️ Preview Card'}
+            <Eye size={15} strokeWidth={1.5} aria-hidden="true" />
+            <span>{previewOpen ? 'Hide Preview' : 'Preview Card'}</span>
           </button>
         </div>
 
         <div className="grid md:grid-cols-2 gap-4">
           <div>
-            <label htmlFor="bc-subject" className="block label-caps mb-1.5">Email Subject *</label>
+            <label htmlFor="bc-subject" className="block text-xs font-medium ink-soft mb-1.5">Email Subject *</label>
             <input
               id="bc-subject"
               maxLength={160}
@@ -168,7 +177,7 @@ export default function AdminCustomers() {
             />
           </div>
           <div>
-            <label htmlFor="bc-headline" className="block label-caps mb-1.5">Email Headline</label>
+            <label htmlFor="bc-headline" className="block text-xs font-medium ink-soft mb-1.5">Email Headline</label>
             <input
               id="bc-headline"
               maxLength={160}
@@ -179,7 +188,7 @@ export default function AdminCustomers() {
             />
           </div>
           <div>
-            <label htmlFor="bc-coupon" className="block label-caps mb-1.5">Coupon Code (Optional)</label>
+            <label htmlFor="bc-coupon" className="block text-xs font-medium ink-soft mb-1.5">Coupon Code (Optional)</label>
             <input
               id="bc-coupon"
               maxLength={40}
@@ -190,7 +199,7 @@ export default function AdminCustomers() {
             />
           </div>
           <div>
-            <label htmlFor="bc-audience" className="block label-caps mb-1.5">Target Audience</label>
+            <label htmlFor="bc-audience" className="block text-xs font-medium ink-soft mb-1.5">Target Audience</label>
             <select
               id="bc-audience"
               value={broadcast.audience}
@@ -203,7 +212,7 @@ export default function AdminCustomers() {
             </select>
           </div>
           <div>
-            <label htmlFor="bc-cta-label" className="block label-caps mb-1.5">CTA Button Label</label>
+            <label htmlFor="bc-cta-label" className="block text-xs font-medium ink-soft mb-1.5">CTA Button Label</label>
             <input
               id="bc-cta-label"
               maxLength={60}
@@ -213,7 +222,7 @@ export default function AdminCustomers() {
             />
           </div>
           <div>
-            <label htmlFor="bc-cta-url" className="block label-caps mb-1.5">CTA Destination</label>
+            <label htmlFor="bc-cta-url" className="block text-xs font-medium ink-soft mb-1.5">CTA Destination</label>
             <select
               id="bc-cta-url"
               value={broadcast.ctaUrl}
@@ -228,7 +237,7 @@ export default function AdminCustomers() {
         </div>
 
         <div>
-          <label htmlFor="bc-message" className="block label-caps mb-1.5">Campaign Message *</label>
+          <label htmlFor="bc-message" className="block text-xs font-medium ink-soft mb-1.5">Campaign Message *</label>
           <textarea
             id="bc-message"
             maxLength={10000}
@@ -242,19 +251,20 @@ export default function AdminCustomers() {
         </div>
 
         {previewOpen && (
-          <div className="p-5 border hairline-rule rounded-lg bg-[var(--blush)] space-y-3">
-            <p className="text-[11px] uppercase tracking-[0.2em] text-[var(--rose-gold)] font-semibold">
-              {broadcast.offerBadge || 'PRIVATE ATELIER OFFER'}
+          <div className="p-5 border hairline-rule rounded-[var(--radius)] bg-[var(--color-surface-subtle)] space-y-3">
+            <p className="text-xs text-[var(--color-accent-text)] font-semibold">
+              {broadcast.offerBadge || 'Private Atelier Offer'}
             </p>
-            <h3 className="font-display text-2xl text-[var(--emerald)]">
+            <h3 className="font-display text-2xl text-[var(--color-primary)]">
               {broadcast.headline || broadcast.subject || 'AURENZA Private Offer'}
             </h3>
-            <p className="text-sm text-[var(--espresso)] whitespace-pre-line">
+            <p className="text-sm text-[var(--color-ink)] whitespace-pre-line">
               {broadcast.message || 'Your message preview will appear here.'}
             </p>
             {broadcast.couponCode && (
-              <div className="inline-block px-4 py-2 border border-dashed border-[var(--rose-gold)] bg-[var(--ivory)] text-xs font-semibold tracking-[0.18em]">
-                🏷️ CODE: {broadcast.couponCode}
+              <div className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[var(--radius)] border border-dashed border-[var(--color-accent)] bg-[var(--color-bg)] text-xs font-semibold">
+                <Tag size={13} strokeWidth={1.5} aria-hidden="true" />
+                <span>CODE: {broadcast.couponCode}</span>
               </div>
             )}
             <div>
@@ -268,7 +278,8 @@ export default function AdminCustomers() {
             All dispatches are also logged under Operations → Email Outbox.
           </span>
           <button type="submit" disabled={sendingBroadcast} className="btn-primary">
-            {sendingBroadcast ? 'Sending…' : '✉️ Dispatch Offer Broadcast'}
+            <Mail size={15} strokeWidth={1.5} aria-hidden="true" />
+            <span>{sendingBroadcast ? 'Sending…' : 'Dispatch Offer Broadcast'}</span>
           </button>
         </div>
       </form>
@@ -277,7 +288,10 @@ export default function AdminCustomers() {
       <section className="paper-box p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="font-display text-2xl">💌 Aura Circle Newsletter Subscribers ({subscriberTotal})</h2>
+            <h2 className="font-display text-2xl inline-flex items-center gap-2">
+              <Mail size={20} strokeWidth={1.5} className="text-[var(--color-primary)]" aria-hidden="true" />
+              <span>Aura Circle Newsletter Subscribers ({subscriberTotal})</span>
+            </h2>
             <p className="text-xs ink-muted mt-0.5">
               Emails collected via footer signup &amp; guest orders—automatically included in broadcasts.
             </p>
@@ -298,7 +312,7 @@ export default function AdminCustomers() {
                 <button
                   type="button"
                   onClick={() => setRemoveSubTarget(sub)}
-                  className="text-xs uppercase tracking-[0.14em] ink-oxblood underline bg-transparent border-0 cursor-pointer"
+                  className="text-xs ink-oxblood underline bg-transparent border-0 cursor-pointer"
                 >
                   Unsubscribe
                 </button>
@@ -346,7 +360,7 @@ export default function AdminCustomers() {
                   {new Date(c.createdAt).toLocaleDateString()}
                 </p>
               </div>
-              <button type="button" onClick={() => setToggleTarget(c)} className="btn-outline">
+              <button type="button" onClick={() => setToggleTarget(c)} className="btn-secondary">
                 {c.isActive ? 'Deactivate' : 'Activate'}
               </button>
             </div>
@@ -361,7 +375,7 @@ export default function AdminCustomers() {
         <div className="flex justify-end gap-3">
           <button
             type="button"
-            className="btn-outline"
+            className="btn-secondary"
             disabled={page <= 1 || loading}
             onClick={() => setPage((p) => p - 1)}
           >
@@ -372,7 +386,7 @@ export default function AdminCustomers() {
           </span>
           <button
             type="button"
-            className="btn-outline"
+            className="btn-secondary"
             disabled={page >= pages || loading}
             onClick={() => setPage((p) => p + 1)}
           >

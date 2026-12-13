@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Check, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import toast from 'react-hot-toast';
 import api from '../api/axios';
@@ -82,9 +83,8 @@ const BuildYourBundle = () => {
   return (
     <Page className="pb-48">
       <PageHeader
-        eyebrow="Suite Builder"
         title="Assemble your own suite"
-        text="Select 2 or more numbered plates to unlock up to 15% suite pricing automatically."
+        text="Select 2 or more pieces to unlock up to 15% suite pricing automatically."
       />
 
       {/* Tier progress */}
@@ -101,7 +101,7 @@ const BuildYourBundle = () => {
             return (
               <div key={t.count} className={`bundle-tier-mark ${t.posClass}`}>
                 <span className="bundle-tier-dot" data-reached={reached}>
-                  {reached ? '✓' : t.count}
+                  {reached ? <Check size={12} strokeWidth={2} /> : t.count}
                 </span>
                 <span className={`mt-2 text-xs whitespace-nowrap ${reached ? 'ink-brass font-medium' : 'ink-muted'}`}>
                   {t.off}% off
@@ -118,9 +118,9 @@ const BuildYourBundle = () => {
       </div>
 
       {loading ? (
-        <ProductGridSkeleton cols="grid-cols-2 md:grid-cols-4" />
+        <ProductGridSkeleton cols="grid-cols-1 sm:grid-cols-2 lg:grid-cols-4" />
       ) : (
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
           {products.map((p, i) => {
             const isSelected = selectedIds.has(p._id);
             return (
@@ -130,11 +130,11 @@ const BuildYourBundle = () => {
                 onClick={() => toggle(p)}
                 aria-pressed={isSelected}
                 data-selected={isSelected}
-                initial={{ opacity: 0, y: 18 }}
+                initial={{ opacity: 0, y: 16 }}
                 whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, margin: '-40px' }}
+                viewport={{ once: true, amount: 0.15 }}
                 transition={{ duration: 0.45, ease: EASE, delay: (i % 4) * 0.04 }}
-                whileTap={{ scale: 0.98 }}
+                whileTap={{ scale: 0.985 }}
                 className="group bundle-card"
               >
                 <div className="bundle-card-frame">
@@ -153,7 +153,7 @@ const BuildYourBundle = () => {
                         transition={{ duration: 0.2 }}
                         className="bundle-badge-check"
                       >
-                        ✓
+                        <Check size={14} strokeWidth={2} />
                       </motion.span>
                     )}
                   </AnimatePresence>
@@ -192,7 +192,7 @@ const BuildYourBundle = () => {
                       className="bundle-thumb cursor-pointer"
                     >
                       <img src={getProductImageSrc(p)} alt="" className="w-full h-full object-cover" />
-                      <span className="bundle-thumb-remove">×</span>
+                      <span className="bundle-thumb-remove"><X size={12} strokeWidth={2} /></span>
                     </button>
                   ))}
                   {selected.length > 5 && (
@@ -228,7 +228,7 @@ const BuildYourBundle = () => {
                 <button
                   type="button"
                   onClick={() => setSelected([])}
-                  className="text-xs uppercase tracking-[0.14em] underline ink-muted bg-transparent border-0 cursor-pointer"
+                  className="text-xs font-medium underline ink-muted bg-transparent border-0 cursor-pointer"
                 >
                   Clear
                 </button>

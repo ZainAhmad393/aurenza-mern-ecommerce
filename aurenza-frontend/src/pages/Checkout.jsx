@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { ArrowRight, Gift, Landmark, Lock, Sparkles, Tag, Truck } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../api/axios';
 import { useCart } from '../context/CartContext';
@@ -204,18 +205,20 @@ const Checkout = () => {
   return (
     <Page>
       <PageHeader
-        eyebrow="🔒 Express Checkout"
         title="Checkout"
         text="Order seamlessly in Pakistani Rupees (PKR) without creating an account."
       />
 
       {!user && (
         <div className="paper-box px-5 py-3.5 mb-7 flex flex-wrap items-center justify-between gap-3 text-sm">
-          <span className="ink-soft">
-            ✨ <strong>Guest Checkout Active</strong> — No sign-in required. Email &amp; WhatsApp confirmation link sent upon placement.
+          <span className="ink-soft inline-flex items-center gap-2">
+            <Sparkles size={15} strokeWidth={1.5} className="ink-brass shrink-0" />
+            <span>
+              <strong>Guest Checkout Active</strong> — No sign-in required. Email &amp; WhatsApp confirmation sent upon placement.
+            </span>
           </span>
-          <Link to="/login" className="text-xs uppercase tracking-[0.14em] font-semibold text-[var(--emerald)] hover:underline">
-            Have an account? Sign in →
+          <Link to="/login" className="text-xs font-semibold text-[var(--color-primary)] hover:underline inline-flex items-center gap-1">
+            Have an account? Sign in <ArrowRight size={13} strokeWidth={1.5} />
           </Link>
         </div>
       )}
@@ -261,7 +264,7 @@ const Checkout = () => {
 
             <div className="grid md:grid-cols-2 gap-4">
               <div>
-                <label htmlFor="chk-fullName" className="block label-caps mb-1.5">Full Name *</label>
+                <label htmlFor="chk-fullName" className="block text-xs font-medium ink-soft mb-1.5">Full Name *</label>
                 <input
                   id="chk-fullName"
                   name="fullName"
@@ -275,7 +278,7 @@ const Checkout = () => {
 
               {!user ? (
                 <div>
-                  <label htmlFor="chk-email" className="block label-caps mb-1.5">Email Address *</label>
+                  <label htmlFor="chk-email" className="block text-xs font-medium ink-soft mb-1.5">Email Address *</label>
                   <input
                     id="chk-email"
                     name="email"
@@ -289,7 +292,7 @@ const Checkout = () => {
                 </div>
               ) : (
                 <div>
-                  <label htmlFor="chk-phone" className="block label-caps mb-1.5">Phone Number *</label>
+                  <label htmlFor="chk-phone" className="block text-xs font-medium ink-soft mb-1.5">Phone Number *</label>
                   <input
                     id="chk-phone"
                     name="phone"
@@ -304,7 +307,7 @@ const Checkout = () => {
 
               {!user && (
                 <div>
-                  <label htmlFor="chk-phone" className="block label-caps mb-1.5">Mobile / WhatsApp Number *</label>
+                  <label htmlFor="chk-phone" className="block text-xs font-medium ink-soft mb-1.5">Mobile / WhatsApp Number *</label>
                   <input
                     id="chk-phone"
                     name="phone"
@@ -318,7 +321,7 @@ const Checkout = () => {
               )}
 
               <div className={!user ? '' : 'md:col-span-2'}>
-                <label htmlFor="chk-city" className="block label-caps mb-1.5">City *</label>
+                <label htmlFor="chk-city" className="block text-xs font-medium ink-soft mb-1.5">City *</label>
                 <input
                   id="chk-city"
                   name="city"
@@ -331,7 +334,7 @@ const Checkout = () => {
               </div>
 
               <div className="md:col-span-2">
-                <label htmlFor="chk-street" className="block label-caps mb-1.5">Street Address *</label>
+                <label htmlFor="chk-street" className="block text-xs font-medium ink-soft mb-1.5">Street Address *</label>
                 <input
                   id="chk-street"
                   name="street"
@@ -344,7 +347,7 @@ const Checkout = () => {
               </div>
 
               <div>
-                <label htmlFor="chk-province" className="block label-caps mb-1.5">Province (Optional)</label>
+                <label htmlFor="chk-province" className="block text-xs font-medium ink-soft mb-1.5">Province (Optional)</label>
                 <input
                   id="chk-province"
                   name="province"
@@ -356,7 +359,7 @@ const Checkout = () => {
               </div>
 
               <div>
-                <label htmlFor="chk-postalCode" className="block label-caps mb-1.5">Postal Code (Optional)</label>
+                <label htmlFor="chk-postalCode" className="block text-xs font-medium ink-soft mb-1.5">Postal Code (Optional)</label>
                 <input
                   id="chk-postalCode"
                   name="postalCode"
@@ -370,27 +373,32 @@ const Checkout = () => {
           </section>
 
           <section className="card-surface p-6">
-            <h2 className="font-display text-2xl mb-4">🔒 Payment Method (PKR Only)</h2>
+            <h2 className="font-display text-2xl mb-4 flex items-center gap-2">
+              <Lock size={18} strokeWidth={1.5} className="ink-brass" />
+              Payment Method (PKR Only)
+            </h2>
             <div className="grid grid-cols-2 gap-3">
               {[
-                { key: 'cod', label: '🚚 Cash on Delivery' },
-                { key: 'bank_transfer', label: '🏦 Bank Transfer' },
-                { key: 'easypaisa', label: 'EasyPaisa (Soon)' },
-                { key: 'jazzcash', label: 'JazzCash (Soon)' },
+                { key: 'cod', label: 'Cash on Delivery', Icon: Truck },
+                { key: 'bank_transfer', label: 'Bank Transfer', Icon: Landmark },
+                { key: 'easypaisa', label: 'EasyPaisa (Soon)', Icon: null },
+                { key: 'jazzcash', label: 'JazzCash (Soon)', Icon: null },
               ].map((m) => (
                 <button
                   type="button"
                   key={m.key}
                   onClick={() => handlePaymentMethodChange(m.key)}
-                  className={paymentMethod === m.key ? 'btn-primary' : 'btn-outline'}
+                  className={paymentMethod === m.key ? 'btn-primary' : 'btn-secondary'}
                 >
+                  {m.Icon && <m.Icon size={15} strokeWidth={1.5} />}
                   {m.label}
                 </button>
               ))}
             </div>
 
-            <p className="text-xs ink-muted mt-3">
-              🔒 All orders are billed strictly in Pakistani Rupees (PKR / Rs.).
+            <p className="text-xs ink-muted mt-3 flex items-center gap-1.5">
+              <Lock size={12} strokeWidth={1.5} />
+              All orders are billed strictly in Pakistani Rupees (PKR / Rs.).
             </p>
 
             {paymentMethod === 'bank_transfer' && bankDetails && (
@@ -406,7 +414,10 @@ const Checkout = () => {
           </section>
 
           <section className="card-surface p-6 space-y-4">
-            <h2 className="font-display text-2xl">🎁 Gift Wrapping &amp; Note</h2>
+            <h2 className="font-display text-2xl flex items-center gap-2">
+              <Gift size={18} strokeWidth={1.5} className="ink-brass" />
+              Gift Wrapping &amp; Note
+            </h2>
             <div className="grid sm:grid-cols-2 gap-3">
               <button
                 type="button"
@@ -415,7 +426,7 @@ const Checkout = () => {
                 className="chip text-left px-4 py-3"
               >
                 <span className="block text-sm font-medium">Unbleached Cotton Pouch</span>
-                <span className="block text-xs opacity-80">Complimentary with every plate</span>
+                <span className="block text-xs opacity-80">Complimentary with every piece</span>
               </button>
               <button
                 type="button"
@@ -431,7 +442,7 @@ const Checkout = () => {
             </div>
 
             <div>
-              <label htmlFor="checkout-gift-note" className="block label-caps mb-1.5">
+              <label htmlFor="checkout-gift-note" className="block text-xs font-medium ink-soft mb-1.5">
                 Handwritten Card Note (Optional)
               </label>
               <textarea
@@ -496,7 +507,7 @@ const Checkout = () => {
                 type="button"
                 onClick={applyCoupon}
                 disabled={!couponCode.trim()}
-                className="btn-outline px-4"
+                className="btn-secondary px-4"
               >
                 Apply
               </button>
@@ -510,9 +521,10 @@ const Checkout = () => {
               <button
                 type="button"
                 onClick={() => setCouponCode(config.activeOfferCode)}
-                className="mt-2 text-xs text-[var(--emerald)] underline cursor-pointer bg-transparent border-0 p-0"
+                className="mt-2 inline-flex items-center gap-1.5 text-xs text-[var(--color-primary)] underline cursor-pointer bg-transparent border-0 p-0"
               >
-                🏷️ Use active code: <strong>{config.activeOfferCode}</strong>
+                <Tag size={12} strokeWidth={1.5} />
+                <span>Use active code: <strong>{config.activeOfferCode}</strong></span>
               </button>
             )}
           </div>
@@ -542,7 +554,7 @@ const Checkout = () => {
               <span className="text-sm font-medium ink-soft">
                 Total Payable
               </span>
-              <span className="font-display text-3xl text-[var(--emerald)]">
+              <span className="font-display text-3xl text-[var(--color-primary)]">
                 {formatPrice(estimatedTotal)}
               </span>
             </div>
@@ -557,7 +569,9 @@ const Checkout = () => {
             disabled={placing}
             className="btn-primary w-full"
           >
-            {placing ? 'Placing Order…' : '🔒 Place Order →'}
+            <Lock size={15} strokeWidth={1.5} />
+            {placing ? 'Placing Order…' : 'Place Order'}
+            <ArrowRight size={15} strokeWidth={1.5} />
           </button>
         </aside>
       </div>

@@ -1,5 +1,6 @@
 import { forwardRef, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { ArrowRight, Check, ChevronLeft, ChevronRight, Star, X } from 'lucide-react';
 import { useCurrency } from '../../context/CurrencyContext';
 import { getProductGalleryImages } from '../../utils/productImages';
 
@@ -75,8 +76,8 @@ const LookbookFocusSlip = forwardRef(function LookbookFocusSlip(
   const isAllAdded = allIds.every((id) => addedIds.includes(id));
 
   const tryOnType = item.tryOnType || productData.tryOnType;
-  const rating = Number(item.rating || productData.rating || 4.8);
-  const numReviews = Number(item.numReviews || productData.numReviews || 12);
+  const rating = Number(item.rating ?? productData.rating ?? 0);
+  const numReviews = Number(item.numReviews ?? productData.numReviews ?? 0);
   const descriptionText =
     item.description ||
     productData.description ||
@@ -134,7 +135,7 @@ const LookbookFocusSlip = forwardRef(function LookbookFocusSlip(
                   className="lb-showcase-iconbtn"
                   aria-label="Previous piece"
                 >
-                  ‹
+                  <ChevronLeft size={15} strokeWidth={1.5} />
                 </button>
                 <button
                   type="button"
@@ -142,7 +143,7 @@ const LookbookFocusSlip = forwardRef(function LookbookFocusSlip(
                   className="lb-showcase-iconbtn"
                   aria-label="Next piece"
                 >
-                  ›
+                  <ChevronRight size={15} strokeWidth={1.5} />
                 </button>
               </>
             )}
@@ -153,7 +154,7 @@ const LookbookFocusSlip = forwardRef(function LookbookFocusSlip(
               aria-label="Close showcase"
               onClick={onClose}
             >
-              ×
+              <X size={15} strokeWidth={1.5} />
             </button>
           </div>
         </header>
@@ -198,10 +199,13 @@ const LookbookFocusSlip = forwardRef(function LookbookFocusSlip(
 
           <div className="lb-showcase-dossier">
             <div className="lb-showcase-meta-row">
-              <span className="lb-showcase-rating">
-                <span>★ {rating.toFixed(1)}</span>
-                <span className="ink-muted">({numReviews} reviews)</span>
-              </span>
+              {numReviews > 0 && rating > 0 && (
+                <span className="lb-showcase-rating">
+                  <Star size={13} strokeWidth={1.5} fill="currentColor" />
+                  <span>{rating.toFixed(1)}</span>
+                  <span className="ink-muted">({numReviews} reviews)</span>
+                </span>
+              )}
               <span className="lb-showcase-stock">
                 {displayStock > 0 ? `In stock · ${displayStock} available` : 'Out of stock'}
               </span>
@@ -263,18 +267,22 @@ const LookbookFocusSlip = forwardRef(function LookbookFocusSlip(
                 onClick={() => onAddProduct(productData, selectedVariantSku || undefined)}
                 className={`lb-showcase-bag ${isMainAdded ? 'is-added' : ''}`}
               >
-                {isMainAdded
-                  ? '✓ Added to Bag'
-                  : displayStock < 1
-                  ? 'Sold Out'
-                  : `Add to Bag — ${formatPrice(displayPrice)}`}
+                {isMainAdded ? (
+                  <span className="inline-flex items-center gap-1.5">
+                    <Check size={14} strokeWidth={1.5} /> Added to Bag
+                  </span>
+                ) : displayStock < 1 ? (
+                  'Sold Out'
+                ) : (
+                  `Add to Bag — ${formatPrice(displayPrice)}`
+                )}
               </button>
 
               <button
                 type="button"
                 onClick={() => onToggleWishlist?.(productData)}
                 aria-pressed={isWished}
-                aria-label={isWished ? 'Remove from saved' : 'Save plate'}
+                aria-label={isWished ? 'Remove from saved' : 'Save piece'}
                 className={`lb-showcase-wish ${isWished ? 'is-wished' : ''}`}
               >
                 {isWished ? 'Saved' : 'Save'}
@@ -288,7 +296,7 @@ const LookbookFocusSlip = forwardRef(function LookbookFocusSlip(
                   onClick={onClose}
                   className="lb-showcase-sublink"
                 >
-                  Virtual Try-On →
+                  Virtual Try-On <ArrowRight size={13} strokeWidth={1.5} />
                 </Link>
               )}
               <Link
@@ -296,7 +304,7 @@ const LookbookFocusSlip = forwardRef(function LookbookFocusSlip(
                 onClick={onClose}
                 className="lb-showcase-sublink is-primary"
               >
-                Full Plate Page →
+                Full Product Page <ArrowRight size={13} strokeWidth={1.5} />
               </Link>
             </div>
 

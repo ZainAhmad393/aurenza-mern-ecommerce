@@ -70,7 +70,7 @@ export default function ProductImageUploader({
   return (
     <div className="space-y-6">
       <div>
-        <label className="block label-caps mb-1.5">
+        <label className="block text-xs font-medium ink-soft mb-1.5">
           Product Images ({images.length}/{maxImages})
         </label>
         <p className="text-xs ink-muted mb-3">
@@ -107,7 +107,7 @@ export default function ProductImageUploader({
                 </div>
               ) : (
                 <>
-                  <span className="text-xs font-medium uppercase tracking-[0.14em]">
+                  <span className="text-xs font-medium">
                     + Upload Images
                   </span>
                   <span className="text-[11px] ink-muted mt-1">PNG, JPG, WEBP up to 5MB</span>
@@ -127,7 +127,7 @@ export default function ProductImageUploader({
       </div>
 
       <div className="pt-4 border-t hairline-rule">
-        <label className="block label-caps mb-1">
+        <label className="block text-xs font-medium ink-soft mb-1">
           Virtual Try-On Asset (Optional Transparent PNG)
         </label>
         <p className="text-xs ink-muted mb-3">
@@ -150,7 +150,7 @@ export default function ProductImageUploader({
             </div>
           ) : null}
 
-          <label className="btn-outline cursor-pointer">
+          <label className="btn-secondary cursor-pointer">
             {uploadingTryOn && <span className="admin-spinner admin-spinner--sm" aria-hidden="true" />}
             <span>{tryOnImage ? 'Replace Try-On PNG' : 'Upload Try-On PNG'}</span>
             <input

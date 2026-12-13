@@ -30,7 +30,7 @@ const Login = () => {
         animate={{ opacity: 1, y: 0 }}
         className="w-full max-w-md card-surface p-8 md:p-10"
       >
-        <p className="specimen-stamp text-center mb-1.5">AURENZA</p>
+        <p className="text-xs font-medium ink-brass text-center mb-1.5">AURENZA</p>
         <h1 className="font-display text-center text-3xl mb-8">Sign in</h1>
         <input
           type="email"

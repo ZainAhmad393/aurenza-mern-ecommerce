@@ -11,19 +11,30 @@ export default {
   ],
   theme: {
     fontFamily: {
-      display: ['Playfair Display', 'Cormorant Garamond', 'Georgia', 'serif'],
-      sans: ['Jost', 'system-ui', 'sans-serif'],
-      body: ['Jost', 'system-ui', 'sans-serif'],
+      display: ['Playfair Display', 'Georgia', 'serif'],
+      sans: ['DM Sans', 'system-ui', 'sans-serif'],
+      body: ['DM Sans', 'system-ui', 'sans-serif'],
       hand: ['Playfair Display', 'Georgia', 'serif'],
     },
     extend: {
+      maxWidth: {
+        container: '1280px',
+      },
+      borderRadius: {
+        DEFAULT: '12px',
+        sm: '12px',
+        md: '12px',
+        lg: '12px',
+        xl: '12px',
+      },
       colors: {
-        ivory: '#FBF7F2',
-        blush: '#F4E4DE',
+        ivory: '#FAF8F4',
+        stone: '#F2EFE8',
         emerald: '#0F3D33',
-        rosegold: '#C98B7B',
-        champagne: '#E8D5B0',
-        espresso: '#231B17',
+        gold: '#C4A259',
+        'gold-text': '#785D22',
+        ink: '#181816',
+        muted: '#63615B',
       },
     },
   },

@@ -66,18 +66,17 @@ const Wishlist = () => {
   return (
     <Page>
       <PageHeader
-        eyebrow="Saved Plates"
         title="Your saved edit"
-        text={!loading && products.length ? `${products.length} saved ${products.length === 1 ? 'plate' : 'plates'}` : 'Numbered plates set aside for closer reading.'}
+        text={!loading && products.length ? `${products.length} saved ${products.length === 1 ? 'piece' : 'pieces'}` : 'Pieces set aside for closer reading.'}
       >
         {!loading && products.length > 1 && (
           <motion.button
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ delay: 0.25 }}
-            whileTap={{ scale: 0.98 }}
+            whileTap={{ scale: 0.985 }}
             onClick={addAll}
-            className="btn-outline mt-6"
+            className="btn-secondary mt-6"
           >
             Add all to bag
           </motion.button>
@@ -85,16 +84,16 @@ const Wishlist = () => {
       </PageHeader>
 
       {loading ? (
-        <ProductGridSkeleton count={4} cols="grid-cols-2 md:grid-cols-4" />
+        <ProductGridSkeleton count={4} cols="grid-cols-1 sm:grid-cols-2 lg:grid-cols-4" />
       ) : products.length === 0 ? (
         <EmptyState
-          title="No saved plates yet"
-          text="Use the Save mark on any catalogue plate to keep it here."
+          title="No saved pieces yet"
+          text="Use the Save button on any piece to keep it here."
           to="/collections"
           cta="Browse the catalogue"
         />
       ) : (
-        <motion.div variants={gridStagger} initial="hidden" animate="visible" className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-6">
+        <motion.div variants={gridStagger} initial="hidden" animate="visible" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
           {products.map((p, index) => (
             <motion.div key={p._id} variants={gridItem}>
               <ProductCard product={p} index={index} uniform />

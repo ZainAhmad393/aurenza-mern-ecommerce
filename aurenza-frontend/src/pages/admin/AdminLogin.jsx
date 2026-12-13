@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { ArrowLeft, Lock, Shield } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../../api/axios';
 import { useAuth } from '../../context/AuthContext';
@@ -73,12 +74,15 @@ const AdminLogin = () => {
 
   return (
     <div className="auth-screen">
-      <div className="w-full max-w-md paper-box bg-[var(--ivory)] p-8 md:p-10">
+      <div className="w-full max-w-md paper-box p-8 md:p-10">
         <div className="text-center mb-7">
-          <div className="emoji-circle mx-auto mb-3" aria-hidden="true">
-            {needsBootstrap ? '🛡️' : '🔒'}
+          <div
+            className="w-11 h-11 rounded-[var(--radius)] bg-[var(--color-surface-subtle)] border border-[var(--color-border)] flex items-center justify-center text-[var(--color-primary)] mx-auto mb-3"
+            aria-hidden="true"
+          >
+            {needsBootstrap ? <Shield size={20} strokeWidth={1.5} /> : <Lock size={20} strokeWidth={1.5} />}
           </div>
-          <p className="label-caps">AURENZA Atelier</p>
+          <p className="text-xs font-medium ink-muted">AURENZA Atelier</p>
           <h1 className="font-display text-3xl mt-1">
             {needsBootstrap ? 'Claim Studio Admin' : 'Admin Workspace'}
           </h1>
@@ -101,7 +105,7 @@ const AdminLogin = () => {
 
             {needsBootstrap && (
               <div>
-                <label htmlFor="admin-name" className="block label-caps mb-1.5">
+                <label htmlFor="admin-name" className="block text-xs font-medium ink-soft mb-1.5">
                   Administrator Full Name
                 </label>
                 <input
@@ -117,7 +121,7 @@ const AdminLogin = () => {
             )}
 
             <div>
-              <label htmlFor="admin-email" className="block label-caps mb-1.5">
+              <label htmlFor="admin-email" className="block text-xs font-medium ink-soft mb-1.5">
                 Admin Email
               </label>
               <input
@@ -132,7 +136,7 @@ const AdminLogin = () => {
             </div>
 
             <div>
-              <label htmlFor="admin-password" className="block label-caps mb-1.5">
+              <label htmlFor="admin-password" className="block text-xs font-medium ink-soft mb-1.5">
                 {needsBootstrap ? 'Password (12+ Characters)' : 'Password'}
               </label>
               <input
@@ -148,20 +152,27 @@ const AdminLogin = () => {
             </div>
 
             <button type="submit" disabled={submitting} className="btn-primary w-full mt-2">
-              {submitting
-                ? needsBootstrap
-                  ? 'Activating Admin…'
-                  : 'Signing in…'
-                : needsBootstrap
-                ? '🛡️ Claim Admin & Enter'
-                : '🔒 Sign In to Dashboard'}
+              {submitting ? (
+                <span>{needsBootstrap ? 'Activating Admin…' : 'Signing in…'}</span>
+              ) : needsBootstrap ? (
+                <>
+                  <Shield size={16} strokeWidth={1.5} aria-hidden="true" />
+                  <span>Claim Admin &amp; Enter</span>
+                </>
+              ) : (
+                <>
+                  <Lock size={16} strokeWidth={1.5} aria-hidden="true" />
+                  <span>Sign In to Dashboard</span>
+                </>
+              )}
             </button>
           </form>
         )}
 
         <div className="mt-6 pt-5 border-t hairline-rule text-center">
-          <Link to="/" className="text-xs uppercase tracking-[0.16em] ink-soft hover:text-[var(--emerald)]">
-            ← Return to Storefront
+          <Link to="/" className="text-xs ink-soft hover:text-[var(--color-primary)] inline-flex items-center gap-1.5">
+            <ArrowLeft size={14} strokeWidth={1.5} aria-hidden="true" />
+            <span>Return to Storefront</span>
           </Link>
         </div>
       </div>

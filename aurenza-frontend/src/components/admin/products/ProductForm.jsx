@@ -115,7 +115,7 @@ export default function ProductForm({
       <form onSubmit={handleFormSubmit} className="space-y-6">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <div>
-            <label className="block label-caps mb-1.5">
+            <label className="block text-xs font-medium ink-soft mb-1.5">
               Product Name <span className="ink-oxblood">*</span>
             </label>
             <input
@@ -130,7 +130,7 @@ export default function ProductForm({
           </div>
 
           <div>
-            <label className="block label-caps mb-1.5">
+            <label className="block text-xs font-medium ink-soft mb-1.5">
               URL Slug <span className="ink-oxblood">*</span>
             </label>
             <input
@@ -147,7 +147,7 @@ export default function ProductForm({
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <div>
-            <label className="block label-caps mb-1.5">
+            <label className="block text-xs font-medium ink-soft mb-1.5">
               Category <span className="ink-oxblood">*</span>
             </label>
             <select
@@ -167,7 +167,7 @@ export default function ProductForm({
           </div>
 
           <div>
-            <label className="block label-caps mb-1.5">Material</label>
+            <label className="block text-xs font-medium ink-soft mb-1.5">Material</label>
             <input
               type="text"
               name="material"
@@ -181,7 +181,7 @@ export default function ProductForm({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-6">
           <div>
-            <label className="block label-caps mb-1.5">
+            <label className="block text-xs font-medium ink-soft mb-1.5">
               Price (PKR) <span className="ink-oxblood">*</span>
             </label>
             <input
@@ -197,7 +197,7 @@ export default function ProductForm({
           </div>
 
           <div>
-            <label className="block label-caps mb-1.5">Compare Price</label>
+            <label className="block text-xs font-medium ink-soft mb-1.5">Compare Price</label>
             <input
               type="number"
               name="compareAtPrice"
@@ -210,7 +210,7 @@ export default function ProductForm({
           </div>
 
           <div>
-            <label className="block label-caps mb-1.5">
+            <label className="block text-xs font-medium ink-soft mb-1.5">
               Stock <span className="ink-oxblood">*</span>
             </label>
             <input
@@ -226,7 +226,7 @@ export default function ProductForm({
           </div>
 
           <div>
-            <label className="block label-caps mb-1.5">SKU</label>
+            <label className="block text-xs font-medium ink-soft mb-1.5">SKU</label>
             <input
               type="text"
               name="sku"
@@ -254,7 +254,7 @@ export default function ProductForm({
                   variants: [...(prev.variants || []), { sku: '', name: '', price: '', stock: 0, isActive: true }],
                 }))
               }
-              className="btn-outline"
+              className="btn-secondary"
             >
               Add variant
             </button>
@@ -345,7 +345,7 @@ export default function ProductForm({
                       variants: prev.variants.filter((_, i) => i !== index),
                     }))
                   }
-                  className="text-xs uppercase tracking-[0.12em] ink-oxblood underline"
+                  className="text-xs font-medium ink-oxblood underline"
                 >
                   Remove
                 </button>
@@ -361,7 +361,7 @@ export default function ProductForm({
         </section>
 
         <div>
-          <label className="block label-caps mb-1.5">
+          <label className="block text-xs font-medium ink-soft mb-1.5">
             Description <span className="ink-oxblood">*</span>
           </label>
           <textarea
@@ -377,7 +377,7 @@ export default function ProductForm({
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <div>
-            <label className="block label-caps mb-1.5">Virtual Try-On Type</label>
+            <label className="block text-xs font-medium ink-soft mb-1.5">Virtual Try-On Type</label>
             <select
               name="tryOnType"
               value={formData.tryOnType}
@@ -393,7 +393,7 @@ export default function ProductForm({
           </div>
 
           <div>
-            <label className="block label-caps mb-1.5">Event Tags (Comma Separated)</label>
+            <label className="block text-xs font-medium ink-soft mb-1.5">Event Tags (Comma Separated)</label>
             <input
               type="text"
               name="eventTags"
@@ -444,7 +444,7 @@ export default function ProductForm({
           </label>
 
           <label className="flex items-center gap-2.5 text-sm">
-            <span className="label-caps">Hero order</span>
+            <span className="text-xs font-medium ink-soft">Hero order</span>
             <input
               type="number"
               name="heroOrder"
@@ -458,7 +458,7 @@ export default function ProductForm({
 
         <div className="flex items-center justify-end gap-4 pt-4 border-t hairline-rule">
           {isEditing && (
-            <button type="button" onClick={onCancel} disabled={submitting} className="btn-outline">
+            <button type="button" onClick={onCancel} disabled={submitting} className="btn-secondary">
               Cancel Edit
             </button>
           )}

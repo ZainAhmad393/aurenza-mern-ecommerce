@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
+import { X } from 'lucide-react';
 import { ATELIER_EASE, modalRevealTransition } from '../utils/motionPresets';
 
 const GUIDE_TABS = {
@@ -87,9 +88,9 @@ const SizeGuideModal = ({ open, onClose, initialCategory = '' }) => {
         >
           <motion.div
             key="size-guide-modal"
-            initial={{ opacity: 0, y: 16 }}
+            initial={{ opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 12 }}
+            exit={{ opacity: 0, y: 10 }}
             transition={modalRevealTransition}
             className="catalogue-modal catalogue-modal--single"
           >
@@ -99,11 +100,11 @@ const SizeGuideModal = ({ open, onClose, initialCategory = '' }) => {
               aria-label="Close size guide"
               className="catalogue-modal-close"
             >
-              Close
+              <X size={15} strokeWidth={1.5} aria-hidden="true" />
+              <span>Close</span>
             </button>
 
             <div className="p-6 md:p-8 pt-12 overflow-y-auto w-full">
-              <p className="specimen-stamp mb-2">Workshop Calibration</p>
               <h2 className="font-display text-3xl leading-tight mb-2">Size &amp; fit guide</h2>
               <p className="text-sm ink-soft mb-5">{active.caption}</p>
 
@@ -122,12 +123,12 @@ const SizeGuideModal = ({ open, onClose, initialCategory = '' }) => {
                 ))}
               </div>
 
-              <div className="overflow-x-auto border hairline-rule mb-5">
+              <div className="overflow-x-auto border hairline-rule rounded-[var(--radius)] mb-5">
                 <table className="w-full text-left text-sm border-collapse">
                   <thead>
-                    <tr className="border-b hairline-rule bg-paper-warm">
+                    <tr className="border-b hairline-rule bg-[var(--color-surface-subtle)]">
                       {active.headers.map((header) => (
-                        <th key={header} className="py-2.5 px-3 label-caps">
+                        <th key={header} className="py-2.5 px-3 text-xs font-semibold ink-muted">
                           {header}
                         </th>
                       ))}
@@ -146,7 +147,7 @@ const SizeGuideModal = ({ open, onClose, initialCategory = '' }) => {
               </div>
 
               <div className="paper-box p-4">
-                <p className="label-caps mb-1">Bench fitting note</p>
+                <p className="text-xs font-semibold ink-soft mb-1">Bench fitting note</p>
                 <p className="text-xs leading-relaxed ink-soft">{active.note}</p>
               </div>
             </div>

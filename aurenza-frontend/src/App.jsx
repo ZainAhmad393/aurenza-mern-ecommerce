@@ -8,7 +8,6 @@ import AtelierAgentDrawer from './components/AtelierAgentDrawer';
 import ProtectedRoute from './components/ProtectedRoute';
 import AdminRoute from './components/AdminRoute';
 import PageLoader from './components/PageLoader';
-import CursorGlow from './components/CursorGlow';
 
 import Home from './pages/Home';
 import ProductDetail from './pages/ProductDetail';
@@ -42,13 +41,14 @@ const AdminHero = lazy(() => import('./pages/admin/AdminHero'));
 
 const RouteLoader = () => (
   <div className="route-loader">
-    ✨ Preparing AURENZA Atelier…
+    Loading AURENZA Atelier...
   </div>
 );
 
 function App() {
   const location = useLocation();
   const isAdminRoute = location.pathname.startsWith('/admin');
+  const showFloatingConcierge = !isAdminRoute && location.pathname !== '/try-on';
   const mobileFloatClass = location.pathname.startsWith('/product/')
     ? 'is-above-pdp'
     : location.pathname === '/build-your-bundle'
@@ -58,7 +58,6 @@ function App() {
   return (
     <MotionConfig reducedMotion="user">
       <PageLoader />
-      {!isAdminRoute && <CursorGlow />}
       {!isAdminRoute && <Navbar />}
       <Suspense fallback={<RouteLoader />}>
         <motion.div
@@ -104,8 +103,8 @@ function App() {
         </motion.div>
       </Suspense>
       {!isAdminRoute && <Footer />}
-      {!isAdminRoute && <AtelierAgentDrawer offsetClass={mobileFloatClass} />}
-      {!isAdminRoute && <WhatsAppButton offsetClass={mobileFloatClass} />}
+      {showFloatingConcierge && <AtelierAgentDrawer offsetClass={mobileFloatClass} />}
+      {showFloatingConcierge && <WhatsAppButton offsetClass={mobileFloatClass} />}
     </MotionConfig>
   );
 }

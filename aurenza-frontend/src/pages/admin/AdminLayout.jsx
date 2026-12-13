@@ -2,28 +2,54 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import toast from 'react-hot-toast';
+import {
+  ArrowLeft,
+  ArrowRight,
+  BarChart3,
+  Bell,
+  ClipboardList,
+  Folder,
+  Gem,
+  Image,
+  LogOut,
+  Mail,
+  Menu,
+  Moon,
+  Package,
+  Plus,
+  Settings,
+  Shield,
+  Star,
+  Store,
+  Sun,
+  Tag,
+  User,
+  Users,
+  Wrench,
+  X,
+} from 'lucide-react';
 import api from '../../api/axios';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { ATELIER_EASE } from '../../utils/motionPresets';
 
 const PRIMARY_NAV = [
-  { to: '/admin/dashboard', label: 'Dashboard', icon: '📊', exact: true },
-  { to: '/admin/products', label: 'Products', icon: '💍' },
-  { to: '/admin/orders', label: 'Orders', icon: '📦' },
-  { to: '/admin/customers', label: 'Customers & Offers', icon: '👥' },
-  { to: '/admin/operations?tab=coupons', label: 'Coupons', icon: '🏷️', matchTab: 'coupons' },
-  { to: '/admin/operations?tab=reviews', label: 'Reviews', icon: '⭐', matchTab: 'reviews' },
-  { to: '/admin/hero', label: 'Banners', icon: '🖼️' },
-  { to: '/admin/operations?tab=settings', label: 'Studio Controls', icon: '⚙️', matchTab: 'settings' },
+  { to: '/admin/dashboard', label: 'Dashboard', icon: BarChart3, exact: true },
+  { to: '/admin/products', label: 'Products', icon: Gem },
+  { to: '/admin/orders', label: 'Orders', icon: Package },
+  { to: '/admin/customers', label: 'Customers & Offers', icon: Users },
+  { to: '/admin/operations?tab=coupons', label: 'Coupons', icon: Tag, matchTab: 'coupons' },
+  { to: '/admin/operations?tab=reviews', label: 'Reviews', icon: Star, matchTab: 'reviews' },
+  { to: '/admin/hero', label: 'Banners', icon: Image },
+  { to: '/admin/operations?tab=settings', label: 'Studio Controls', icon: Settings, matchTab: 'settings' },
 ];
 
 const SECONDARY_NAV = [
-  { to: '/admin/categories', label: 'Categories', icon: '📂' },
-  { to: '/admin/inventory', label: 'Inventory', icon: '📋' },
-  { to: '/admin/operations?tab=emails', label: 'Email Outbox', icon: '✉️', matchTab: 'emails' },
-  { to: '/admin/operations?tab=security', label: 'Security', icon: '🛡️', matchTab: 'security' },
-  { to: '/admin/operations', label: 'All Ops', icon: '🛠️' },
+  { to: '/admin/categories', label: 'Categories', icon: Folder },
+  { to: '/admin/inventory', label: 'Inventory', icon: ClipboardList },
+  { to: '/admin/operations?tab=emails', label: 'Email Outbox', icon: Mail, matchTab: 'emails' },
+  { to: '/admin/operations?tab=security', label: 'Security', icon: Shield, matchTab: 'security' },
+  { to: '/admin/operations', label: 'All Ops', icon: Wrench },
 ];
 
 const ROUTE_TITLES = {
@@ -155,33 +181,35 @@ const AdminLayout = () => {
     <div className="admin-shell min-h-screen flex flex-col md:flex-row" data-admin-theme={adminTheme}>
       {/* Mobile Admin Topbar */}
       <header className="admin-mobile-bar md:hidden no-print">
-        <Link to="/admin/dashboard" className="font-display text-lg tracking-[0.18em]">
-          AURENZA <span className="text-[11px] uppercase tracking-[0.16em] text-[var(--champagne)] ml-1">Admin</span>
+        <Link to="/admin/dashboard" className="font-display text-lg tracking-wide">
+          AURENZA <span className="text-xs text-[var(--color-accent-on-dark)] ml-1 font-sans">Admin</span>
         </Link>
         <div className="flex items-center gap-2">
           <Link
             to="/admin/operations?tab=notifications"
             aria-label={`Admin alerts, ${unreadCount} unread`}
-            className="admin-mobile-toggle relative"
+            className="admin-mobile-toggle relative inline-flex items-center gap-1"
           >
-            🔔{unreadCount > 0 ? ` (${unreadCount})` : ''}
+            <Bell size={15} strokeWidth={1.5} aria-hidden="true" />
+            {unreadCount > 0 ? <span>({unreadCount})</span> : null}
           </Link>
           <button
             type="button"
             onClick={toggleAdminTheme}
             aria-label={adminTheme === 'dark' ? 'Switch admin to light mode' : 'Switch admin to dark mode'}
-            className="admin-mobile-toggle"
+            className="admin-mobile-toggle inline-flex items-center"
           >
-            {adminTheme === 'dark' ? '☀️' : '🌙'}
+            {adminTheme === 'dark' ? <Sun size={15} strokeWidth={1.5} aria-hidden="true" /> : <Moon size={15} strokeWidth={1.5} aria-hidden="true" />}
           </button>
           <button
             type="button"
             onClick={() => setMobileNavOpen((prev) => !prev)}
             aria-expanded={mobileNavOpen}
             aria-label={mobileNavOpen ? 'Close admin menu' : 'Open admin menu'}
-            className="admin-mobile-toggle"
+            className="admin-mobile-toggle inline-flex items-center gap-1.5"
           >
-            {mobileNavOpen ? '✕ Close' : '☰ Menu'}
+            {mobileNavOpen ? <X size={15} strokeWidth={1.5} aria-hidden="true" /> : <Menu size={15} strokeWidth={1.5} aria-hidden="true" />}
+            <span>{mobileNavOpen ? 'Close' : 'Menu'}</span>
           </button>
         </div>
       </header>
@@ -195,41 +223,48 @@ const AdminLayout = () => {
           aria-label="Admin navigation"
         >
           <div className="flex items-center justify-between pb-4 mb-4 border-b hairline-rule-light">
-            <span className="text-xs uppercase tracking-[0.18em] text-[var(--champagne)]">
-              ✨ AURENZA Studio
+            <span className="text-xs font-medium text-[var(--color-accent-on-dark)]">
+              AURENZA Studio
             </span>
             <button
               type="button"
               onClick={() => setMobileNavOpen(false)}
-              className="admin-mobile-toggle"
+              className="admin-mobile-toggle inline-flex items-center gap-1.5"
             >
-              ✕ Close
+              <X size={14} strokeWidth={1.5} aria-hidden="true" />
+              <span>Close</span>
             </button>
           </div>
           <nav className="flex flex-col gap-1.5 flex-1">
-            {[...PRIMARY_NAV, ...SECONDARY_NAV].map((item) => (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                className={({ isActive }) =>
-                  `admin-nav-link ${isNavItemActive(item, isActive) ? 'is-active' : ''}`
-                }
-              >
-                <span aria-hidden="true">{item.icon}</span>
-                <span>{item.label}</span>
-              </NavLink>
-            ))}
+            {[...PRIMARY_NAV, ...SECONDARY_NAV].map((item) => {
+              const Icon = item.icon;
+              return (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  className={({ isActive }) =>
+                    `admin-nav-link ${isNavItemActive(item, isActive) ? 'is-active' : ''}`
+                  }
+                >
+                  <Icon size={16} strokeWidth={1.5} aria-hidden="true" />
+                  <span>{item.label}</span>
+                </NavLink>
+              );
+            })}
           </nav>
           <div className="pt-4 mt-4 border-t hairline-rule-light flex flex-col gap-2">
             <Link to="/" className="admin-nav-link">
-              <span>🛍️ View Storefront →</span>
+              <Store size={16} strokeWidth={1.5} aria-hidden="true" />
+              <span>View Storefront</span>
+              <ArrowRight size={14} strokeWidth={1.5} aria-hidden="true" />
             </Link>
             <button
               type="button"
               onClick={logout}
               className="admin-nav-link text-left cursor-pointer"
             >
-              <span>🚪 Log out</span>
+              <LogOut size={16} strokeWidth={1.5} aria-hidden="true" />
+              <span>Log out</span>
             </button>
           </div>
         </div>
@@ -242,11 +277,11 @@ const AdminLayout = () => {
         <div className="flex items-center justify-between gap-2 mb-7">
           {!collapsed && (
             <Link to="/admin/dashboard" className="min-w-0">
-              <p className="font-display text-xl tracking-[0.2em] text-[var(--ivory)] truncate">
-                AURENZA ✨
+              <p className="font-display text-xl tracking-wide text-[var(--color-bg)] truncate">
+                AURENZA
               </p>
-              <span className="text-[10.5px] uppercase tracking-[0.2em] text-[var(--champagne)] block mt-0.5">
-                Studio SaaS
+              <span className="text-xs text-[var(--color-accent-on-dark)] block mt-0.5">
+                Atelier Admin
               </span>
             </Link>
           )}
@@ -255,58 +290,64 @@ const AdminLayout = () => {
             onClick={() => setCollapsed((prev) => !prev)}
             aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            className="w-8 h-8 rounded-full border border-[color-mix(in_srgb,var(--champagne)_40%,transparent)] flex items-center justify-center text-xs text-[var(--champagne)] hover:bg-[color-mix(in_srgb,var(--ivory)_12%,transparent)] cursor-pointer shrink-0 mx-auto md:mx-0"
+            className="w-8 h-8 rounded-[var(--radius)] border border-[color-mix(in_srgb,var(--color-accent-on-dark)_40%,transparent)] flex items-center justify-center text-xs text-[var(--color-accent-on-dark)] hover:bg-[color-mix(in_srgb,var(--color-bg)_12%,transparent)] cursor-pointer shrink-0 mx-auto md:mx-0"
           >
-            {collapsed ? '→' : '←'}
+            {collapsed ? <ArrowRight size={14} strokeWidth={1.5} aria-hidden="true" /> : <ArrowLeft size={14} strokeWidth={1.5} aria-hidden="true" />}
           </button>
         </div>
 
         <nav className="flex flex-col gap-1 flex-1" aria-label="Primary admin navigation">
-          {PRIMARY_NAV.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              title={item.label}
-              aria-label={item.label}
-              className={({ isActive }) =>
-                `admin-nav-link ${collapsed ? 'justify-center px-0' : ''} ${
-                  isNavItemActive(item, isActive) ? 'is-active' : ''
-                }`
-              }
-            >
-              <span aria-hidden="true" className="text-base">{item.icon}</span>
-              {!collapsed && <span>{item.label}</span>}
-            </NavLink>
-          ))}
+          {PRIMARY_NAV.map((item) => {
+            const Icon = item.icon;
+            return (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                title={item.label}
+                aria-label={item.label}
+                className={({ isActive }) =>
+                  `admin-nav-link ${collapsed ? 'justify-center px-0' : ''} ${
+                    isNavItemActive(item, isActive) ? 'is-active' : ''
+                  }`
+                }
+              >
+                <Icon size={17} strokeWidth={1.5} aria-hidden="true" />
+                {!collapsed && <span>{item.label}</span>}
+              </NavLink>
+            );
+          })}
 
-          <div className="my-3 border-t border-[color-mix(in_srgb,var(--champagne)_18%,transparent)]" />
+          <div className="my-3 border-t border-[color-mix(in_srgb,var(--color-accent-on-dark)_18%,transparent)]" />
 
-          {SECONDARY_NAV.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              title={item.label}
-              aria-label={item.label}
-              className={({ isActive }) =>
-                `admin-nav-link ${collapsed ? 'justify-center px-0' : ''} ${
-                  isNavItemActive(item, isActive) ? 'is-active' : ''
-                }`
-              }
-            >
-              <span aria-hidden="true" className="text-base">{item.icon}</span>
-              {!collapsed && <span>{item.label}</span>}
-            </NavLink>
-          ))}
+          {SECONDARY_NAV.map((item) => {
+            const Icon = item.icon;
+            return (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                title={item.label}
+                aria-label={item.label}
+                className={({ isActive }) =>
+                  `admin-nav-link ${collapsed ? 'justify-center px-0' : ''} ${
+                    isNavItemActive(item, isActive) ? 'is-active' : ''
+                  }`
+                }
+              >
+                <Icon size={17} strokeWidth={1.5} aria-hidden="true" />
+                {!collapsed && <span>{item.label}</span>}
+              </NavLink>
+            );
+          })}
         </nav>
 
-        <div className="pt-4 mt-4 border-t border-[color-mix(in_srgb,var(--champagne)_20%,transparent)] flex flex-col gap-1">
+        <div className="pt-4 mt-4 border-t border-[color-mix(in_srgb,var(--color-accent-on-dark)_20%,transparent)] flex flex-col gap-1">
           <Link
             to="/"
             title="View Storefront"
             className={`admin-nav-link ${collapsed ? 'justify-center px-0' : ''}`}
           >
-            <span aria-hidden="true">🛍️</span>
-            {!collapsed && <span>Storefront →</span>}
+            <Store size={17} strokeWidth={1.5} aria-hidden="true" />
+            {!collapsed && <span>Storefront</span>}
           </Link>
           <button
             type="button"
@@ -314,7 +355,7 @@ const AdminLayout = () => {
             title="Log out"
             className={`admin-nav-link text-left cursor-pointer ${collapsed ? 'justify-center px-0' : ''}`}
           >
-            <span aria-hidden="true">🚪</span>
+            <LogOut size={17} strokeWidth={1.5} aria-hidden="true" />
             {!collapsed && <span>Log out</span>}
           </button>
         </div>
@@ -324,15 +365,15 @@ const AdminLayout = () => {
       <div className="flex-1 min-w-0 flex flex-col">
         <div className="admin-topbar hidden md:flex no-print">
           <div className="flex items-center gap-3 min-w-0">
-            <span className="text-xs uppercase tracking-[0.18em] text-[var(--rose-gold)] font-semibold">
-              ✨ AURENZA Admin
+            <span className="text-xs text-[var(--color-accent-text)] font-semibold">
+              AURENZA Admin
             </span>
             <span className="opacity-40">/</span>
             <span className="font-display text-lg truncate">{currentTitle}</span>
           </div>
 
           <div className="flex items-center gap-3">
-            <span className="catalogue-badge-brass">💵 Currency: PKR Only</span>
+            <span className="catalogue-badge-brass">Currency: PKR</span>
 
             <div ref={notifRef} className="atelier-account-wrap">
               <button
@@ -344,9 +385,9 @@ const AdminLayout = () => {
                 }}
                 aria-label={`Admin notifications, ${unreadCount} unread`}
                 aria-expanded={notifOpen}
-                className="btn-outline px-3 py-1.5 min-h-[38px] relative"
+                className="btn-secondary px-3 py-1.5 min-h-[38px] relative"
               >
-                <span aria-hidden="true">🔔</span>
+                <Bell size={16} strokeWidth={1.5} aria-hidden="true" />
                 {unreadCount > 0 && (
                   <span className="atelier-notif-badge">{unreadCount > 9 ? '9+' : unreadCount}</span>
                 )}
@@ -369,7 +410,7 @@ const AdminLayout = () => {
                         <button
                           type="button"
                           onClick={handleMarkAllRead}
-                          className="text-[11px] uppercase tracking-[0.12em] underline text-[var(--emerald)] bg-transparent border-0 cursor-pointer"
+                          className="text-xs underline text-[var(--color-primary)] bg-transparent border-0 cursor-pointer"
                         >
                           Mark all read
                         </button>
@@ -384,21 +425,23 @@ const AdminLayout = () => {
                             key={n._id}
                             type="button"
                             onClick={() => handleNotificationClick(n)}
-                            className={`w-full text-left px-4 py-3 text-xs transition-colors bg-transparent border-0 cursor-pointer hover:bg-[var(--blush)] ${
-                              !n.isRead ? 'bg-[color-mix(in_srgb,var(--blush)_45%,var(--ivory))]' : ''
+                            className={`w-full text-left px-4 py-3 text-xs transition-colors bg-transparent border-0 cursor-pointer hover:bg-[var(--color-surface-subtle)] ${
+                              !n.isRead ? 'bg-[var(--color-surface-subtle)]' : ''
                             }`}
                           >
                             <div className="flex items-start justify-between gap-2">
-                              <span className="font-semibold text-[var(--espresso)]">
-                                {n.type === 'order'
-                                  ? '📦 '
-                                  : n.type === 'promotion'
-                                  ? '💌 '
-                                  : '🔔 '}
-                                {n.title}
+                              <span className="font-semibold text-[var(--color-ink)] inline-flex items-center gap-1.5">
+                                {n.type === 'order' ? (
+                                  <Package size={13} strokeWidth={1.5} aria-hidden="true" />
+                                ) : n.type === 'promotion' ? (
+                                  <Mail size={13} strokeWidth={1.5} aria-hidden="true" />
+                                ) : (
+                                  <Bell size={13} strokeWidth={1.5} aria-hidden="true" />
+                                )}
+                                <span>{n.title}</span>
                               </span>
                               {!n.isRead && (
-                                <span className="w-2 h-2 rounded-full bg-[var(--rose-gold)] shrink-0 mt-1" />
+                                <span className="w-2 h-2 rounded-[var(--radius)] bg-[var(--color-accent)] shrink-0 mt-1" />
                               )}
                             </div>
                             <p className="ink-soft mt-1 leading-relaxed line-clamp-2">{n.message}</p>
@@ -410,9 +453,10 @@ const AdminLayout = () => {
                       <Link
                         to="/admin/operations?tab=notifications"
                         onClick={() => setNotifOpen(false)}
-                        className="text-[11px] uppercase tracking-[0.14em] font-semibold text-[var(--emerald)] hover:underline"
+                        className="text-xs font-semibold text-[var(--color-primary)] hover:underline inline-flex items-center gap-1"
                       >
-                        Open Notification Log →
+                        <span>Open Notification Log</span>
+                        <ArrowRight size={13} strokeWidth={1.5} aria-hidden="true" />
                       </Link>
                     </div>
                   </motion.div>
@@ -421,19 +465,31 @@ const AdminLayout = () => {
             </div>
 
             <Link to="/admin/products?new=1" className="btn-primary py-2 px-4 min-h-[38px]">
-              ✨ + Add Product
+              <Plus size={15} strokeWidth={1.5} aria-hidden="true" />
+              <span>Add Product</span>
             </Link>
             <button
               type="button"
               onClick={toggleAdminTheme}
               aria-label={adminTheme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-              className="btn-outline px-3.5 py-1.5 min-h-[38px]"
+              className="btn-secondary px-3.5 py-1.5 min-h-[38px]"
             >
-              {adminTheme === 'dark' ? '☀️ Light Mode' : '🌙 Dark Mode'}
+              {adminTheme === 'dark' ? (
+                <>
+                  <Sun size={15} strokeWidth={1.5} aria-hidden="true" />
+                  <span>Light Mode</span>
+                </>
+              ) : (
+                <>
+                  <Moon size={15} strokeWidth={1.5} aria-hidden="true" />
+                  <span>Dark Mode</span>
+                </>
+              )}
             </button>
             {user?.name && (
-              <span className="text-xs ink-muted pl-2 border-l hairline-rule">
-                👤 {user.name}
+              <span className="text-xs ink-muted pl-2 border-l hairline-rule inline-flex items-center gap-1.5">
+                <User size={14} strokeWidth={1.5} aria-hidden="true" />
+                <span>{user.name}</span>
               </span>
             )}
           </div>

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Check, Clock, MessageCircle } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../api/axios';
 import { useCurrency } from '../context/CurrencyContext';
@@ -56,7 +57,6 @@ const OrderHistory = () => {
   return (
     <Page narrow>
       <PageHeader
-        eyebrow="Order Archive"
         title="Your orders"
         text="Confirm pending orders via email or WhatsApp and track shipment milestones."
       />
@@ -76,7 +76,9 @@ const OrderHistory = () => {
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="font-display text-xl">{o.orderNumber}</p>
                     {o.orderStatus === 'pending' && (
-                      <span className="catalogue-badge-brass">⏳ Awaiting Confirmation</span>
+                      <span className="catalogue-badge-brass inline-flex items-center gap-1">
+                        <Clock size={12} strokeWidth={1.5} /> Awaiting Confirmation
+                      </span>
                     )}
                     {o.confirmationChannel && CHANNEL_BADGES[o.confirmationChannel] && (
                       <span className="catalogue-badge-green">{CHANNEL_BADGES[o.confirmationChannel]}</span>
@@ -101,16 +103,17 @@ const OrderHistory = () => {
                         onClick={() => handleConfirm(o)}
                         className="btn-primary text-xs px-3.5 py-2"
                       >
-                        {confirmingId === o._id ? 'Confirming…' : '✓ Confirm Order'}
+                        <Check size={14} strokeWidth={1.5} />
+                        {confirmingId === o._id ? 'Confirming…' : 'Confirm Order'}
                       </button>
                       {waUrl && (
                         <a
                           href={waUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="btn-outline text-xs px-3.5 py-2"
+                          className="btn-secondary text-xs px-3.5 py-2"
                         >
-                          💬 WhatsApp
+                          <MessageCircle size={14} strokeWidth={1.5} /> WhatsApp
                         </a>
                       )}
                     </div>

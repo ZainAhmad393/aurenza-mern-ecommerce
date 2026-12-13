@@ -1,4 +1,5 @@
 import { memo } from 'react';
+import { X } from 'lucide-react';
 
 const pad = (n) => String(n).padStart(2, '0');
 const money = (n) => `Rs. ${Number(n || 0).toLocaleString('en-PK')}`;
@@ -27,7 +28,7 @@ const LookbookDrawer = ({
       >
         <div className="lb-drawer-top">
           <span className="lb-cap font-medium ink-brass">
-            Plate Index · {items.length} Pieces
+            Piece Index · {items.length} Pieces
           </span>
           <button
             type="button"
@@ -35,7 +36,7 @@ const LookbookDrawer = ({
             onClick={onClose}
             aria-label="Close piece archive"
           >
-            Close ×
+            Close <X size={13} strokeWidth={1.5} />
           </button>
         </div>
         <ol className="lb-drawer-list">

@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../../api/axios';
 import { getHero } from '../../api/hero';
@@ -76,8 +77,8 @@ const toProductItem = (p) => {
     description: p.description || '',
     variants: Array.isArray(p.variants) ? p.variants : [],
     images: Array.isArray(p.images) ? p.images : [img],
-    rating: p.rating || 4.8,
-    numReviews: p.numReviews || 12,
+    rating: Number(p.rating || 0),
+    numReviews: Number(p.numReviews || 0),
     tryOnType: p.tryOnType || 'none',
     stock: typeof p.stock === 'number' ? p.stock : 15,
     image: img,
@@ -112,8 +113,8 @@ const toHeroItem = (item) => {
     description: item.description || '',
     variants: Array.isArray(item.variants) ? item.variants : [],
     images: item.images?.length ? item.images : [prodImage],
-    rating: item.rating || 4.8,
-    numReviews: item.numReviews || 14,
+    rating: Number(item.rating || 0),
+    numReviews: Number(item.numReviews || 0),
     tryOnType: item.tryOnType || 'none',
     stock: typeof item.stock === 'number' ? item.stock : item.inStock === false ? 0 : 12,
     image: normalizeImage(item.cutout) || prodImage,
@@ -767,11 +768,11 @@ export default function LookbookHero({
             <p className="lb-crown-kicker">Numbered Lookbook</p>
             {embedded ? (
               <h2 id="lb-title" className="lb-title font-display">
-                Plates in <em>Full Rotation.</em>
+                Plates in Full Rotation
               </h2>
             ) : (
               <h1 id="lb-title" className="lb-title font-display">
-                Plates in <em>Full Rotation.</em>
+                Plates in Full Rotation
               </h1>
             )}
             <p className="lb-crown-whisper">
@@ -929,17 +930,17 @@ export default function LookbookHero({
               type="button"
               className="lb-orbital-arrow is-prev"
               onClick={prev}
-              aria-label="Previous plate"
+              aria-label="Previous piece"
             >
-              ‹
+              <ChevronLeft size={18} strokeWidth={1.5} />
             </button>
             <button
               type="button"
               className="lb-orbital-arrow is-next"
               onClick={next}
-              aria-label="Next plate"
+              aria-label="Next piece"
             >
-              ›
+              <ChevronRight size={18} strokeWidth={1.5} />
             </button>
 
             <span ref={liveRef} className="lb-live" aria-live="polite">

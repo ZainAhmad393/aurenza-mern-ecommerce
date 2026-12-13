@@ -10,6 +10,10 @@ import {
   computeBraceletPlacement,
   getStudioFallbackLandmarks,
   smoothLandmarks,
+  smoothNecklaceTransition,
+  getProductTryOnConfig,
+  DEFAULT_RING_CONFIG,
+  DEFAULT_NECKLACE_CONFIG,
   rgbToLab,
   labChromaWeightedDistSq,
 } from './tryOnMath';
@@ -318,8 +322,8 @@ export function detectLimbSpanOnCanvas(imageData, w, h, placement, kind = 'ring'
   const rawSpan = posEdge + negEdge;
   const centerShift = (posEdge - negEdge) * 0.5;
 
-  const minAllowed = kind === 'ring' ? kSpan * 0.29 : kSpan * 0.80;
-  const maxAllowed = kind === 'ring' ? kSpan * 0.39 : kSpan * 1.10;
+  const minAllowed = kind === 'ring' ? kSpan * 0.20 : kSpan * 0.80;
+  const maxAllowed = kind === 'ring' ? kSpan * 0.32 : kSpan * 1.10;
   const clampedSpan = Math.max(minAllowed, Math.min(maxAllowed, rawSpan));
   const clampedShift = Math.max(-kSpan * 0.08, Math.min(kSpan * 0.08, centerShift));
 
@@ -719,7 +723,16 @@ export function createJewelryCutoutCanvas(
     }
   }
 
+  const metaBase = {
+    src: imgElement.currentSrc || imgElement.src || '',
+    srcWidth: srcW,
+    srcHeight: srcH,
+    workWidth: w,
+    workHeight: h,
+  };
+
   if (maxX <= minX || maxY <= minY) {
+    work._debugMeta = { ...metaBase, croppedWidth: w, croppedHeight: h };
     cutoutCache.set(key, work);
     return work;
   }
@@ -734,6 +747,7 @@ export function createJewelryCutoutCanvas(
   cropped.width = cw;
   cropped.height = ch;
   cropped.getContext('2d').drawImage(work, cx, cy, cw, ch, 0, 0, cw, ch);
+  cropped._debugMeta = { ...metaBase, croppedWidth: cw, croppedHeight: ch };
 
   if (cutoutCache.size > 32) {
     const firstKey = cutoutCache.keys().next().value;
@@ -891,6 +905,22 @@ function drawNecklaceDraped(ctx, source, drawW, drawH, anchorY, curveDepth = 10)
   ctx.restore();
 }
 
+export function getRenderedPieceMetrics(cutoutCanvas, placement, type) {
+  if (!cutoutCanvas || !placement) return null;
+  const aspect = cutoutCanvas.height / Math.max(1, cutoutCanvas.width);
+  let width = Math.max(8, placement.width);
+  let height = width * aspect;
+  if (type === 'necklace' && aspect > 1.02) {
+    width = width * 0.65;
+    height = width * aspect;
+  } else if (type === 'bracelet') {
+    width = width * 0.94;
+    height = height * 0.94;
+  }
+  const anchorYRatio = Number.isFinite(placement.anchorYRatio) ? placement.anchorYRatio : 0.5;
+  return { width, height, anchorYRatio };
+}
+
 /**
  * Draws a single jewelry cutout cleanly onto canvas with anatomical geometry, shadow, and perspective wrapping.
  */
@@ -908,7 +938,7 @@ export function drawFittedPiece(ctx, cutoutCanvas, placement, type, opacity = 1)
   if (placement.flipX) ctx.scale(-1, 1);
 
   if (type === 'ring') {
-    const shaded = buildCylindricalShadedCutout(cutoutCanvas, 0.24, false);
+    const shaded = buildCylindricalShadedCutout(cutoutCanvas, 0.24, true);
     drawCylindricalWrapped(ctx, shaded, drawW, drawH, anchorY, 0.14);
   } else if (type === 'bracelet') {
     const shaded = buildCylindricalShadedCutout(cutoutCanvas, 0.34, false);
@@ -918,7 +948,6 @@ export function drawFittedPiece(ctx, cutoutCanvas, placement, type, opacity = 1)
     if (isTallPendant) {
       drawW = drawW * 0.65;
       drawH = drawW * aspect;
-      anchorY = 0.24;
     }
     const neckSource = isTallPendant ? buildTallChainNeckWrap(cutoutCanvas) : cutoutCanvas;
     const curveDepth = isTallPendant
@@ -944,10 +973,105 @@ export function drawFittedPiece(ctx, cutoutCanvas, placement, type, opacity = 1)
   ctx.restore();
 }
 
+/**
+ * Draws debug landmark dots for tuning & inspection:
+ * ring 13/14 + seat point, chin 152, shoulders 11/12, and final jewelry anchor point.
+ */
+export function drawDebugLandmarks(ctx, placement, type) {
+  if (!ctx || !placement) return;
+  const r = Math.max(4, Math.round(Math.min(ctx.canvas.width, ctx.canvas.height) * 0.0065));
+  const drawDot = (pt, color, label, radiusScale = 1) => {
+    if (!pt || !Number.isFinite(pt.x) || !Number.isFinite(pt.y)) return;
+    const rad = Math.max(2.5, r * radiusScale);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(pt.x, pt.y, rad, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.lineWidth = Math.max(1.5, rad * 0.35);
+    ctx.strokeStyle = '#ffffff';
+    ctx.stroke();
+    if (label) {
+      ctx.font = `600 ${Math.max(11, Math.round(r * 2.1))}px system-ui, sans-serif`;
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(15, 15, 15, 0.85)';
+      ctx.strokeText(label, pt.x + rad + 4, pt.y + 4);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(label, pt.x + rad + 4, pt.y + 4);
+    }
+    ctx.restore();
+  };
+
+  const dbg = placement.debug || {};
+  if (type === 'ring') {
+    const p13 = dbg.ring13 || dbg.p13;
+    const p14 = dbg.ring14 || dbg.p14;
+    if (p13 && p14) {
+      ctx.save();
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(p13.x, p13.y);
+      ctx.lineTo(p14.x, p14.y);
+      ctx.stroke();
+      ctx.restore();
+    }
+    drawDot(p13, '#38bdf8', '13 MCP');
+    drawDot(p14, '#38bdf8', '14 PIP');
+    const ringW = Number(placement.width || 0);
+    if (ringW > 0) {
+      const cx = dbg.anchor?.x ?? placement.x;
+      const cy = dbg.anchor?.y ?? placement.y;
+      const rot = placement.rotation || 0;
+      const hx = Math.cos(rot) * (ringW * 0.5);
+      const hy = Math.sin(rot) * (ringW * 0.5);
+      const tx = -Math.sin(rot) * 5;
+      const ty = Math.cos(rot) * 5;
+      ctx.save();
+      ctx.strokeStyle = '#22d3ee';
+      ctx.lineWidth = 1.75;
+      ctx.beginPath();
+      ctx.moveTo(cx - hx, cy - hy);
+      ctx.lineTo(cx + hx, cy + hy);
+      ctx.moveTo(cx - hx - tx, cy - hy - ty);
+      ctx.lineTo(cx - hx + tx, cy - hy + ty);
+      ctx.moveTo(cx + hx - tx, cy + hy - ty);
+      ctx.lineTo(cx + hx + tx, cy + hy + ty);
+      ctx.stroke();
+      ctx.restore();
+    }
+    drawDot(dbg.seat, '#fde047', 'seat', 1.35);
+    drawDot(dbg.anchor || { x: placement.x, y: placement.y }, '#ff2e63', 'anchor', 0.85);
+  } else if (type === 'necklace') {
+    if (dbg.pose11 && dbg.pose12) {
+      ctx.save();
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = 'rgba(34, 197, 94, 0.85)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(dbg.pose11.x, dbg.pose11.y);
+      ctx.lineTo(dbg.pose12.x, dbg.pose12.y);
+      ctx.stroke();
+      ctx.restore();
+    }
+    drawDot(dbg.chin, '#38bdf8', '152 chin');
+    drawDot(dbg.pose11, '#22c55e', '11 shoulder');
+    drawDot(dbg.pose12, '#22c55e', '12 shoulder');
+    drawDot(dbg.anchor || { x: placement.x, y: placement.y }, '#ff2e63', 'anchor', 1.0);
+  } else {
+    drawDot({ x: placement.x, y: placement.y }, '#ff2e63', 'anchor', 1.0);
+  }
+}
+
 export {
   computeEarringPlacements,
   computeNecklacePlacement,
   computeRingPlacement,
   computeBraceletPlacement,
   smoothLandmarks,
+  smoothNecklaceTransition,
+  getProductTryOnConfig,
+  DEFAULT_RING_CONFIG,
+  DEFAULT_NECKLACE_CONFIG,
 };

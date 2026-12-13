@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
+import { Gift, Lock, Minus, Plus, ShoppingBag, Truck, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../api/axios';
 import { useCart } from '../context/CartContext';
@@ -104,7 +105,7 @@ const BagDrawer = () => {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.24, ease: ATELIER_EASE }}
+            transition={{ duration: 0.22, ease: ATELIER_EASE }}
             onClick={closeDrawer}
             className="az-backdrop"
             aria-hidden="true"
@@ -123,9 +124,11 @@ const BagDrawer = () => {
           >
             <div className="flex items-center justify-between px-6 py-5 border-b bag-drawer-head">
               <div className="flex items-center gap-3">
-                <span className="emoji-circle" aria-hidden="true">🛍️</span>
+                <div className="w-10 h-10 rounded-[var(--radius)] border border-[var(--color-border)] bg-[var(--color-surface)] grid place-items-center text-[var(--color-primary)]">
+                  <ShoppingBag size={18} strokeWidth={1.5} aria-hidden="true" />
+                </div>
                 <div>
-                  <p className="specimen-stamp">Atelier Bag</p>
+                  <p className="text-xs font-medium ink-muted">Shopping Bag</p>
                   <h2 className="font-display text-2xl leading-none mt-1">
                     Your selection ({cartCount})
                   </h2>
@@ -137,16 +140,20 @@ const BagDrawer = () => {
                 aria-label="Close bag"
                 className="atelier-action-btn"
               >
-                ✕ Close
+                <X size={16} strokeWidth={1.5} aria-hidden="true" />
+                <span>Close</span>
               </button>
             </div>
 
             {items.length > 0 && (
               <div className="px-6 py-3.5 text-xs border-b bag-drawer-head">
-                <p className="mb-2 ink-soft">
-                  {remaining === 0
-                    ? '🚚 Complimentary insured Pakistan delivery unlocked!'
-                    : `🚚 Add ${formatPrice(remaining)} more for free nationwide shipping.`}
+                <p className="mb-2 ink-soft flex items-center gap-2">
+                  <Truck size={15} strokeWidth={1.5} aria-hidden="true" />
+                  <span>
+                    {remaining === 0
+                      ? 'Complimentary insured Pakistan delivery unlocked.'
+                      : `Add ${formatPrice(remaining)} more for free nationwide shipping.`}
+                  </span>
                 </p>
                 <progress
                   className="catalogue-progress"
@@ -160,8 +167,9 @@ const BagDrawer = () => {
             <div className="flex-1 overflow-y-auto px-6 py-2">
               {items.length === 0 ? (
                 <div className="h-full flex flex-col items-center justify-center text-center py-12">
-                  <span className="emoji-circle mb-3" aria-hidden="true">🛍️</span>
-                  <p className="specimen-stamp mb-2">Empty tray</p>
+                  <div className="w-12 h-12 rounded-[var(--radius)] border border-[var(--color-border)] bg-[var(--color-surface-subtle)] grid place-items-center text-[var(--color-primary)] mb-4">
+                    <ShoppingBag size={20} strokeWidth={1.5} aria-hidden="true" />
+                  </div>
                   <p className="font-display text-2xl mb-2">Your shopping bag is empty.</p>
                   <p className="text-sm mb-6 max-w-xs ink-muted">
                     Explore our hand-finished gold and pearl works to begin curating your box.
@@ -171,7 +179,7 @@ const BagDrawer = () => {
                     onClick={closeDrawer}
                     className="btn-primary"
                   >
-                    ✨ Explore collection
+                    Explore collection
                   </Link>
                 </div>
               ) : (
@@ -187,7 +195,7 @@ const BagDrawer = () => {
                           initial={{ opacity: 0, x: 16 }}
                           animate={{ opacity: 1, x: 0 }}
                           exit={{ opacity: 0, x: 24 }}
-                          transition={{ duration: 0.25, ease: ATELIER_EASE }}
+                          transition={{ duration: 0.22, ease: ATELIER_EASE }}
                           className="flex gap-4 py-4 bag-drawer-item"
                         >
                           <Link
@@ -218,7 +226,7 @@ const BagDrawer = () => {
                                 type="button"
                                 onClick={() => removeItem(item._id)}
                                 aria-label={`Remove ${product.name || specimen.title}`}
-                                className="text-xs uppercase tracking-[0.12em] ink-oxblood shrink-0"
+                                className="text-xs font-medium ink-oxblood shrink-0 hover:underline"
                               >
                                 Remove
                               </button>
@@ -230,7 +238,7 @@ const BagDrawer = () => {
                               </p>
                             )}
 
-                            <p className="text-sm font-medium mt-1 text-[var(--emerald)]">
+                            <p className="text-sm font-medium mt-1 text-[var(--color-primary)]">
                               {formatPrice(item.price)}
                             </p>
 
@@ -242,7 +250,7 @@ const BagDrawer = () => {
                                   aria-label="Decrease quantity"
                                   className="w-8 h-8 grid place-items-center"
                                 >
-                                  −
+                                  <Minus size={14} strokeWidth={1.5} aria-hidden="true" />
                                 </button>
                                 <span className="w-7 text-center text-xs font-medium">
                                   {item.quantity}
@@ -253,7 +261,7 @@ const BagDrawer = () => {
                                   aria-label="Increase quantity"
                                   className="w-8 h-8 grid place-items-center"
                                 >
-                                  +
+                                  <Plus size={14} strokeWidth={1.5} aria-hidden="true" />
                                 </button>
                               </div>
 
@@ -276,7 +284,10 @@ const BagDrawer = () => {
                       className="w-full flex items-center justify-between text-left bg-transparent border-0 cursor-pointer"
                     >
                       <div>
-                        <p className="label-caps">🎁 Gift Wrapping &amp; Note</p>
+                        <p className="text-xs font-semibold ink-soft inline-flex items-center gap-1.5">
+                          <Gift size={14} strokeWidth={1.5} aria-hidden="true" />
+                          <span>Gift Wrapping &amp; Note</span>
+                        </p>
                         <p className="text-xs ink-muted mt-0.5">
                           {giftOptions.packaging === 'cedar_box'
                             ? `Cedar Gift Box (+${formatPrice(cedarBoxFee)})`
@@ -284,7 +295,7 @@ const BagDrawer = () => {
                           {giftOptions.note ? ' · Note enclosed' : ''}
                         </p>
                       </div>
-                      <span className="text-xs uppercase tracking-[0.14em] ink-brass font-medium">
+                      <span className="text-xs ink-brass font-medium">
                         {giftPanelOpen ? 'Hide' : 'Edit'}
                       </span>
                     </button>
@@ -296,7 +307,7 @@ const BagDrawer = () => {
                             type="button"
                             aria-selected={giftOptions.packaging === 'cotton_pouch'}
                             onClick={() => setGiftOptions({ packaging: 'cotton_pouch' })}
-                            className="chip text-left px-3 py-2"
+                            className="chip text-left px-3 py-2 flex-col items-start"
                           >
                             <span className="block text-xs font-medium">Cotton Pouch</span>
                             <span className="block text-[11px] opacity-80">Complimentary</span>
@@ -305,7 +316,7 @@ const BagDrawer = () => {
                             type="button"
                             aria-selected={giftOptions.packaging === 'cedar_box'}
                             onClick={() => setGiftOptions({ packaging: 'cedar_box' })}
-                            className="chip text-left px-3 py-2"
+                            className="chip text-left px-3 py-2 flex-col items-start"
                           >
                             <span className="block text-xs font-medium">Cedar Gift Box</span>
                             <span className="block text-[11px] opacity-80">
@@ -324,7 +335,7 @@ const BagDrawer = () => {
                             maxLength={280}
                             value={giftOptions.note}
                             onChange={(e) => setGiftOptions({ note: e.target.value })}
-                            placeholder="Write a warm dedication for the parcel card…"
+                            placeholder="Write a warm dedication for the parcel card..."
                             className="w-full px-3 py-2 text-xs"
                           />
                         </div>
@@ -344,7 +355,7 @@ const BagDrawer = () => {
                   {/* Complete the Look Upsells */}
                   {companionPlates.length > 0 && (
                     <div className="py-4">
-                      <p className="label-caps mb-2.5">✨ Pair with your selection</p>
+                      <p className="text-xs font-semibold ink-muted mb-2.5">Pair with your selection</p>
                       <div className="space-y-2.5">
                         {companionPlates.map((piece) => (
                           <div key={piece._id} className="paper-box p-2.5 flex items-center gap-3">
@@ -372,7 +383,7 @@ const BagDrawer = () => {
                               onClick={() => handleQuickAddUpsell(piece)}
                               className="plate-link-btn shrink-0"
                             >
-                              {addingUpsellId === piece._id ? 'Adding…' : '+ Add'}
+                              {addingUpsellId === piece._id ? 'Adding...' : 'Add'}
                             </button>
                           </div>
                         ))}
@@ -392,15 +403,16 @@ const BagDrawer = () => {
                   </div>
                 )}
                 <div className="flex items-baseline justify-between">
-                  <span className="text-xs uppercase tracking-[0.16em] ink-soft">
+                  <span className="text-xs font-medium ink-soft">
                     Subtotal (PKR)
                   </span>
-                  <span className="font-display text-2xl font-semibold text-[var(--emerald)]">
+                  <span className="font-display text-2xl font-semibold text-[var(--color-primary)]">
                     {formatPrice(totalWithPackaging)}
                   </span>
                 </div>
-                <p className="text-xs ink-muted">
-                  🔒 No login needed — COD &amp; Bank Transfer in PKR at checkout.
+                <p className="text-xs ink-muted flex items-center gap-1.5">
+                  <Lock size={13} strokeWidth={1.5} aria-hidden="true" />
+                  <span>No login needed — COD &amp; Bank Transfer in PKR at checkout.</span>
                 </p>
                 <div className="grid grid-cols-2 gap-3 pt-1">
                   <button
@@ -409,7 +421,7 @@ const BagDrawer = () => {
                       closeDrawer();
                       navigate('/cart');
                     }}
-                    className="btn-outline w-full"
+                    className="btn-secondary w-full"
                   >
                     View bag
                   </button>
@@ -421,7 +433,8 @@ const BagDrawer = () => {
                     }}
                     className="btn-primary w-full"
                   >
-                    🔒 Checkout
+                    <Lock size={15} strokeWidth={1.5} aria-hidden="true" />
+                    <span>Checkout</span>
                   </button>
                 </div>
               </div>

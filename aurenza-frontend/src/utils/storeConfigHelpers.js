@@ -2,22 +2,21 @@ export const DEFAULT_STORE_CONFIG = {
   announcementActive: false,
   announcementTitle: 'Lahore Atelier Dispatch',
   announcementText: 'Complimentary insured courier across Pakistan on orders above Rs. 8,000.',
-  heroEyebrow: '✨ Lahore Fine Jewellery Atelier · PKR',
+  heroEyebrow: 'Lahore Fine Jewellery Atelier',
   heroTitle: 'Gold & *pearl* shaped for quiet *permanence.*',
   heroSubtitle:
     'Hand-cast 18k & 22k gold-dipped brass, natural baroque pearls, and uncut polki kundan—individually weighed at our Gulberg workbench for Eid gatherings through valima nights.',
-  heroPrimaryCtaText: '✨ Explore Collection',
-  heroSecondaryCtaText: '💎 Virtual Try-On',
-  heroSealText: 'Hand finished ✨',
+  heroPrimaryCtaText: 'Explore Collection',
+  heroSecondaryCtaText: 'Virtual Try-On',
+  heroSealText: 'Hand finished in Lahore',
   marqueeItems: [
-    '🚚 Free insured Pakistan delivery over Rs. 8,000',
-    '✨ Hand-finished 18k & 22k plated brass in Lahore',
-    '🎁 Complimentary cedar & cotton gift wrapping',
-    '💎 Anatomical Virtual Try-On Studio',
-    '🔒 Cash on Delivery & Bank Transfer strictly in PKR',
-    '↩️ 7-day complimentary link & sizing care',
+    'Free insured Pakistan delivery over Rs. 8,000',
+    'Hand-finished 18k & 22k plated brass in Lahore',
+    'Complimentary cotton pouch & gift packaging',
+    'Live Virtual Try-On Studio',
+    'Cash on Delivery & Bank Transfer in PKR',
   ],
-  spotlightEyebrow: '✨ Signature Piece Spotlight',
+  spotlightEyebrow: 'Signature Piece Spotlight',
   activeOfferBanner: '',
   activeOfferCode: '',
   freeShippingThreshold: 8000,
@@ -42,14 +41,44 @@ export const DEFAULT_STORE_CONFIG = {
     'Bank transfers remain pending until an authorized administrator verifies receipt. Never share banking passwords or PINs.',
 };
 
+const EMOJI_STRIP_RE = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F]/gu;
+
+export function stripEmojis(value) {
+  if (typeof value !== 'string') return '';
+  return value.replace(EMOJI_STRIP_RE, '').replace(/\s{2,}/g, ' ').trim();
+}
+
 export function mergeStoreConfig(remote) {
   if (!remote || typeof remote !== 'object') return { ...DEFAULT_STORE_CONFIG };
   const merged = { ...DEFAULT_STORE_CONFIG, ...remote };
+  const textKeys = [
+    'announcementTitle',
+    'announcementText',
+    'heroEyebrow',
+    'heroTitle',
+    'heroSubtitle',
+    'heroPrimaryCtaText',
+    'heroSecondaryCtaText',
+    'heroSealText',
+    'spotlightEyebrow',
+    'activeOfferBanner',
+    'footerTagline',
+  ];
+  for (const key of textKeys) {
+    if (typeof merged[key] === 'string') {
+      merged[key] = stripEmojis(merged[key]);
+    }
+  }
   merged.freeShippingThreshold = Math.max(0, Number(merged.freeShippingThreshold ?? 8000));
   merged.standardShippingFee = Math.max(0, Number(merged.standardShippingFee ?? 250));
   merged.cedarBoxFee = Math.max(0, Number(merged.cedarBoxFee ?? 450));
   if (!Array.isArray(merged.marqueeItems) || merged.marqueeItems.length === 0) {
     merged.marqueeItems = [...DEFAULT_STORE_CONFIG.marqueeItems];
+  } else {
+    merged.marqueeItems = merged.marqueeItems.map((item) => stripEmojis(item)).filter(Boolean);
+    if (merged.marqueeItems.length === 0) {
+      merged.marqueeItems = [...DEFAULT_STORE_CONFIG.marqueeItems];
+    }
   }
   return merged;
 }

@@ -13,6 +13,7 @@ import SizeGuideModal from '../components/SizeGuideModal';
 import { getProductGalleryImages } from '../utils/productImages';
 import { normalizeApiList } from '../utils/normalizeApiList';
 import { cachedFetch, getCachedSync } from '../utils/apiCache';
+import { ArrowRight, Check, Minus, Plus, Share2, Sparkles, Star } from 'lucide-react';
 import { openAtelierAgent } from '../utils/agentEvents';
 
 const RECENT_KEY = 'aurenza_recent_products';
@@ -28,8 +29,8 @@ const Accordion = ({ title, children, defaultOpen = false }) => {
         className="w-full flex items-center justify-between py-4 text-left bg-transparent border-0 cursor-pointer"
       >
         <span className="font-display text-xl">{title}</span>
-        <span className="text-xs uppercase tracking-[0.16em] ink-brass">
-          {open ? '−' : '+'}
+        <span className="ink-brass" aria-hidden="true">
+          {open ? <Minus size={14} strokeWidth={1.5} /> : <Plus size={14} strokeWidth={1.5} />}
         </span>
       </button>
       <AnimatePresence initial={false}>
@@ -317,7 +318,7 @@ const ProductDetail = () => {
 
   return (
     <Page className="pb-32 md:pb-24">
-      <nav className="text-xs uppercase tracking-[0.16em] mb-8 ink-soft" aria-label="Breadcrumb">
+      <nav className="text-xs mb-8 ink-soft" aria-label="Breadcrumb">
         <Link to="/collections" className="hover:underline">Catalogue</Link>
         {product.category?.name && (
           <>
@@ -354,16 +355,17 @@ const ProductDetail = () => {
         <motion.div
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.55, ease: EASE }}
+          transition={{ duration: 0.45, ease: EASE }}
         >
           <div className="flex items-center justify-between gap-4 mb-2">
-            {product.category?.name && <p className="label-caps">{product.category.name}</p>}
+            {product.category?.name && <p className="text-xs font-medium ink-muted">{product.category.name}</p>}
             <button
               type="button"
               onClick={handleShare}
               aria-label="Share product"
-              className="text-xs uppercase tracking-[0.14em] ink-soft hover:underline bg-transparent border-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 text-xs font-medium ink-soft hover:underline bg-transparent border-0 cursor-pointer"
             >
+              <Share2 size={13} strokeWidth={1.5} />
               Share
             </button>
           </div>
@@ -377,7 +379,7 @@ const ProductDetail = () => {
                 <span className="text-base line-through ink-muted">
                   {formatPrice(compareAt)}
                 </span>
-                <span className="specimen-stamp">
+                <span className="catalogue-badge-brass">
                   Save {Math.round(((compareAt - displayPrice) / compareAt) * 100)}%
                 </span>
               </>
@@ -387,7 +389,7 @@ const ProductDetail = () => {
           {hasActiveVariants && (
             <div className="mb-6">
               <div className="flex items-center justify-between gap-2 mb-2.5">
-                <p className="label-caps">Select option</p>
+                <p className="text-xs font-medium ink-soft">Select option</p>
                 <button
                   type="button"
                   onClick={() => setSizeGuideOpen(true)}
@@ -427,12 +429,12 @@ const ProductDetail = () => {
 
           {!hasActiveVariants && (
             <div className="flex items-center justify-between gap-3 mb-5 pb-3 border-b hairline-rule">
-              <span className="text-xs uppercase tracking-[0.14em] ink-muted">
+              <span className="text-xs font-medium ink-muted">
                 {displayStock > 0 && displayStock <= 5
-                  ? `Kiln batch scarcity · Only ${displayStock} left`
+                  ? `Limited batch — Only ${displayStock} left`
                   : displayStock > 5
-                  ? 'Ready on the Lahore bench'
-                  : 'Kiln batch exhausted'}
+                  ? 'Ready in Lahore workshop'
+                  : 'Currently sold out'}
               </span>
               <button
                 type="button"
@@ -510,7 +512,7 @@ const ProductDetail = () => {
                 aria-label="Decrease quantity"
                 className="w-11 h-11 flex items-center justify-center bg-transparent border-0 cursor-pointer"
               >
-                −
+                <Minus size={14} strokeWidth={1.5} />
               </button>
               <span className="w-8 text-center text-sm font-medium" aria-live="polite">
                 {qty}
@@ -521,7 +523,7 @@ const ProductDetail = () => {
                 aria-label="Increase quantity"
                 className="w-11 h-11 flex items-center justify-center bg-transparent border-0 cursor-pointer"
               >
-                +
+                <Plus size={14} strokeWidth={1.5} />
               </button>
             </div>
 
@@ -531,15 +533,19 @@ const ProductDetail = () => {
               disabled={displayStock < 1}
               className="btn-primary flex-1"
             >
-              {added ? 'Added to bag ✓' : displayStock < 1 ? 'Sold out' : 'Add to bag'}
+              {added ? (
+                <span className="inline-flex items-center gap-1.5">
+                  <Check size={15} strokeWidth={1.5} /> Added to bag
+                </span>
+              ) : displayStock < 1 ? 'Sold out' : 'Add to bag'}
             </button>
 
             <button
               type="button"
               onClick={() => toggleWishlist(product._id)}
               aria-pressed={wished}
-              aria-label={wished ? 'Remove from saved plates' : 'Save plate'}
-              className={`btn-outline px-4 ${wished ? 'ink-oxblood' : ''}`}
+              aria-label={wished ? 'Remove from saved pieces' : 'Save piece'}
+              className={`btn-secondary px-4 ${wished ? 'ink-oxblood' : ''}`}
             >
               {wished ? 'Saved' : 'Save'}
             </button>
@@ -556,9 +562,7 @@ const ProductDetail = () => {
                   Preview on your own portrait before ordering
                 </span>
               </span>
-              <span className="transition-transform group-hover:translate-x-1 ink-brass">
-                →
-              </span>
+              <ArrowRight size={16} strokeWidth={1.5} className="transition-transform group-hover:translate-x-1 ink-brass shrink-0" />
             </Link>
           )}
 
@@ -573,14 +577,14 @@ const ProductDetail = () => {
             className="w-full text-left group flex items-center justify-between p-4 mb-8 paper-box cursor-pointer"
           >
             <span>
-              <span className="block font-display text-xl">✨ Ask Auri about this piece</span>
-              <span className="text-xs ink-muted">
+              <span className="inline-flex items-center gap-1.5 font-display text-xl">
+                <Sparkles size={16} strokeWidth={1.5} className="ink-brass" /> Ask Auri about this piece
+              </span>
+              <span className="block text-xs ink-muted">
                 Materials, sizing, styling pairings, and delivery estimates
               </span>
             </span>
-            <span className="transition-transform group-hover:translate-x-1 ink-brass">
-              →
-            </span>
+            <ArrowRight size={16} strokeWidth={1.5} className="transition-transform group-hover:translate-x-1 ink-brass shrink-0" />
           </button>
 
           <div className="border-t hairline-rule">
@@ -624,10 +628,19 @@ const ProductDetail = () => {
               <div className="space-y-3 mb-6">
                 {reviews.items.map((r) => (
                   <article key={r._id} className="pt-3 border-t hairline-rule">
-                    <p className="font-medium">
-                      {'★'.repeat(r.rating)}
-                      {'☆'.repeat(5 - r.rating)} {r.title}
-                    </p>
+                    <div className="flex items-center gap-2 font-medium">
+                      <span className="inline-flex items-center gap-0.5 ink-brass" aria-label={`${r.rating} out of 5 stars`}>
+                        {[1, 2, 3, 4, 5].map((n) => (
+                          <Star
+                            key={n}
+                            size={13}
+                            strokeWidth={1.5}
+                            fill={n <= r.rating ? 'currentColor' : 'none'}
+                          />
+                        ))}
+                      </span>
+                      {r.title && <span>{r.title}</span>}
+                    </div>
                     <p className="mt-1">{r.body}</p>
                     <p className="mt-1 text-xs ink-muted">
                       {r.user?.name || 'Aurenza customer'} · {new Date(r.createdAt).toLocaleDateString()}
@@ -638,7 +651,7 @@ const ProductDetail = () => {
 
               {user && (
                 <form onSubmit={submitReview} className="pt-4 space-y-3 border-t hairline-rule">
-                  <p className="label-caps">Leave a review</p>
+                  <p className="text-xs font-medium ink-soft">Leave a review</p>
                   <div className="flex gap-2">
                     {[1, 2, 3, 4, 5].map((star) => (
                       <button
@@ -648,7 +661,11 @@ const ProductDetail = () => {
                         className={`star-btn ${star <= reviewForm.rating ? 'is-active' : ''}`}
                         aria-label={`Rate ${star} stars`}
                       >
-                        ★
+                        <Star
+                          size={15}
+                          strokeWidth={1.5}
+                          fill={star <= reviewForm.rating ? 'currentColor' : 'none'}
+                        />
                       </button>
                     ))}
                   </div>
@@ -665,7 +682,7 @@ const ProductDetail = () => {
                     onChange={(e) => setReviewForm((f) => ({ ...f, body: e.target.value }))}
                     className="w-full px-3 py-2 text-sm"
                   />
-                  <button type="submit" disabled={submittingReview} className="btn-outline">
+                  <button type="submit" disabled={submittingReview} className="btn-secondary">
                     {submittingReview ? 'Submitting…' : 'Submit review'}
                   </button>
                 </form>
@@ -677,9 +694,9 @@ const ProductDetail = () => {
 
       {relatedItems.length > 0 && (
         <section className="mt-20 pt-12 border-t hairline-rule">
-          <p className="label-caps mb-2">Companion Plates</p>
+          <p className="text-xs font-medium ink-muted mb-1">Pair with</p>
           <h2 className="text-3xl mb-8">Related pieces</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
             {relatedItems.map((item, idx) => (
               <ProductCard key={item._id} product={item} index={idx} uniform />
             ))}
@@ -689,9 +706,9 @@ const ProductDetail = () => {
 
       {recentItems.length > 0 && (
         <section className="mt-16 pt-12 border-t hairline-rule">
-          <p className="label-caps mb-2">Recently Read</p>
-          <h2 className="text-3xl mb-8">Pieces you inspected</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-5">
+          <p className="text-xs font-medium ink-muted mb-1">Recently viewed</p>
+          <h2 className="text-3xl mb-8">Pieces you explored</h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
             {recentItems.map((item, idx) => (
               <ProductCard key={item._id} product={item} index={idx} uniform />
             ))}
@@ -711,7 +728,11 @@ const ProductDetail = () => {
           disabled={displayStock < 1}
           className="btn-primary flex-1"
         >
-          {added ? 'Added ✓' : displayStock < 1 ? 'Sold out' : 'Add to bag'}
+          {added ? (
+            <span className="inline-flex items-center gap-1.5">
+              <Check size={15} strokeWidth={1.5} /> Added
+            </span>
+          ) : displayStock < 1 ? 'Sold out' : 'Add to bag'}
         </button>
       </div>
 

@@ -1,5 +1,25 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import {
+  AlertTriangle,
+  Bell,
+  Check,
+  FileText,
+  Gift,
+  Image,
+  Lock,
+  Mail,
+  MessageCircle,
+  Package,
+  Settings,
+  Shield,
+  Sparkles,
+  Star,
+  Tag,
+  TrendingUp,
+  Truck,
+  Users,
+} from 'lucide-react';
 import api from '../../api/axios';
 import toast from 'react-hot-toast';
 import ConfirmDialog from '../../components/admin/products/ConfirmDialog';
@@ -7,21 +27,21 @@ import { useStoreConfig } from '../../context/StoreConfigContext';
 import { DEFAULT_STORE_CONFIG } from '../../utils/storeConfigHelpers';
 
 const SECTIONS = [
-  ['coupons', '🏷️ Coupons'],
-  ['reviews', '⭐ Reviews'],
-  ['settings', '⚙️ Studio controls'],
-  ['emails', '✉️ Email Outbox'],
-  ['security', '🛡️ Security & Sessions'],
-  ['payments', '🔒 Payment verification'],
-  ['inventory/movements', '📦 Stock movements'],
-  ['restock-alerts', '🔔 Restock alerts'],
-  ['tickets', '💬 Support'],
-  ['customizations', '✨ Personalized requests'],
-  ['content', '🖼️ Store content'],
-  ['analytics', '📈 Analytics & reports'],
-  ['staff', '👥 Staff & permissions'],
-  ['audit-logs', '📜 Audit log'],
-  ['notifications', '🔔 Notifications'],
+  ['coupons', 'Coupons', Tag],
+  ['reviews', 'Reviews', Star],
+  ['settings', 'Studio controls', Settings],
+  ['emails', 'Email Outbox', Mail],
+  ['security', 'Security & Sessions', Shield],
+  ['payments', 'Payment verification', Lock],
+  ['inventory/movements', 'Stock movements', Package],
+  ['restock-alerts', 'Restock alerts', Bell],
+  ['tickets', 'Support', MessageCircle],
+  ['customizations', 'Personalized requests', Sparkles],
+  ['content', 'Store content', Image],
+  ['analytics', 'Analytics & reports', TrendingUp],
+  ['staff', 'Staff & permissions', Users],
+  ['audit-logs', 'Audit log', FileText],
+  ['notifications', 'Notifications', Bell],
 ];
 
 const PERMISSIONS = [
@@ -377,7 +397,7 @@ export default function AdminOperations() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="label-caps">Operations &amp; Security</p>
+        <p className="text-xs font-medium ink-muted">Operations &amp; Security</p>
         <h1 className="mt-1 font-display text-3xl">Studio Control Center</h1>
         <p className="mt-1 text-sm ink-muted">
           Control storefront copy, PKR pricing thresholds, email notifications, and security audit logs from one panel.
@@ -385,7 +405,7 @@ export default function AdminOperations() {
       </div>
 
       <div className="flex flex-wrap gap-2">
-        {SECTIONS.map(([id, label]) => (
+        {SECTIONS.map(([id, label, Icon]) => (
           <button
             key={id}
             type="button"
@@ -393,7 +413,8 @@ export default function AdminOperations() {
             aria-selected={tab === id}
             className={`chip ${tab === id ? 'is-selected' : ''}`}
           >
-            {label}
+            <Icon size={14} strokeWidth={1.5} aria-hidden="true" />
+            <span>{label}</span>
           </button>
         ))}
       </div>
@@ -473,7 +494,7 @@ export default function AdminOperations() {
                     </span>
                     <button
                       type="button"
-                      className="btn-outline px-3 py-1.5 min-h-[34px]"
+                      className="btn-secondary px-3 py-1.5 min-h-[34px]"
                       onClick={async () => {
                         try {
                           await api.put(`/admin/ops/coupons/${c._id}`, { isActive: !c.isActive });
@@ -487,7 +508,7 @@ export default function AdminOperations() {
                     </button>
                     <button
                       type="button"
-                      className="text-xs uppercase tracking-[0.14em] ink-oxblood underline"
+                      className="text-xs ink-oxblood underline"
                       onClick={() => setDeleteCouponTarget(c)}
                     >
                       Delete
@@ -508,12 +529,15 @@ export default function AdminOperations() {
           <section className="paper-box p-6 space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b hairline-rule pb-4">
               <div>
-                <h2 className="font-display text-2xl">✨ Storefront Hero, Announcement &amp; Offers</h2>
+                <h2 className="font-display text-2xl inline-flex items-center gap-2">
+                  <Sparkles size={20} strokeWidth={1.5} className="text-[var(--color-primary)]" aria-hidden="true" />
+                  <span>Storefront Hero, Announcement &amp; Offers</span>
+                </h2>
                 <p className="text-xs ink-muted mt-0.5">
                   Control homepage text, announcement bar, active offer ribbon, and marquee benefits. Use *word* for italic gold accents.
                 </p>
               </div>
-              <label className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.12em] cursor-pointer">
+              <label className="flex items-center gap-2 text-xs font-semibold cursor-pointer">
                 <input
                   type="checkbox"
                   checked={Boolean(studioConfig.announcementActive)}
@@ -527,7 +551,7 @@ export default function AdminOperations() {
 
             <div className="grid md:grid-cols-2 gap-4">
               <div>
-                <label htmlFor="cfg-ann-title" className="block label-caps mb-1.5">Announcement Title</label>
+                <label htmlFor="cfg-ann-title" className="block text-xs font-medium ink-soft mb-1.5">Announcement Title</label>
                 <input
                   id="cfg-ann-title"
                   value={studioConfig.announcementTitle}
@@ -536,7 +560,7 @@ export default function AdminOperations() {
                 />
               </div>
               <div>
-                <label htmlFor="cfg-ann-text" className="block label-caps mb-1.5">Announcement Text</label>
+                <label htmlFor="cfg-ann-text" className="block text-xs font-medium ink-soft mb-1.5">Announcement Text</label>
                 <input
                   id="cfg-ann-text"
                   value={studioConfig.announcementText}
@@ -546,7 +570,7 @@ export default function AdminOperations() {
               </div>
 
               <div>
-                <label htmlFor="cfg-hero-eyebrow" className="block label-caps mb-1.5">Hero Eyebrow</label>
+                <label htmlFor="cfg-hero-eyebrow" className="block text-xs font-medium ink-soft mb-1.5">Hero Eyebrow</label>
                 <input
                   id="cfg-hero-eyebrow"
                   value={studioConfig.heroEyebrow}
@@ -555,7 +579,7 @@ export default function AdminOperations() {
                 />
               </div>
               <div>
-                <label htmlFor="cfg-hero-seal" className="block label-caps mb-1.5">Rotating Seal Text</label>
+                <label htmlFor="cfg-hero-seal" className="block text-xs font-medium ink-soft mb-1.5">Rotating Seal Text</label>
                 <input
                   id="cfg-hero-seal"
                   value={studioConfig.heroSealText}
@@ -565,7 +589,7 @@ export default function AdminOperations() {
               </div>
 
               <div className="md:col-span-2">
-                <label htmlFor="cfg-hero-title" className="block label-caps mb-1.5">
+                <label htmlFor="cfg-hero-title" className="block text-xs font-medium ink-soft mb-1.5">
                   Hero Headline (wrap *italic words* in asterisks)
                 </label>
                 <input
@@ -577,7 +601,7 @@ export default function AdminOperations() {
               </div>
 
               <div className="md:col-span-2">
-                <label htmlFor="cfg-hero-sub" className="block label-caps mb-1.5">Hero Subtitle</label>
+                <label htmlFor="cfg-hero-sub" className="block text-xs font-medium ink-soft mb-1.5">Hero Subtitle</label>
                 <textarea
                   id="cfg-hero-sub"
                   rows={2}
@@ -588,7 +612,7 @@ export default function AdminOperations() {
               </div>
 
               <div>
-                <label htmlFor="cfg-cta1" className="block label-caps mb-1.5">Primary CTA Label</label>
+                <label htmlFor="cfg-cta1" className="block text-xs font-medium ink-soft mb-1.5">Primary CTA Label</label>
                 <input
                   id="cfg-cta1"
                   value={studioConfig.heroPrimaryCtaText}
@@ -597,7 +621,7 @@ export default function AdminOperations() {
                 />
               </div>
               <div>
-                <label htmlFor="cfg-cta2" className="block label-caps mb-1.5">Secondary CTA Label</label>
+                <label htmlFor="cfg-cta2" className="block text-xs font-medium ink-soft mb-1.5">Secondary CTA Label</label>
                 <input
                   id="cfg-cta2"
                   value={studioConfig.heroSecondaryCtaText}
@@ -607,8 +631,9 @@ export default function AdminOperations() {
               </div>
 
               <div>
-                <label htmlFor="cfg-offer-banner" className="block label-caps mb-1.5">
-                  🎁 Active Promo Offer Strip (leave blank to hide)
+                <label htmlFor="cfg-offer-banner" className="flex items-center gap-1.5 text-xs font-medium ink-soft mb-1.5">
+                  <Gift size={13} strokeWidth={1.5} aria-hidden="true" />
+                  <span>Active Promo Offer Strip (leave blank to hide)</span>
                 </label>
                 <input
                   id="cfg-offer-banner"
@@ -619,8 +644,9 @@ export default function AdminOperations() {
                 />
               </div>
               <div>
-                <label htmlFor="cfg-offer-code" className="block label-caps mb-1.5">
-                  🏷️ Promo Coupon Code Highlight
+                <label htmlFor="cfg-offer-code" className="flex items-center gap-1.5 text-xs font-medium ink-soft mb-1.5">
+                  <Tag size={13} strokeWidth={1.5} aria-hidden="true" />
+                  <span>Promo Coupon Code Highlight</span>
                 </label>
                 <input
                   id="cfg-offer-code"
@@ -634,7 +660,7 @@ export default function AdminOperations() {
               </div>
 
               <div className="md:col-span-2">
-                <label htmlFor="cfg-marquee" className="block label-caps mb-1.5">
+                <label htmlFor="cfg-marquee" className="block text-xs font-medium ink-soft mb-1.5">
                   Marquee Trust Ribbon Items (one per line)
                 </label>
                 <textarea
@@ -651,7 +677,10 @@ export default function AdminOperations() {
           {/* Group 2: PKR Delivery, Packaging & Settlement */}
           <section className="paper-box p-6 space-y-5">
             <div className="border-b hairline-rule pb-3">
-              <h2 className="font-display text-2xl">🚚 PKR Delivery, Packaging &amp; Bank Accounts</h2>
+              <h2 className="font-display text-2xl inline-flex items-center gap-2">
+                <Truck size={20} strokeWidth={1.5} className="text-[var(--color-primary)]" aria-hidden="true" />
+                <span>PKR Delivery, Packaging &amp; Bank Accounts</span>
+              </h2>
               <p className="text-xs ink-muted mt-0.5">
                 Applied instantaneously across Bag Drawer, Cart, Express Checkout, and Order Settlement.
               </p>
@@ -659,7 +688,7 @@ export default function AdminOperations() {
 
             <div className="grid md:grid-cols-3 gap-4">
               <div>
-                <label htmlFor="setting-free-ship" className="block label-caps mb-1.5">
+                <label htmlFor="setting-free-ship" className="block text-xs font-medium ink-soft mb-1.5">
                   Free Shipping Threshold (PKR)
                 </label>
                 <input
@@ -674,7 +703,7 @@ export default function AdminOperations() {
                 />
               </div>
               <div>
-                <label htmlFor="setting-std-ship" className="block label-caps mb-1.5">
+                <label htmlFor="setting-std-ship" className="block text-xs font-medium ink-soft mb-1.5">
                   Standard Shipping Fee (PKR)
                 </label>
                 <input
@@ -689,7 +718,7 @@ export default function AdminOperations() {
                 />
               </div>
               <div>
-                <label htmlFor="setting-cedar-fee" className="block label-caps mb-1.5">
+                <label htmlFor="setting-cedar-fee" className="block text-xs font-medium ink-soft mb-1.5">
                   Cedar Gift Box Fee (PKR)
                 </label>
                 <input
@@ -705,7 +734,7 @@ export default function AdminOperations() {
               </div>
 
               <div>
-                <label htmlFor="bank-meezan-title" className="block label-caps mb-1.5">Meezan Account Title</label>
+                <label htmlFor="bank-meezan-title" className="block text-xs font-medium ink-soft mb-1.5">Meezan Account Title</label>
                 <input
                   id="bank-meezan-title"
                   value={studioConfig.bankMeezanTitle}
@@ -714,7 +743,7 @@ export default function AdminOperations() {
                 />
               </div>
               <div>
-                <label htmlFor="bank-meezan-acc" className="block label-caps mb-1.5">Meezan Account #</label>
+                <label htmlFor="bank-meezan-acc" className="block text-xs font-medium ink-soft mb-1.5">Meezan Account #</label>
                 <input
                   id="bank-meezan-acc"
                   value={studioConfig.bankMeezanAccount}
@@ -723,7 +752,7 @@ export default function AdminOperations() {
                 />
               </div>
               <div>
-                <label htmlFor="setting-iban" className="block label-caps mb-1.5">Meezan IBAN</label>
+                <label htmlFor="setting-iban" className="block text-xs font-medium ink-soft mb-1.5">Meezan IBAN</label>
                 <input
                   id="setting-iban"
                   value={studioConfig.bankMeezanIban}
@@ -733,7 +762,7 @@ export default function AdminOperations() {
               </div>
 
               <div>
-                <label htmlFor="bank-hbl-title" className="block label-caps mb-1.5">HBL Title (Optional)</label>
+                <label htmlFor="bank-hbl-title" className="block text-xs font-medium ink-soft mb-1.5">HBL Title (Optional)</label>
                 <input
                   id="bank-hbl-title"
                   value={studioConfig.bankHblTitle}
@@ -742,7 +771,7 @@ export default function AdminOperations() {
                 />
               </div>
               <div>
-                <label htmlFor="bank-hbl-acc" className="block label-caps mb-1.5">HBL Account #</label>
+                <label htmlFor="bank-hbl-acc" className="block text-xs font-medium ink-soft mb-1.5">HBL Account #</label>
                 <input
                   id="bank-hbl-acc"
                   value={studioConfig.bankHblAccount}
@@ -751,7 +780,7 @@ export default function AdminOperations() {
                 />
               </div>
               <div>
-                <label htmlFor="bank-hbl-iban" className="block label-caps mb-1.5">HBL IBAN</label>
+                <label htmlFor="bank-hbl-iban" className="block text-xs font-medium ink-soft mb-1.5">HBL IBAN</label>
                 <input
                   id="bank-hbl-iban"
                   value={studioConfig.bankHblIban}
@@ -761,7 +790,7 @@ export default function AdminOperations() {
               </div>
 
               <div className="md:col-span-3">
-                <label htmlFor="bank-instr" className="block label-caps mb-1.5">Checkout Transfer Instructions</label>
+                <label htmlFor="bank-instr" className="block text-xs font-medium ink-soft mb-1.5">Checkout Transfer Instructions</label>
                 <input
                   id="bank-instr"
                   value={studioConfig.bankInstructions}
@@ -776,7 +805,10 @@ export default function AdminOperations() {
           <section className="paper-box p-6 space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b hairline-rule pb-3">
               <div>
-                <h2 className="font-display text-2xl">✉️ Concierge, Email Alerts &amp; Footer</h2>
+                <h2 className="font-display text-2xl inline-flex items-center gap-2">
+                  <Mail size={20} strokeWidth={1.5} className="text-[var(--color-primary)]" aria-hidden="true" />
+                  <span>Concierge, Email Alerts &amp; Footer</span>
+                </h2>
                 <p className="text-xs ink-muted mt-0.5">
                   SMTP Status: {studioConfig.smtpConfigured ? 'Live SMTP active' : 'Outbox Preview Mode (emails recorded safely in Email Outbox)'}
                 </p>
@@ -785,15 +817,16 @@ export default function AdminOperations() {
                 type="button"
                 onClick={handleSendTestEmail}
                 disabled={sendingTestEmail}
-                className="btn-outline py-1.5 px-4 min-h-[36px]"
+                className="btn-secondary py-1.5 px-4 min-h-[36px]"
               >
-                {sendingTestEmail ? 'Sending…' : '✉️ Send Test Email'}
+                <Mail size={14} strokeWidth={1.5} aria-hidden="true" />
+                <span>{sendingTestEmail ? 'Sending…' : 'Send Test Email'}</span>
               </button>
             </div>
 
             <div className="grid md:grid-cols-3 gap-4">
               <div>
-                <label htmlFor="setting-whatsapp" className="block label-caps mb-1.5">Studio WhatsApp #</label>
+                <label htmlFor="setting-whatsapp" className="block text-xs font-medium ink-soft mb-1.5">Studio WhatsApp #</label>
                 <input
                   id="setting-whatsapp"
                   value={studioConfig.studioWhatsapp}
@@ -802,7 +835,7 @@ export default function AdminOperations() {
                 />
               </div>
               <div>
-                <label htmlFor="cfg-support-email" className="block label-caps mb-1.5">Support Email</label>
+                <label htmlFor="cfg-support-email" className="block text-xs font-medium ink-soft mb-1.5">Support Email</label>
                 <input
                   id="cfg-support-email"
                   type="email"
@@ -812,7 +845,7 @@ export default function AdminOperations() {
                 />
               </div>
               <div>
-                <label htmlFor="cfg-admin-alert-email" className="block label-caps mb-1.5">Admin Order Alert Email</label>
+                <label htmlFor="cfg-admin-alert-email" className="block text-xs font-medium ink-soft mb-1.5">Admin Order Alert Email</label>
                 <input
                   id="cfg-admin-alert-email"
                   type="email"
@@ -823,7 +856,7 @@ export default function AdminOperations() {
               </div>
 
               <div>
-                <label htmlFor="cfg-ig" className="block label-caps mb-1.5">Instagram URL</label>
+                <label htmlFor="cfg-ig" className="block text-xs font-medium ink-soft mb-1.5">Instagram URL</label>
                 <input
                   id="cfg-ig"
                   type="url"
@@ -834,7 +867,7 @@ export default function AdminOperations() {
                 />
               </div>
               <div>
-                <label htmlFor="cfg-fb" className="block label-caps mb-1.5">Facebook URL</label>
+                <label htmlFor="cfg-fb" className="block text-xs font-medium ink-soft mb-1.5">Facebook URL</label>
                 <input
                   id="cfg-fb"
                   type="url"
@@ -845,7 +878,7 @@ export default function AdminOperations() {
                 />
               </div>
               <div>
-                <label htmlFor="cfg-tt" className="block label-caps mb-1.5">TikTok URL</label>
+                <label htmlFor="cfg-tt" className="block text-xs font-medium ink-soft mb-1.5">TikTok URL</label>
                 <input
                   id="cfg-tt"
                   type="url"
@@ -857,7 +890,7 @@ export default function AdminOperations() {
               </div>
 
               <div className="md:col-span-3">
-                <label htmlFor="cfg-footer-tagline" className="block label-caps mb-1.5">Footer Brand Tagline</label>
+                <label htmlFor="cfg-footer-tagline" className="block text-xs font-medium ink-soft mb-1.5">Footer Brand Tagline</label>
                 <input
                   id="cfg-footer-tagline"
                   value={studioConfig.footerTagline}
@@ -889,9 +922,13 @@ export default function AdminOperations() {
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t hairline-rule">
-              <span className="text-xs ink-muted">🔒 Currency strictly locked to PKR (Rs.)</span>
+              <span className="text-xs ink-muted inline-flex items-center gap-1.5">
+                <Lock size={13} strokeWidth={1.5} aria-hidden="true" />
+                <span>Currency strictly locked to PKR (Rs.)</span>
+              </span>
               <button type="submit" disabled={savingSettings} className="btn-primary">
-                {savingSettings ? 'Saving…' : '✓ Save Studio Controls'}
+                <Check size={15} strokeWidth={1.5} aria-hidden="true" />
+                <span>{savingSettings ? 'Saving…' : 'Save Studio Controls'}</span>
               </button>
             </div>
           </section>
@@ -902,7 +939,10 @@ export default function AdminOperations() {
         <div className="space-y-5">
           <div className="paper-box p-6 flex flex-wrap items-end justify-between gap-4">
             <div>
-              <h2 className="font-display text-2xl">✉️ Atelier Email Dispatch Outbox ({emailOutbox.total})</h2>
+              <h2 className="font-display text-2xl inline-flex items-center gap-2">
+                <Mail size={20} strokeWidth={1.5} className="text-[var(--color-primary)]" aria-hidden="true" />
+                <span>Atelier Email Dispatch Outbox ({emailOutbox.total})</span>
+              </h2>
               <p className="text-xs ink-muted mt-1">
                 {emailOutbox.smtpConfigured
                   ? 'Live SMTP transport is configured and delivering outbound emails.'
@@ -978,7 +1018,10 @@ export default function AdminOperations() {
           <section className="paper-box p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b hairline-rule pb-4">
               <div>
-                <h2 className="font-display text-2xl">🛡️ Active Security Safeguards</h2>
+                <h2 className="font-display text-2xl inline-flex items-center gap-2">
+                  <Shield size={20} strokeWidth={1.5} className="text-[var(--color-primary)]" aria-hidden="true" />
+                  <span>Active Security Safeguards</span>
+                </h2>
                 <p className="text-xs ink-muted mt-0.5">
                   Real-time server protections guarding sessions, admin actions, checkouts, and forms.
                 </p>
@@ -988,13 +1031,14 @@ export default function AdminOperations() {
                 onClick={() => setConfirmRevokeOpen(true)}
                 className="btn-danger"
               >
-                🔒 Revoke All Active Sessions
+                <Lock size={14} strokeWidth={1.5} aria-hidden="true" />
+                <span>Revoke All Active Sessions</span>
               </button>
             </div>
 
             <div className="grid sm:grid-cols-2 gap-4">
               {(securityState.controls || []).map((ctrl) => (
-                <div key={ctrl.id} className="p-4 border hairline-rule rounded-lg flex items-start justify-between gap-3">
+                <div key={ctrl.id} className="p-4 border hairline-rule rounded-[var(--radius)] flex items-start justify-between gap-3">
                   <div>
                     <p className="font-medium text-sm">{ctrl.label}</p>
                     <p className="text-xs ink-muted mt-1">{ctrl.detail}</p>
@@ -1006,7 +1050,10 @@ export default function AdminOperations() {
           </section>
 
           <section className="paper-box p-6 space-y-3">
-            <h3 className="font-display text-xl">🚨 Security Events &amp; Lockouts</h3>
+            <h3 className="font-display text-xl inline-flex items-center gap-2">
+              <AlertTriangle size={18} strokeWidth={1.5} className="text-[var(--color-danger)]" aria-hidden="true" />
+              <span>Security Events &amp; Lockouts</span>
+            </h3>
             {securityState.securityEvents?.length ? (
               <div className="divide-y hairline-rule">
                 {securityState.securityEvents.map((ev) => (
@@ -1043,7 +1090,7 @@ export default function AdminOperations() {
                 </div>
                 <button
                   type="button"
-                  className="btn-outline"
+                  className="btn-secondary"
                   onClick={() => {
                     if (o.paymentMethod === 'cod' && o.orderStatus !== 'delivered') {
                       toast.error('COD can only be verified after delivery.');
@@ -1122,7 +1169,7 @@ export default function AdminOperations() {
                     <button
                       type="button"
                       onClick={() => markRestockNotified(a._id)}
-                      className="btn-outline px-3 py-1.5 min-h-[34px]"
+                      className="btn-secondary px-3 py-1.5 min-h-[34px]"
                     >
                       Mark notified
                     </button>
@@ -1144,8 +1191,13 @@ export default function AdminOperations() {
               <div key={r._id} className="border-t hairline-rule py-4">
                 <div className="flex flex-wrap justify-between gap-3">
                   <div>
-                    <strong>
-                      {r.product?.name || 'Product'} · {'★'.repeat(r.rating)}
+                    <strong className="inline-flex items-center gap-2 flex-wrap">
+                      <span>{r.product?.name || 'Product'}</span>
+                      <span className="inline-flex items-center gap-0.5 text-[var(--color-accent-text)]" aria-label={`${r.rating} stars`}>
+                        {Array.from({ length: Number(r.rating || 0) }).map((_, i) => (
+                          <Star key={i} size={13} strokeWidth={1.5} fill="currentColor" aria-hidden="true" />
+                        ))}
+                      </span>
                     </strong>
                     <p className="text-xs ink-muted">
                       {r.user?.name} · {r.user?.email}
@@ -1302,7 +1354,7 @@ export default function AdminOperations() {
                 </p>
                 <button
                   type="button"
-                  className="mt-1 text-xs uppercase tracking-[0.12em] underline"
+                  className="mt-1 text-xs underline"
                   onClick={() =>
                     setContent({
                       key: c.key,
@@ -1326,26 +1378,26 @@ export default function AdminOperations() {
           <h2 className="mb-4 font-display text-2xl">Sales analytics</h2>
           {summary ? (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="border hairline-rule p-4">
-                <p className="label-caps">Paid revenue</p>
+              <div className="border hairline-rule rounded-[var(--radius)] p-4">
+                <p className="text-xs font-medium ink-muted">Paid revenue</p>
                 <p className="mt-1 font-display text-2xl">Rs. {Number(summary.revenue).toLocaleString()}</p>
               </div>
-              <div className="border hairline-rule p-4">
-                <p className="label-caps">Orders in range</p>
+              <div className="border hairline-rule rounded-[var(--radius)] p-4">
+                <p className="text-xs font-medium ink-muted">Orders in range</p>
                 <p className="mt-1 font-display text-2xl">{summary.orders}</p>
               </div>
-              <div className="border hairline-rule p-4">
-                <p className="label-caps">Paid orders</p>
+              <div className="border hairline-rule rounded-[var(--radius)] p-4">
+                <p className="text-xs font-medium ink-muted">Paid orders</p>
                 <p className="mt-1 font-display text-2xl">{summary.paidOrders}</p>
               </div>
-              <div className="border hairline-rule p-4">
-                <p className="label-caps">Average order value</p>
+              <div className="border hairline-rule rounded-[var(--radius)] p-4">
+                <p className="text-xs font-medium ink-muted">Average order value</p>
                 <p className="mt-1 font-display text-2xl">
                   Rs. {Math.round(summary.averageOrderValue).toLocaleString()}
                 </p>
               </div>
               <div className="sm:col-span-2 lg:col-span-4 mt-2">
-                <h3 className="mb-2 label-caps">Best sellers</h3>
+                <h3 className="mb-2 text-xs font-medium ink-muted">Best sellers</h3>
                 {summary.topProducts?.length ? (
                   summary.topProducts.map((p) => (
                     <div key={p._id} className="flex justify-between border-t hairline-rule py-2 text-sm">
@@ -1363,7 +1415,7 @@ export default function AdminOperations() {
           ) : (
             !loading && <p className="text-sm ink-muted">No analytics data available.</p>
           )}
-          <button type="button" onClick={exportCSV} className="btn-outline mt-5">
+          <button type="button" onClick={exportCSV} className="btn-secondary mt-5">
             Export orders CSV
           </button>
         </div>
@@ -1399,7 +1451,7 @@ export default function AdminOperations() {
                 onChange={(e) => setStaff({ ...staff, password: e.target.value })}
               />
             </div>
-            <p className="mb-2 mt-4 label-caps">Least-privilege permissions</p>
+            <p className="mb-2 mt-4 text-xs font-medium ink-muted">Least-privilege permissions</p>
             <div className="grid gap-2 sm:grid-cols-3">
               {PERMISSIONS.map((p) => (
                 <label key={p} className="flex items-center gap-2 text-xs">
@@ -1435,7 +1487,7 @@ export default function AdminOperations() {
                 </div>
                 <button
                   type="button"
-                  className="btn-outline h-fit"
+                  className="btn-secondary h-fit"
                   onClick={async () => {
                     try {
                       await api.put(`/admin/ops/staff/${u._id}`, { isActive: !u.isActive });
@@ -1480,7 +1532,7 @@ export default function AdminOperations() {
           <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
             <h2 className="font-display text-2xl">Admin notifications</h2>
             {data.some((n) => !n.isRead) && (
-              <button type="button" onClick={markAllNotificationsRead} className="btn-outline py-1.5 px-4 min-h-[34px]">
+              <button type="button" onClick={markAllNotificationsRead} className="btn-secondary py-1.5 px-4 min-h-[34px]">
                 Mark all read
               </button>
             )}
@@ -1490,7 +1542,7 @@ export default function AdminOperations() {
               <div
                 key={n._id}
                 className={`border-t hairline-rule py-3 flex flex-wrap items-center justify-between gap-3 ${
-                  !n.isRead ? 'bg-[color-mix(in_srgb,var(--blush)_40%,transparent)] px-3 -mx-3 rounded' : ''
+                  !n.isRead ? 'bg-[var(--color-surface-subtle)] px-3 -mx-3 rounded-[var(--radius)]' : ''
                 }`}
               >
                 <div>
@@ -1502,7 +1554,7 @@ export default function AdminOperations() {
                   <button
                     type="button"
                     onClick={() => markNotificationRead(n._id)}
-                    className="btn-outline py-1 px-3 min-h-[32px] text-xs"
+                    className="btn-secondary py-1 px-3 min-h-[32px] text-xs"
                   >
                     Mark read
                   </button>
@@ -1556,7 +1608,7 @@ export default function AdminOperations() {
             </p>
             {verifyTarget.paymentMethod === 'bank_transfer' && (
               <div>
-                <label htmlFor="verify-ref-input" className="block label-caps mb-1.5">
+                <label htmlFor="verify-ref-input" className="block text-xs font-medium ink-soft mb-1.5">
                   Verified Bank Transfer Reference *
                 </label>
                 <input
@@ -1570,7 +1622,7 @@ export default function AdminOperations() {
               </div>
             )}
             <div className="flex justify-end gap-3 pt-2">
-              <button type="button" onClick={() => setVerifyTarget(null)} className="btn-outline">
+              <button type="button" onClick={() => setVerifyTarget(null)} className="btn-secondary">
                 Cancel
               </button>
               <button type="submit" className="btn-primary">
