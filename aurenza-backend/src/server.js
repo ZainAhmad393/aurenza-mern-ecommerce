@@ -1,4 +1,5 @@
 require('dotenv').config();
+const http = require('http');
 const path = require('path');
 const fs = require('fs');
 const zlib = require('zlib');
@@ -165,12 +166,64 @@ app.use(errorHandler);
 const { validateEnv } = require('./config/validateEnv');
 validateEnv();
 
+function probeExistingAurenzaHealth(port) {
+  return new Promise((resolve) => {
+    const req = http.get({ hostname: '127.0.0.1', port, path: '/health', timeout: 700 }, (res) => {
+      let body = '';
+      res.on('data', (chunk) => {
+        body += chunk;
+      });
+      res.on('end', () => {
+        try {
+          const parsed = JSON.parse(body);
+          resolve(res.statusCode === 200 && parsed?.status === 'ok');
+        } catch {
+          resolve(false);
+        }
+      });
+    });
+    req.on('timeout', () => {
+      req.destroy();
+      resolve(false);
+    });
+    req.on('error', () => resolve(false));
+  });
+}
+
 function startServer(portOverride) {
   const port = Number(portOverride || process.env.PORT) || 3000;
   const server = app.listen(port, '0.0.0.0', () => {
     console.log(`Aurenza server listening on http://0.0.0.0:${port} (${process.env.NODE_ENV || 'development'})`);
+    connectDB();
   });
-  connectDB();
+
+  server.on('error', async (err) => {
+    if (err && err.code === 'EADDRINUSE') {
+      const isAurenzaRunning = await probeExistingAurenzaHealth(port);
+      if (isAurenzaRunning) {
+        console.error(
+          `[SERVER] Port ${port} is already serving the Aurenza backend (likely auto-started by aurenza-frontend or another terminal).`
+        );
+      } else {
+        console.error(`[SERVER] Port ${port} is already in use by another process.`);
+      }
+      console.error(
+        `[SERVER] Free port ${port} in PowerShell: Get-NetTCPConnection -LocalPort ${port} | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }`
+      );
+      console.error(`[SERVER] Or run with a different port (e.g. PORT=5001 in aurenza-backend/.env).`);
+      process.exit(1);
+    }
+    console.error(`[SERVER] Failed to start on port ${port}:`, err?.message || err);
+    process.exit(1);
+  });
+
+  const shutdown = () => {
+    server.closeAllConnections?.();
+    server.close(() => process.exit(0));
+  };
+  process.once('SIGINT', shutdown);
+  process.once('SIGTERM', shutdown);
+
   return server;
 }
 
