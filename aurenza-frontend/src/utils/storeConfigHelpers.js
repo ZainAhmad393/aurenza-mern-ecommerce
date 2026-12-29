@@ -1,3 +1,5 @@
+import { DEFAULT_DESIGN_CONFIG, sanitizeDesignConfig } from './themeDesign.js';
+
 export const DEFAULT_STORE_CONFIG = {
   announcementActive: false,
   announcementTitle: 'Lahore Atelier Dispatch',
@@ -39,6 +41,7 @@ export const DEFAULT_STORE_CONFIG = {
   bankHblIban: '',
   bankInstructions:
     'Bank transfers remain pending until an authorized administrator verifies receipt. Never share banking passwords or PINs.',
+  designConfig: { ...DEFAULT_DESIGN_CONFIG },
 };
 
 const EMOJI_STRIP_RE = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F]/gu;
@@ -80,6 +83,7 @@ export function mergeStoreConfig(remote) {
       merged.marqueeItems = [...DEFAULT_STORE_CONFIG.marqueeItems];
     }
   }
+  merged.designConfig = sanitizeDesignConfig(merged.designConfig);
   return merged;
 }
 

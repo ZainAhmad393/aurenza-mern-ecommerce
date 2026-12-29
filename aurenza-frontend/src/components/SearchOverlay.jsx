@@ -137,7 +137,7 @@ const SearchOverlay = ({ open, onClose }) => {
 
               {!query.trim() ? (
                 <div className="pt-6">
-                  <p className="text-xs font-medium ink-muted mb-3">Popular searches</p>
+                  <p className="text-sm font-medium ink-muted mb-3">Popular searches</p>
                   <div className="flex flex-wrap gap-2">
                     {QUICK_TERMS.map((term) => (
                       <button
@@ -154,7 +154,7 @@ const SearchOverlay = ({ open, onClose }) => {
               ) : (
                 <div className="pt-6">
                   <div className="flex items-center justify-between mb-4">
-                    <p className="text-xs font-medium ink-muted">
+                    <p className="text-sm font-medium ink-muted">
                       {loading ? 'Searching...' : `${results.length} matching pieces`}
                     </p>
                     <button
@@ -169,7 +169,7 @@ const SearchOverlay = ({ open, onClose }) => {
 
                   {!loading && results.length === 0 ? (
                     <p className="py-6 text-sm ink-muted">
-                      No plates matched “{query}”. Try searching by metal or form.
+                      No pieces matched “{query}”. Try searching by metal or category.
                     </p>
                   ) : (
                     <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-4">
@@ -191,18 +191,18 @@ const SearchOverlay = ({ open, onClose }) => {
                               onClick={onClose}
                               className="group block"
                             >
-                              <div className="aspect-[4/5] overflow-hidden mb-2 paper-box">
+                              <div className="aspect-[4/5] overflow-hidden mb-2 rounded-[var(--radius-card)] bg-[var(--color-surface-subtle)] border border-[var(--color-border)]">
                                 <img
                                   src={getProductImageSrc(item)}
-                                  alt={specimen.title}
+                                  alt={specimen.displayName}
                                   width="200"
                                   height="250"
                                   referrerPolicy="no-referrer"
                                   className="w-full h-full object-cover"
                                 />
                               </div>
-                              <p className="text-xs font-medium truncate">{specimen.humanName}</p>
-                              <p className="text-xs mt-0.5 ink-brass">
+                              <p className="text-sm font-medium truncate">{specimen.displayName}</p>
+                              <p className="text-sm mt-0.5 text-[var(--color-primary-text)] font-semibold">
                                 Rs. {Number(item.price || 0).toLocaleString('en-PK')}
                               </p>
                             </Link>

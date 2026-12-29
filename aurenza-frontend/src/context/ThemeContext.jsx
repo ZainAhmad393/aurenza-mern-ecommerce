@@ -22,7 +22,7 @@ export const ThemeProvider = ({ children }) => {
     document.documentElement.setAttribute('data-theme', 'ivory');
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
-      meta.setAttribute('content', '#0F3D33');
+      meta.setAttribute('content', '#14365D');
     }
   }, []);
 

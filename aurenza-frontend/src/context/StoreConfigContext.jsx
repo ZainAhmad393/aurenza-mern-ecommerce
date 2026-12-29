@@ -1,7 +1,8 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import api from '../api/axios';
 import { cachedFetch, getCachedSync, invalidateApiCache, setCachedValue } from '../utils/apiCache';
 import { DEFAULT_STORE_CONFIG, mergeStoreConfig } from '../utils/storeConfigHelpers';
+import { applyDesignToDocument } from '../utils/themeDesign';
 
 const StoreConfigContext = createContext({
   config: DEFAULT_STORE_CONFIG,
@@ -11,10 +12,16 @@ const StoreConfigContext = createContext({
 
 export const StoreConfigProvider = ({ children }) => {
   const [config, setConfig] = useState(() => {
-    const cached = getCachedSync('content:store-config');
+    const cached = getCachedSync('content:store-config', 300_000);
     return cached ? mergeStoreConfig(cached) : DEFAULT_STORE_CONFIG;
   });
-  const [loaded, setLoaded] = useState(() => Boolean(getCachedSync('content:store-config')));
+  const [loaded, setLoaded] = useState(() => Boolean(getCachedSync('content:store-config', 300_000)));
+
+  useEffect(() => {
+    if (config?.designConfig) {
+      applyDesignToDocument(config.designConfig);
+    }
+  }, [config?.designConfig]);
 
   const loadConfig = useCallback(async ({ force = false, overrideData = null } = {}) => {
     try {
@@ -22,6 +29,7 @@ export const StoreConfigProvider = ({ children }) => {
         const next = mergeStoreConfig(overrideData);
         setCachedValue('content:store-config', next);
         setConfig(next);
+        applyDesignToDocument(next.designConfig);
         setLoaded(true);
         return next;
       }
@@ -31,21 +39,22 @@ export const StoreConfigProvider = ({ children }) => {
       const data = await cachedFetch(
         'content:store-config',
         () => api.get('/content/store-config').then((res) => res.data),
-        { ttlMs: 0, staleWhileRevalidateMs: 0, force: true }
+        force ? { ttlMs: 0, staleWhileRevalidateMs: 0, force: true } : { ttlMs: 60_000, staleWhileRevalidateMs: 300_000 }
       );
       const next = mergeStoreConfig(data);
       setCachedValue('content:store-config', next);
       setConfig(next);
+      applyDesignToDocument(next.designConfig);
       setLoaded(true);
       return next;
     } catch {
       setLoaded(true);
-      return config;
+      return DEFAULT_STORE_CONFIG;
     }
   }, []);
 
   useEffect(() => {
-    loadConfig({ force: true });
+    loadConfig({ force: false });
   }, [loadConfig]);
 
   const refreshStoreConfig = useCallback(
@@ -53,8 +62,13 @@ export const StoreConfigProvider = ({ children }) => {
     [loadConfig]
   );
 
+  const value = useMemo(
+    () => ({ config, loaded, refreshStoreConfig }),
+    [config, loaded, refreshStoreConfig]
+  );
+
   return (
-    <StoreConfigContext.Provider value={{ config, loaded, refreshStoreConfig }}>
+    <StoreConfigContext.Provider value={value}>
       {children}
     </StoreConfigContext.Provider>
   );

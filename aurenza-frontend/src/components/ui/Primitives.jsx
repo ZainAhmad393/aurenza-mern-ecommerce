@@ -12,7 +12,7 @@ export const Page = ({ children, className = '', narrow = false }) => (
       id="main"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
-      transition={{ duration: 0.28, ease: ATELIER_EASE }}
+      transition={{ duration: 0.25, ease: ATELIER_EASE }}
       className={`catalogue-page ${narrow ? 'catalogue-page--narrow' : ''} ${className}`}
     >
       {children}
@@ -20,10 +20,11 @@ export const Page = ({ children, className = '', narrow = false }) => (
   </MotionConfig>
 );
 
-export const PageHeader = ({ title, text, children }) => (
+export const PageHeader = ({ eyebrow, title, text, children }) => (
   <header className="catalogue-page-head max-w-2xl">
+    {eyebrow && <p className="az-eyebrow-dark mb-2">{eyebrow}</p>}
     <h1 className="text-3xl md:text-5xl leading-tight">{title}</h1>
-    {text && <p className="mt-3 text-sm md:text-base max-w-[60ch] ink-soft">{text}</p>}
+    {text && <p className="mt-3 text-base max-w-[60ch] ink-soft">{text}</p>}
     {children}
   </header>
 );
@@ -85,7 +86,7 @@ export const Input = ({ label, id, error, className = '', ...props }) => (
       </label>
     )}
     <input id={id} className={`az-input ${className}`.trim()} {...props} />
-    {error && <p className="mt-1 text-xs ink-oxblood">{error}</p>}
+    {error && <p className="mt-1.5 text-sm ink-oxblood">{error}</p>}
   </div>
 );
 
@@ -176,6 +177,13 @@ export const BlurImage = ({
   const imgRef = useRef(null);
   const [loaded, setLoaded] = useState(false);
 
+  const attachRef = (node) => {
+    imgRef.current = node;
+    if (node && node.complete && node.naturalWidth > 0 && !loaded) {
+      setLoaded(true);
+    }
+  };
+
   useEffect(() => {
     const img = imgRef.current;
     if (img && img.complete && img.naturalWidth > 0) {
@@ -187,7 +195,7 @@ export const BlurImage = ({
 
   return (
     <img
-      ref={imgRef}
+      ref={attachRef}
       src={src}
       alt={alt}
       referrerPolicy="no-referrer"
@@ -218,9 +226,9 @@ export const AnimatedPrice = ({ value, prefix = 'Rs. ' }) => {
 
 export const ProductGridSkeleton = ({
   count = 8,
-  cols = 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4',
+  cols = 'grid-cols-2 md:grid-cols-3 xl:grid-cols-4',
 }) => (
-  <div className={`grid ${cols} gap-6`} aria-busy="true" aria-label="Loading products">
+  <div className={`grid ${cols} gap-4 sm:gap-6`} aria-busy="true" aria-label="Loading products">
     {Array.from({ length: count }).map((_, i) => (
       <div key={i} className="plate">
         <div className="aspect-[4/5] skeleton-block rounded-none" />
@@ -229,7 +237,7 @@ export const ProductGridSkeleton = ({
           <div className="h-3.5 w-1/2 skeleton-block" />
           <div className="flex justify-between pt-2">
             <div className="h-4 w-1/3 skeleton-block" />
-            <div className="h-9 w-20 skeleton-block" />
+            <div className="h-10 w-24 skeleton-block" />
           </div>
         </div>
       </div>
@@ -241,11 +249,11 @@ export const EmptyState = ({ title, text, to, cta, onAction }) => (
   <motion.div
     initial={{ opacity: 0, y: 12 }}
     animate={{ opacity: 1, y: 0 }}
-    transition={{ duration: 0.4, ease: ATELIER_EASE }}
+    transition={{ duration: 0.35, ease: ATELIER_EASE }}
     className="text-center py-16 card-surface max-w-xl mx-auto px-8"
   >
     <h2 className="font-display text-3xl mb-2">{title}</h2>
-    <p className="text-sm ink-muted">{text}</p>
+    <p className="text-base ink-muted">{text}</p>
     {to && <Link to={to} className="btn-primary mt-6">{cta}</Link>}
     {!to && onAction && (
       <button type="button" onClick={onAction} className="btn-primary mt-6">

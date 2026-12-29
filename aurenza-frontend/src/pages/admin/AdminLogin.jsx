@@ -77,7 +77,7 @@ const AdminLogin = () => {
       <div className="w-full max-w-md paper-box p-8 md:p-10">
         <div className="text-center mb-7">
           <div
-            className="w-11 h-11 rounded-[var(--radius)] bg-[var(--color-surface-subtle)] border border-[var(--color-border)] flex items-center justify-center text-[var(--color-primary)] mx-auto mb-3"
+            className="w-11 h-11 rounded-[var(--radius)] bg-[var(--color-surface-subtle)] border border-[var(--color-border)] flex items-center justify-center text-[var(--color-primary-text)] mx-auto mb-3"
             aria-hidden="true"
           >
             {needsBootstrap ? <Shield size={20} strokeWidth={1.5} /> : <Lock size={20} strokeWidth={1.5} />}
@@ -170,7 +170,7 @@ const AdminLogin = () => {
         )}
 
         <div className="mt-6 pt-5 border-t hairline-rule text-center">
-          <Link to="/" className="text-xs ink-soft hover:text-[var(--color-primary)] inline-flex items-center gap-1.5">
+          <Link to="/" className="text-xs ink-soft hover:text-[var(--color-primary-text)] inline-flex items-center gap-1.5">
             <ArrowLeft size={14} strokeWidth={1.5} aria-hidden="true" />
             <span>Return to Storefront</span>
           </Link>

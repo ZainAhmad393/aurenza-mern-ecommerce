@@ -530,7 +530,7 @@ export default function AdminOperations() {
             <div className="flex flex-wrap items-center justify-between gap-3 border-b hairline-rule pb-4">
               <div>
                 <h2 className="font-display text-2xl inline-flex items-center gap-2">
-                  <Sparkles size={20} strokeWidth={1.5} className="text-[var(--color-primary)]" aria-hidden="true" />
+                  <Sparkles size={20} strokeWidth={1.5} className="text-[var(--color-primary-text)]" aria-hidden="true" />
                   <span>Storefront Hero, Announcement &amp; Offers</span>
                 </h2>
                 <p className="text-xs ink-muted mt-0.5">
@@ -678,7 +678,7 @@ export default function AdminOperations() {
           <section className="paper-box p-6 space-y-5">
             <div className="border-b hairline-rule pb-3">
               <h2 className="font-display text-2xl inline-flex items-center gap-2">
-                <Truck size={20} strokeWidth={1.5} className="text-[var(--color-primary)]" aria-hidden="true" />
+                <Truck size={20} strokeWidth={1.5} className="text-[var(--color-primary-text)]" aria-hidden="true" />
                 <span>PKR Delivery, Packaging &amp; Bank Accounts</span>
               </h2>
               <p className="text-xs ink-muted mt-0.5">
@@ -806,7 +806,7 @@ export default function AdminOperations() {
             <div className="flex flex-wrap items-center justify-between gap-3 border-b hairline-rule pb-3">
               <div>
                 <h2 className="font-display text-2xl inline-flex items-center gap-2">
-                  <Mail size={20} strokeWidth={1.5} className="text-[var(--color-primary)]" aria-hidden="true" />
+                  <Mail size={20} strokeWidth={1.5} className="text-[var(--color-primary-text)]" aria-hidden="true" />
                   <span>Concierge, Email Alerts &amp; Footer</span>
                 </h2>
                 <p className="text-xs ink-muted mt-0.5">
@@ -940,7 +940,7 @@ export default function AdminOperations() {
           <div className="paper-box p-6 flex flex-wrap items-end justify-between gap-4">
             <div>
               <h2 className="font-display text-2xl inline-flex items-center gap-2">
-                <Mail size={20} strokeWidth={1.5} className="text-[var(--color-primary)]" aria-hidden="true" />
+                <Mail size={20} strokeWidth={1.5} className="text-[var(--color-primary-text)]" aria-hidden="true" />
                 <span>Atelier Email Dispatch Outbox ({emailOutbox.total})</span>
               </h2>
               <p className="text-xs ink-muted mt-1">
@@ -1019,7 +1019,7 @@ export default function AdminOperations() {
             <div className="flex flex-wrap items-center justify-between gap-3 border-b hairline-rule pb-4">
               <div>
                 <h2 className="font-display text-2xl inline-flex items-center gap-2">
-                  <Shield size={20} strokeWidth={1.5} className="text-[var(--color-primary)]" aria-hidden="true" />
+                  <Shield size={20} strokeWidth={1.5} className="text-[var(--color-primary-text)]" aria-hidden="true" />
                   <span>Active Security Safeguards</span>
                 </h2>
                 <p className="text-xs ink-muted mt-0.5">

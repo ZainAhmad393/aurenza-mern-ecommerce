@@ -3,15 +3,13 @@ import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { motion, MotionConfig } from 'framer-motion';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
-import WhatsAppButton from './components/WhatsAppButton';
 import AtelierAgentDrawer from './components/AtelierAgentDrawer';
 import ProtectedRoute from './components/ProtectedRoute';
 import AdminRoute from './components/AdminRoute';
-import PageLoader from './components/PageLoader';
 
 import Home from './pages/Home';
-import ProductDetail from './pages/ProductDetail';
 
+const ProductDetail = lazy(() => import('./pages/ProductDetail'));
 const Collections = lazy(() => import('./pages/Collections'));
 const Cart = lazy(() => import('./pages/Cart'));
 const Checkout = lazy(() => import('./pages/Checkout'));
@@ -38,6 +36,7 @@ const AdminInventory = lazy(() => import('./pages/admin/AdminInventory'));
 const AdminOperations = lazy(() => import('./pages/admin/AdminOperations'));
 const AdminCategories = lazy(() => import('./pages/admin/AdminCategories'));
 const AdminHero = lazy(() => import('./pages/admin/AdminHero'));
+const AdminDesign = lazy(() => import('./pages/admin/AdminDesign'));
 
 const RouteLoader = () => (
   <div className="route-loader">
@@ -49,15 +48,17 @@ function App() {
   const location = useLocation();
   const isAdminRoute = location.pathname.startsWith('/admin');
   const showFloatingConcierge = !isAdminRoute && location.pathname !== '/try-on';
+  const hideFloatingConcierge = location.pathname.startsWith('/checkout');
   const mobileFloatClass = location.pathname.startsWith('/product/')
     ? 'is-above-pdp'
-    : location.pathname === '/build-your-bundle'
-      ? 'is-above-bundle'
-      : '';
+    : location.pathname.startsWith('/checkout')
+      ? 'is-above-checkout'
+      : location.pathname === '/build-your-bundle'
+        ? 'is-above-bundle'
+        : '';
 
   return (
     <MotionConfig reducedMotion="user">
-      <PageLoader />
       {!isAdminRoute && <Navbar />}
       <Suspense fallback={<RouteLoader />}>
         <motion.div
@@ -92,6 +93,7 @@ function App() {
               <Route path="products" element={<AdminProducts />} />
               <Route path="categories" element={<AdminCategories />} />
               <Route path="hero" element={<AdminHero />} />
+              <Route path="design" element={<AdminDesign />} />
               <Route path="orders" element={<AdminOrders />} />
               <Route path="customers" element={<AdminCustomers />} />
               <Route path="inventory" element={<AdminInventory />} />
@@ -103,8 +105,12 @@ function App() {
         </motion.div>
       </Suspense>
       {!isAdminRoute && <Footer />}
-      {showFloatingConcierge && <AtelierAgentDrawer offsetClass={mobileFloatClass} />}
-      {showFloatingConcierge && <WhatsAppButton offsetClass={mobileFloatClass} />}
+      {showFloatingConcierge && (
+        <AtelierAgentDrawer
+          offsetClass={mobileFloatClass}
+          hideFloatingButton={hideFloatingConcierge}
+        />
+      )}
     </MotionConfig>
   );
 }

@@ -85,7 +85,7 @@ const QuickViewModal = ({ product, specimen: passedSpecimen, open, onClose }) =>
           className="catalogue-modal-backdrop"
           role="dialog"
           aria-modal="true"
-          aria-label={`Product quick view: ${specimen.title}`}
+          aria-label={`Product quick view: ${specimen.displayName}`}
           onClick={(e) => {
             if (e.target === e.currentTarget) onClose();
           }}
@@ -114,7 +114,7 @@ const QuickViewModal = ({ product, specimen: passedSpecimen, open, onClose }) =>
                   <motion.img
                     key={images[activePhoto] || images[0]}
                     src={images[activePhoto] || images[0]}
-                    alt={specimen.title}
+                    alt={specimen.displayName}
                     width="480"
                     height="600"
                     referrerPolicy="no-referrer"
@@ -145,11 +145,11 @@ const QuickViewModal = ({ product, specimen: passedSpecimen, open, onClose }) =>
 
             <div className="p-6 md:p-8 md:pt-14 pt-12 flex flex-col overflow-y-auto">
               <div className="flex items-center justify-between gap-2 pb-3 mb-4 border-b hairline-rule">
-                <span className="text-xs font-medium ink-muted">{specimen.categoryLabel}</span>
-                <span className="text-xs ink-muted inline-flex items-center gap-1.5">
+                <span className="text-sm font-medium ink-muted capitalize">{specimen.categoryLabel}</span>
+                <span className="text-sm ink-muted inline-flex items-center gap-1.5">
                   {hasReviews && (
                     <>
-                      <Star size={12} strokeWidth={1.5} fill="currentColor" className="text-[var(--color-accent-text)]" aria-hidden="true" />
+                      <Star size={13} strokeWidth={1.5} fill="currentColor" className="text-[var(--color-accent-text)]" aria-hidden="true" />
                       <span>{Number(product.rating).toFixed(1)} ·</span>
                     </>
                   )}
@@ -157,10 +157,10 @@ const QuickViewModal = ({ product, specimen: passedSpecimen, open, onClose }) =>
                 </span>
               </div>
 
-              <h2 className="font-display text-3xl leading-tight mb-2">{product.name || specimen.title}</h2>
+              <h2 className="font-display text-3xl leading-tight mb-2">{specimen.displayName}</h2>
 
               <div className="flex items-baseline gap-3 mb-4">
-                <span className="text-lg font-semibold text-[var(--color-primary)]">{formatPrice(price)}</span>
+                <span className="text-lg font-semibold text-[var(--color-primary-text)]">{formatPrice(price)}</span>
                 {compareAt > price && (
                   <span className="text-sm line-through ink-muted">
                     {formatPrice(compareAt)}

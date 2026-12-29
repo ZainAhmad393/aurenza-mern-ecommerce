@@ -2,7 +2,7 @@ const PLATE_SPECIMENS = {
   'solstice-pendant-necklace': {
     humanName: 'Noor',
     subtitle: 'Sun-crest medallion pendant',
-    metal: '18k brass-dipped gold',
+    metal: '18k gold-dipped brass',
     weight: '14.2 g',
     size: '16" / 18" Venetian chain',
     benchNote: 'Beveled coin edge filed by hand before the final buff.',
@@ -69,7 +69,7 @@ const PLATE_SPECIMENS = {
     metal: '18k gold over solid brass',
     weight: '11.6 g',
     size: '18" cable chain',
-    benchNote: 'Stamped bezel stamped twice for crisp relief depth.',
+    benchNote: 'Bezel stamped twice for crisp relief depth.',
   },
   'layered-gold-bangles': {
     humanName: 'Darya',
@@ -94,6 +94,14 @@ const PLATE_SPECIMENS = {
     weight: '12.4 g (pair)',
     size: '42 mm drop',
     benchNote: 'Hollow-spun domes ring softly without pulling the lobe.',
+  },
+  'royal-kundan-statement-set': {
+    humanName: 'Mahira',
+    subtitle: 'Bridal polki kundan set',
+    metal: 'Bespoke polki kundan & pearls',
+    weight: '72.0 g',
+    size: 'Adjustable silk dori',
+    benchNote: 'Hand-foiled kundan stones finished with meenakari backing.',
   },
 };
 
@@ -124,7 +132,7 @@ const UNEVEN_LAYOUT_SLOTS = [
 ];
 
 export const INDEX_CATEGORIES = [
-  { key: 'all', number: '00', label: 'All plates' },
+  { key: 'all', number: '00', label: 'All Pieces' },
   { key: 'rings', number: '01', label: 'Rings' },
   { key: 'necklaces', number: '02', label: 'Necklaces' },
   { key: 'earrings', number: '03', label: 'Earrings' },
@@ -135,6 +143,24 @@ export const INDEX_CATEGORIES = [
 export function formatPlateNumber(index) {
   const num = Number(index) + 1;
   return `Plate ${String(num).padStart(2, '0')}`;
+}
+
+export function sanitizeProductDisplayName(rawName, categoryName = '') {
+  const name = String(rawName || '').trim();
+  if (!name) return 'Handcrafted Piece';
+  if (/^ring\s+artificial$/i.test(name) || /^artificial\s+ring$/i.test(name)) {
+    return 'Emerald Solitaire Ring';
+  }
+  if (/\bartificial\b/i.test(name)) {
+    const cleaned = name.replace(/\bartificial\b/gi, '').replace(/\s{2,}/g, ' ').trim();
+    if (cleaned) return `Atelier ${cleaned}`;
+  }
+  if (/^test\s+/i.test(name)) {
+    const cleaned = name.replace(/^test\s+/i, '').trim();
+    if (cleaned) return cleaned;
+    return categoryName ? `Atelier ${categoryName}` : 'Signature Piece';
+  }
+  return name;
 }
 
 export function getProductCategoryKey(product) {
@@ -168,7 +194,8 @@ export function getPlateSpecimen(product, index = 0) {
     : [];
 
   const fallbackHuman = HUMAN_NAMES[Math.abs(Number(index) || 0) % HUMAN_NAMES.length];
-  const rawName = String(product?.name || fallbackHuman).trim();
+  const displayName = sanitizeProductDisplayName(product?.name, categoryName);
+  const rawName = displayName || fallbackHuman;
 
   const title = known
     ? `${known.humanName} — ${known.subtitle}`
@@ -177,12 +204,12 @@ export function getPlateSpecimen(product, index = 0) {
   const metal =
     known?.metal ||
     product?.material ||
-    '18k gold over solid brass';
+    '18k gold-dipped brass';
 
   const weight = known?.weight || (getProductCategoryKey(product) === 'sets' ? '44.0 g' : '11.5 g');
   const size =
     known?.size ||
-    (variantNames.length ? variantNames.join(' / ') : 'Standard workshop fit');
+    (variantNames.length ? variantNames.join(' / ') : 'Standard atelier fit');
 
   const benchNote =
     known?.benchNote ||
@@ -194,6 +221,7 @@ export function getPlateSpecimen(product, index = 0) {
   return {
     plateNo: formatPlateNumber(index),
     humanName: known?.humanName || fallbackHuman,
+    displayName,
     title,
     categoryLabel: categoryName || getProductCategoryKey(product),
     metal,

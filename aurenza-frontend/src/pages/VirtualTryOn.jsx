@@ -3,6 +3,8 @@ import { useSearchParams } from 'react-router-dom';
 import {
   Bookmark,
   Camera,
+  ChevronDown,
+  ChevronUp,
   Eye,
   Hand,
   Move,
@@ -11,6 +13,7 @@ import {
   ShoppingBag,
   SlidersHorizontal,
   Sparkles,
+  SwitchCamera,
   Upload,
   User,
   Video,
@@ -38,7 +41,8 @@ import {
   computeNecklacePlacement,
   computeRingPlacement,
   computeBraceletPlacement,
-  smoothLandmarks,
+  smoothLandmarksAdaptive,
+  estimateHandOrientation,
   smoothNecklaceTransition,
   getProductTryOnConfig,
   DEFAULT_RING_CONFIG,
@@ -67,9 +71,10 @@ const TYPES = [
 ];
 
 const FINGERS = [
-  { key: 'ring', label: 'Ring' },
+  { key: 'thumb', label: 'Thumb' },
   { key: 'index', label: 'Index' },
   { key: 'middle', label: 'Middle' },
+  { key: 'ring', label: 'Ring' },
   { key: 'pinky', label: 'Pinky' },
 ];
 
@@ -113,22 +118,63 @@ const inferImageType = (src = '') => {
   return m ? m[1].toUpperCase() : 'UNKNOWN';
 };
 
+const CALIBRATION_STORAGE_PREFIX = 'aurenza_tryon_cfg_';
+
+const loadSavedPieceConfig = (product) => {
+  const base = getProductTryOnConfig(product);
+  const key = product?._id || product?.id || product?.slug;
+  if (!key) return base;
+  try {
+    const raw = window.localStorage.getItem(`${CALIBRATION_STORAGE_PREFIX}${key}`);
+    if (!raw) return base;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? { ...base, ...parsed } : base;
+  } catch {
+    return base;
+  }
+};
+
+const savePieceConfig = (product, cfg) => {
+  const key = product?._id || product?.id || product?.slug;
+  if (!key) return;
+  try {
+    window.localStorage.setItem(`${CALIBRATION_STORAGE_PREFIX}${key}`, JSON.stringify(cfg));
+  } catch {
+    // ignore storage quota errors
+  }
+};
+
+const clearSavedPieceConfig = (product) => {
+  const key = product?._id || product?.id || product?.slug;
+  if (!key) return;
+  try {
+    window.localStorage.removeItem(`${CALIBRATION_STORAGE_PREFIX}${key}`);
+  } catch {
+    // ignore
+  }
+};
+
 const formatRingDebug = (ringPl, cutout) => {
   if (!ringPl) return null;
   const dbg = ringPl.debug || {};
   const metrics = cutout ? getRenderedPieceMetrics(cutout, ringPl, 'ring') : null;
   const ringWidth = metrics?.width ?? ringPl.width;
   const ringHeight = metrics?.height ?? null;
+  const mcpKey = String(ringPl.mcpIndex ?? 13);
+  const pipKey = String(ringPl.pipIndex ?? 14);
   return {
+    finger: ringPl.fingerKey || 'ring',
     landmarks: {
-      13: roundPt(dbg.ring13 || dbg.p13),
-      14: roundPt(dbg.ring14 || dbg.p14),
+      [mcpKey]: roundPt(dbg.pMcp || dbg.p13),
+      [pipKey]: roundPt(dbg.pPip || dbg.p14),
       5: roundPt(dbg.p5),
       17: roundPt(dbg.p17),
     },
     seat: roundPt(dbg.seat),
     segmentLength: round2(dbg.segmentLength),
     knuckleSpan: round2(ringPl.knuckleSpan),
+    measuredSpanPx: round2(dbg.measuredSpanPx),
+    orientation: dbg.orientation || ringPl.orientation || null,
     ringWidth: round2(ringWidth),
     ringHeight: round2(ringHeight),
     rotation: round2(((ringPl.rotation || 0) * 180) / Math.PI),
@@ -174,9 +220,11 @@ const VirtualTryOn = () => {
   const [adjust, setAdjust] = useState(DEFAULT_ADJUST);
   const [pieceConfig, setPieceConfig] = useState(DEFAULT_RING_CONFIG);
   const [showLandmarks, setShowLandmarks] = useState(false);
+  const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const [copiedConfig, setCopiedConfig] = useState(false);
   const [debugReportJson, setDebugReportJson] = useState('');
   const [copiedDebugReport, setCopiedDebugReport] = useState(false);
+  const [selectedAngleIdx, setSelectedAngleIdx] = useState(0);
 
   const [modelsState, setModelsState] = useState({ calibrating: true, fallbackOnly: false });
   const [processing, setProcessing] = useState(false);
@@ -184,6 +232,9 @@ const VirtualTryOn = () => {
   const [showOriginal, setShowOriginal] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [liveArReady, setLiveArReady] = useState(false);
+  const [cameraDevices, setCameraDevices] = useState([]);
+  const [selectedDeviceId, setSelectedDeviceId] = useState('');
+  const [trackingInfo, setTrackingInfo] = useState({ state: 'idle', label: '', orientation: '' });
 
   const imgRef = useRef(null);
   const canvasRef = useRef(null);
@@ -191,6 +242,8 @@ const VirtualTryOn = () => {
   const videoRef = useRef(null);
   const streamRef = useRef(null);
   const liveRafRef = useRef(null);
+  const lastVideoTimeRef = useRef(-1);
+  const trackingLabelRef = useRef('');
   const smoothFaceRef = useRef(null);
   const smoothHandRef = useRef(null);
   const smoothPoseRef = useRef(null);
@@ -227,7 +280,7 @@ const VirtualTryOn = () => {
         if (!productId && tryable.length > 0) {
           setActiveProduct((prev) => {
             const chosen = prev || tryable.find((p) => p.tryOnType === 'earrings') || tryable[0];
-            if (!prev && chosen) setPieceConfig(getProductTryOnConfig(chosen));
+            if (!prev && chosen) setPieceConfig(loadSavedPieceConfig(chosen));
             return chosen;
           });
         }
@@ -243,7 +296,8 @@ const VirtualTryOn = () => {
         if (res.data) {
           const p = res.data;
           setActiveProduct(p);
-          setPieceConfig(getProductTryOnConfig(p));
+          setSelectedAngleIdx(0);
+          setPieceConfig(loadSavedPieceConfig(p));
           if (p.tryOnType === 'ring' || p.tryOnType === 'bracelet') {
             setSourcePresetId('studio-hand');
             setSourceImage(DEFAULT_MODELS[1].img);
@@ -258,6 +312,8 @@ const VirtualTryOn = () => {
       cancelAnimationFrame(liveRafRef.current);
       liveRafRef.current = null;
     }
+    lastVideoTimeRef.current = -1;
+    trackingLabelRef.current = '';
     smoothFaceRef.current = null;
     smoothHandRef.current = null;
     smoothPoseRef.current = null;
@@ -269,6 +325,7 @@ const VirtualTryOn = () => {
       streamRef.current.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
     }
+    setTrackingInfo({ state: 'idle', label: '', orientation: '' });
     setLiveArReady(false);
     setCameraOpen(false);
   }, []);
@@ -288,16 +345,32 @@ const VirtualTryOn = () => {
     });
   }, []);
 
-  const startCamera = async () => {
+  const startCamera = async (deviceIdOverride = '') => {
     try {
       if (!navigator.mediaDevices?.getUserMedia) {
         return toast.error('Camera capture is not supported in this browser.');
       }
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'user', width: { ideal: 960 }, height: { ideal: 960 } },
-      });
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((t) => t.stop());
+        streamRef.current = null;
+      }
+      const targetDevice = deviceIdOverride || selectedDeviceId;
+      const videoConstraints = targetDevice
+        ? { deviceId: { exact: targetDevice }, width: { ideal: 960 }, height: { ideal: 960 } }
+        : { facingMode: 'user', width: { ideal: 960 }, height: { ideal: 960 } };
+
+      const stream = await navigator.mediaDevices.getUserMedia({ video: videoConstraints });
       streamRef.current = stream;
+      lastVideoTimeRef.current = -1;
       setCameraOpen(true);
+
+      if (navigator.mediaDevices.enumerateDevices) {
+        navigator.mediaDevices
+          .enumerateDevices()
+          .then((list) => setCameraDevices(list.filter((d) => d.kind === 'videoinput')))
+          .catch(() => {});
+      }
+
       initTryOnVideoModels().then((res) => {
         setLiveArReady(Boolean(res?.ready));
       });
@@ -309,11 +382,12 @@ const VirtualTryOn = () => {
     }
   };
 
-  // Real-time live AR camera render loop with smooth landmark filtering
+  // Real-time live AR camera render loop with frame deduplication & velocity-adaptive smoothing
   useEffect(() => {
     if (!cameraOpen) return undefined;
     let active = true;
     let preparedCutouts = [];
+    let lastRawDetection = { face: null, hand: null, pose: null };
 
     const prepareAll = async () => {
       const itemsToRender = [
@@ -343,6 +417,11 @@ const VirtualTryOn = () => {
       const video = videoRef.current;
       const canvas = liveCanvasRef.current;
       if (video && canvas && video.readyState >= 2 && video.videoWidth > 0) {
+        const isNewFrame = video.currentTime !== lastVideoTimeRef.current;
+        if (isNewFrame) {
+          lastVideoTimeRef.current = video.currentTime;
+        }
+
         const w = video.videoWidth;
         const h = video.videoHeight;
         if (canvas.width !== w || canvas.height !== h) {
@@ -365,11 +444,19 @@ const VirtualTryOn = () => {
           (i) => i.product.tryOnType === 'ring' || i.product.tryOnType === 'bracelet'
         );
 
-        const raw = detectVideoLandmarks(video, now, { needFace: needsFace, needHand: needsHand, needPose: needsPose });
+        const raw = isNewFrame
+          ? detectVideoLandmarks(video, now, { needFace: needsFace, needHand: needsHand, needPose: needsPose })
+          : lastRawDetection;
+        if (isNewFrame) {
+          lastRawDetection = raw;
+        }
+
         if (raw.face) {
           const mirroredFace = raw.face.map((p) => ({ x: 1 - p.x, y: p.y, z: p.z || 0 }));
-          smoothFaceRef.current = smoothLandmarks(smoothFaceRef.current, mirroredFace, 0.3);
-          faceFadeRef.current = faceFadeRef.current + (1 - faceFadeRef.current) * 0.2;
+          smoothFaceRef.current = isNewFrame
+            ? smoothLandmarksAdaptive(smoothFaceRef.current, mirroredFace, 0.2, 0.68, 18)
+            : smoothFaceRef.current;
+          faceFadeRef.current = faceFadeRef.current + (1 - faceFadeRef.current) * 0.22;
         } else {
           faceFadeRef.current = faceFadeRef.current * 0.84;
           if (faceFadeRef.current < 0.02) {
@@ -392,7 +479,9 @@ const VirtualTryOn = () => {
             z: p.z || 0,
             visibility: p.visibility ?? 1,
           }));
-          smoothPoseRef.current = smoothLandmarks(smoothPoseRef.current, mirroredPose, 0.3);
+          smoothPoseRef.current = isNewFrame
+            ? smoothLandmarksAdaptive(smoothPoseRef.current, mirroredPose, 0.2, 0.62, 14)
+            : smoothPoseRef.current;
           bodyFadeRef.current = bodyFadeRef.current + (1 - bodyFadeRef.current) * 0.2;
         } else {
           bodyFadeRef.current = bodyFadeRef.current * 0.86;
@@ -401,11 +490,37 @@ const VirtualTryOn = () => {
 
         if (raw.hand) {
           const mirroredHand = raw.hand.map((p) => ({ x: 1 - p.x, y: p.y, z: p.z || 0 }));
-          smoothHandRef.current = smoothLandmarks(smoothHandRef.current, mirroredHand, 0.3);
-          handFadeRef.current = handFadeRef.current + (1 - handFadeRef.current) * 0.2;
+          smoothHandRef.current = isNewFrame
+            ? smoothLandmarksAdaptive(smoothHandRef.current, mirroredHand, 0.18, 0.72, 20)
+            : smoothHandRef.current;
+          handFadeRef.current = handFadeRef.current + (1 - handFadeRef.current) * 0.24;
         } else {
           handFadeRef.current = handFadeRef.current * 0.84;
           if (handFadeRef.current < 0.02) smoothHandRef.current = null;
+        }
+
+        // Update concise tracking status badge only when label changes to avoid extra re-renders
+        let nextState = 'searching';
+        let nextLabel = 'Move into frame';
+        let nextOrient = '';
+        if (needsHand && smoothHandRef.current && handFadeRef.current > 0.25) {
+          const orient = estimateHandOrientation(smoothHandRef.current, { mirrored: true });
+          nextState = 'locked';
+          nextOrient = orient.facing === 'palm' ? 'Palm' : orient.facing === 'back' ? 'Back of hand' : 'Side view';
+          nextLabel = `Hand locked · ${nextOrient}`;
+        } else if (needsFace && smoothFaceRef.current && faceFadeRef.current > 0.25) {
+          nextState = 'locked';
+          nextLabel = hasPoseShoulders ? 'Portrait & collar locked' : 'Face locked';
+        } else if (needsHand && !raw.hand) {
+          nextState = 'lost';
+          nextLabel = 'Show hand clearly in light';
+        } else if (needsFace && !raw.face) {
+          nextState = 'lost';
+          nextLabel = 'Center face in frame';
+        }
+        if (nextLabel !== trackingLabelRef.current) {
+          trackingLabelRef.current = nextLabel;
+          setTrackingInfo({ state: nextState, label: nextLabel, orientation: nextOrient });
         }
 
         let activeCutoutSnap = null;
@@ -578,7 +693,8 @@ const VirtualTryOn = () => {
 
   const pickProduct = (p) => {
     setActiveProduct(p);
-    setPieceConfig(getProductTryOnConfig(p));
+    setSelectedAngleIdx(0);
+    setPieceConfig(loadSavedPieceConfig(p));
     setCopiedConfig(false);
     setCopiedDebugReport(false);
     setAdjust((prev) => ({
@@ -919,11 +1035,36 @@ const VirtualTryOn = () => {
                   ref={liveCanvasRef}
                   className="w-full h-full object-cover block"
                 />
-                <div className="absolute top-3 left-3 flex gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-[var(--radius)] bg-[var(--color-primary)] text-[var(--color-bg)]">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--color-accent)]" aria-hidden="true" />
-                    {liveArReady ? 'Live AR Active' : 'Initializing Live AR…'}
+                <div className="absolute top-3 inset-x-3 flex items-center justify-between gap-2 flex-wrap">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-[var(--radius)] bg-[var(--color-primary)] text-[var(--color-on-primary)]">
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${
+                        trackingInfo.state === 'locked'
+                          ? 'bg-[var(--color-success)]'
+                          : trackingInfo.state === 'lost'
+                          ? 'bg-[var(--color-danger)]'
+                          : 'bg-[var(--color-accent)]'
+                      }`}
+                      aria-hidden="true"
+                    />
+                    {liveArReady ? trackingInfo.label || 'Live AR Active' : 'Initializing Live AR…'}
                   </span>
+                  {cameraDevices.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const idx = cameraDevices.findIndex((d) => d.deviceId === selectedDeviceId);
+                        const nextDevice = cameraDevices[(idx + 1) % cameraDevices.length];
+                        setSelectedDeviceId(nextDevice.deviceId);
+                        startCamera(nextDevice.deviceId);
+                      }}
+                      className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-[var(--radius)] bg-[var(--color-surface)]/95 text-[var(--color-text)] border hairline-rule cursor-pointer"
+                      aria-label="Switch camera"
+                    >
+                      <SwitchCamera size={13} strokeWidth={1.5} />
+                      <span>Switch Camera</span>
+                    </button>
+                  )}
                 </div>
                 <div className="absolute bottom-4 inset-x-4 flex justify-center gap-2.5 flex-wrap">
                   <button type="button" onClick={download} className="btn-primary text-xs px-3.5 py-2">
@@ -979,7 +1120,7 @@ const VirtualTryOn = () => {
 
             {resultReady && !cameraOpen && (
               <div className="absolute top-3 left-3 flex flex-wrap gap-2">
-                <span className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-[var(--radius)] bg-[var(--color-primary)] text-[var(--color-bg)]">
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-[var(--radius)] bg-[var(--color-primary)] text-[var(--color-on-primary)]">
                   <Move size={13} strokeWidth={1.5} /> Drag to adjust
                 </span>
               </div>
@@ -1111,27 +1252,50 @@ const VirtualTryOn = () => {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.25, ease: EASE }}
-              className="paper-box p-4 flex flex-wrap items-center justify-between gap-3"
+              className="paper-box p-4 space-y-3"
             >
-              <div>
-                <p className="text-xs font-medium ink-muted">Selected Piece</p>
-                <h2 className="font-display text-2xl mt-0.5">
-                  {activeProduct ? activeProduct.name : 'Choose a piece above'}
-                </h2>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="text-xs font-medium ink-muted">Selected Piece</p>
+                  <h2 className="font-display text-2xl mt-0.5">
+                    {activeProduct ? activeProduct.name : 'Choose a piece above'}
+                  </h2>
+                  {activeProduct && (
+                    <p className="font-medium text-sm ink-brass">
+                      {formatPrice(activeProduct.price)}
+                    </p>
+                  )}
+                </div>
                 {activeProduct && (
-                  <p className="font-medium text-sm ink-brass">
-                    {formatPrice(activeProduct.price)}
-                  </p>
+                  <button
+                    type="button"
+                    onClick={pinActiveLayer}
+                    className="btn-secondary text-xs px-3 py-2"
+                  >
+                    <Sparkles size={14} strokeWidth={1.5} /> Pin to Stack
+                  </button>
                 )}
               </div>
-              {activeProduct && (
-                <button
-                  type="button"
-                  onClick={pinActiveLayer}
-                  className="btn-secondary text-xs px-3 py-2"
-                >
-                  <Sparkles size={14} strokeWidth={1.5} /> Pin to Stack
-                </button>
+
+              {Array.isArray(activeProduct?.images) && activeProduct.images.length > 1 && (
+                <div className="pt-2 border-t hairline-rule flex items-center gap-2 overflow-x-auto">
+                  <span className="text-xs ink-muted shrink-0">Gallery angles</span>
+                  {activeProduct.images.slice(0, 4).map((imgUrl, idx) => (
+                    <button
+                      key={imgUrl || idx}
+                      type="button"
+                      onClick={() => setSelectedAngleIdx(idx)}
+                      aria-label={`View gallery photo ${idx + 1}`}
+                      className={`w-10 h-10 shrink-0 rounded-[var(--radius)] overflow-hidden border transition-all cursor-pointer p-0 bg-transparent ${
+                        selectedAngleIdx === idx
+                          ? 'border-[var(--color-primary)] ring-1 ring-[var(--color-primary)]'
+                          : 'border-[var(--color-border)] opacity-75 hover:opacity-100'
+                      }`}
+                    >
+                      <img src={imgUrl} alt="" className="w-full h-full object-cover" loading="lazy" />
+                    </button>
+                  ))}
+                </div>
               )}
             </motion.div>
           </AnimatePresence>
@@ -1291,242 +1455,6 @@ const VirtualTryOn = () => {
             </div>
           )}
 
-          {activeProduct && (
-            <div className="paper-box p-4 space-y-3" data-testid="tryon-debug-panel">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs font-medium ink-muted">Debug &amp; Product Config</p>
-                <div className="flex items-center gap-3">
-                  <label className="flex items-center gap-1.5 text-xs ink-soft cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={showLandmarks}
-                      onChange={(e) => setShowLandmarks(e.target.checked)}
-                    />
-                    <span>Show landmarks</span>
-                  </label>
-                  {(activeProduct.tryOnType === 'ring' || activeProduct.tryOnType === 'necklace') && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPieceConfig(getProductTryOnConfig(activeProduct));
-                        setCopiedConfig(false);
-                      }}
-                      className="text-xs underline ink-brass bg-transparent border-0 cursor-pointer"
-                    >
-                      Reset Config
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {activeProduct.tryOnType === 'ring' && (
-                <div className="grid sm:grid-cols-2 gap-3">
-                  <label className="block text-xs">
-                    <div className="flex justify-between mb-1">
-                      <span className="ink-soft">seatT</span>
-                      <span className="font-medium">{Number(pieceConfig.seatT ?? DEFAULT_RING_CONFIG.seatT).toFixed(3)}</span>
-                    </div>
-                    <input
-                      type="range"
-                      min="0.15"
-                      max="0.85"
-                      step="0.005"
-                      value={pieceConfig.seatT ?? DEFAULT_RING_CONFIG.seatT}
-                      onChange={(e) => setPieceConfig((c) => ({ ...c, seatT: Number(e.target.value) }))}
-                      className="w-full accent-[var(--color-primary)]"
-                    />
-                  </label>
-
-                  <label className="block text-xs">
-                    <div className="flex justify-between mb-1">
-                      <span className="ink-soft">anchorY</span>
-                      <span className="font-medium">{Number(pieceConfig.anchorY ?? DEFAULT_RING_CONFIG.anchorY).toFixed(2)}</span>
-                    </div>
-                    <input
-                      type="range"
-                      min="0.10"
-                      max="0.90"
-                      step="0.01"
-                      value={pieceConfig.anchorY ?? DEFAULT_RING_CONFIG.anchorY}
-                      onChange={(e) => setPieceConfig((c) => ({ ...c, anchorY: Number(e.target.value) }))}
-                      className="w-full accent-[var(--color-primary)]"
-                    />
-                  </label>
-
-                  <label className="block text-xs">
-                    <div className="flex justify-between mb-1">
-                      <span className="ink-soft">widthMul</span>
-                      <span className="font-medium">{Number(pieceConfig.widthMul ?? DEFAULT_RING_CONFIG.widthMul).toFixed(2)}</span>
-                    </div>
-                    <input
-                      type="range"
-                      min="0.50"
-                      max="1.80"
-                      step="0.02"
-                      value={pieceConfig.widthMul ?? DEFAULT_RING_CONFIG.widthMul}
-                      onChange={(e) => setPieceConfig((c) => ({ ...c, widthMul: Number(e.target.value) }))}
-                      className="w-full accent-[var(--color-primary)]"
-                    />
-                  </label>
-
-                  <label className="block text-xs">
-                    <div className="flex justify-between mb-1">
-                      <span className="ink-soft">rotationOffsetDeg</span>
-                      <span className="font-medium">{pieceConfig.rotationOffsetDeg ?? DEFAULT_RING_CONFIG.rotationOffsetDeg}°</span>
-                    </div>
-                    <input
-                      type="range"
-                      min="-180"
-                      max="180"
-                      step="1"
-                      value={pieceConfig.rotationOffsetDeg ?? DEFAULT_RING_CONFIG.rotationOffsetDeg}
-                      onChange={(e) => setPieceConfig((c) => ({ ...c, rotationOffsetDeg: Number(e.target.value) }))}
-                      className="w-full accent-[var(--color-primary)]"
-                    />
-                  </label>
-                </div>
-              )}
-
-              {activeProduct.tryOnType === 'necklace' && (
-                <div className="grid sm:grid-cols-2 gap-3">
-                  <label className="block text-xs">
-                    <div className="flex justify-between mb-1">
-                      <span className="ink-soft">anchorY</span>
-                      <span className="font-medium">{Number(pieceConfig.anchorY ?? DEFAULT_NECKLACE_CONFIG.anchorY).toFixed(2)}</span>
-                    </div>
-                    <input
-                      type="range"
-                      min="0.05"
-                      max="0.80"
-                      step="0.01"
-                      value={pieceConfig.anchorY ?? DEFAULT_NECKLACE_CONFIG.anchorY}
-                      onChange={(e) => setPieceConfig((c) => ({ ...c, anchorY: Number(e.target.value) }))}
-                      className="w-full accent-[var(--color-primary)]"
-                    />
-                  </label>
-
-                  <label className="block text-xs">
-                    <div className="flex justify-between mb-1">
-                      <span className="ink-soft">widthMul</span>
-                      <span className="font-medium">{Number(pieceConfig.widthMul ?? DEFAULT_NECKLACE_CONFIG.widthMul).toFixed(2)}</span>
-                    </div>
-                    <input
-                      type="range"
-                      min="0.50"
-                      max="1.80"
-                      step="0.02"
-                      value={pieceConfig.widthMul ?? DEFAULT_NECKLACE_CONFIG.widthMul}
-                      onChange={(e) => setPieceConfig((c) => ({ ...c, widthMul: Number(e.target.value) }))}
-                      className="w-full accent-[var(--color-primary)]"
-                    />
-                  </label>
-                </div>
-              )}
-
-              {(activeProduct.tryOnType === 'ring' || activeProduct.tryOnType === 'necklace') && (() => {
-                const payload =
-                  activeProduct.tryOnType === 'ring'
-                    ? {
-                        anchorY: Number((pieceConfig.anchorY ?? DEFAULT_RING_CONFIG.anchorY).toFixed(2)),
-                        widthMul: Number((pieceConfig.widthMul ?? DEFAULT_RING_CONFIG.widthMul).toFixed(2)),
-                        rotationOffsetDeg: Math.round(pieceConfig.rotationOffsetDeg ?? DEFAULT_RING_CONFIG.rotationOffsetDeg),
-                        seatT: Number((pieceConfig.seatT ?? DEFAULT_RING_CONFIG.seatT).toFixed(3)),
-                      }
-                    : {
-                        anchorY: Number((pieceConfig.anchorY ?? DEFAULT_NECKLACE_CONFIG.anchorY).toFixed(2)),
-                        widthMul: Number((pieceConfig.widthMul ?? DEFAULT_NECKLACE_CONFIG.widthMul).toFixed(2)),
-                      };
-                const jsonStr = JSON.stringify(payload);
-                const copyJson = async () => {
-                  try {
-                    if (navigator.clipboard?.writeText) {
-                      await navigator.clipboard.writeText(jsonStr);
-                    }
-                    setCopiedConfig(true);
-                    toast.success('Copied config JSON!');
-                  } catch {
-                    setCopiedConfig(true);
-                    toast.success('Config JSON ready below');
-                  }
-                };
-                return (
-                  <div className="pt-2 border-t hairline-rule flex flex-wrap items-center justify-between gap-2">
-                    <code className="text-[11px] ink-muted break-all">{jsonStr}</code>
-                    <button type="button" onClick={copyJson} className="btn-secondary text-xs px-3 py-1.5">
-                      {copiedConfig ? 'Copied!' : 'Copy config JSON'}
-                    </button>
-                  </div>
-                );
-              })()}
-
-              <div className="pt-2 border-t hairline-rule space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs ink-soft">Placement &amp; Landmark Telemetry</span>
-                  <button
-                    type="button"
-                    data-testid="copy-debug-report-btn"
-                    onClick={async () => {
-                      const snap = debugSnapshotRef.current || {};
-                      const activeCanvas = cameraOpen ? liveCanvasRef.current : canvasRef.current;
-                      const resolution = snap.resolution || (
-                        activeCanvas?.width && activeCanvas?.height
-                          ? { width: activeCanvas.width, height: activeCanvas.height }
-                          : null
-                      );
-                      const report = {
-                        product: activeProduct
-                          ? {
-                              id: activeProduct._id || activeProduct.id || null,
-                              name: activeProduct.name || '',
-                              category:
-                                typeof activeProduct.category === 'object'
-                                  ? activeProduct.category?.name || activeProduct.category?.slug || activeProduct.tryOnType || ''
-                                  : activeProduct.category || activeProduct.tryOnType || '',
-                            }
-                          : null,
-                        image: snap.image || null,
-                        resolution,
-                        ...(snap.ring ? { ring: snap.ring } : {}),
-                        ...(snap.necklace ? { necklace: snap.necklace } : {}),
-                        tryOnConfig: pieceConfig,
-                        sliders: {
-                          offsetX: adjust.offsetX,
-                          offsetY: adjust.offsetY,
-                          scale: adjust.scale,
-                          rotation: adjust.rotationDeg,
-                        },
-                        timestamp: new Date().toISOString(),
-                      };
-                      const formatted = JSON.stringify(report, null, 2);
-                      setDebugReportJson(formatted);
-                      try {
-                        if (navigator.clipboard?.writeText) {
-                          await navigator.clipboard.writeText(formatted);
-                        }
-                        setCopiedDebugReport(true);
-                        toast.success('Copied Debug Report!');
-                      } catch {
-                        setCopiedDebugReport(true);
-                        toast.success('Debug Report ready below');
-                      }
-                    }}
-                    className="btn-secondary text-xs px-3 py-1.5"
-                  >
-                    {copiedDebugReport ? 'Copied Debug Report!' : 'Copy Debug Report'}
-                  </button>
-                </div>
-                {debugReportJson && (
-                  <pre
-                    data-testid="tryon-debug-report"
-                    className="text-[11px] leading-relaxed p-3 rounded-[var(--radius)] bg-[var(--color-surface-alt)] border hairline-rule overflow-x-auto max-h-56 overflow-y-auto whitespace-pre"
-                  >
-                    {debugReportJson}
-                  </pre>
-                )}
-              </div>
-            </div>
-          )}
-
           <div className="grid grid-cols-3 gap-3">
             <button
               type="button"
@@ -1556,6 +1484,283 @@ const VirtualTryOn = () => {
               {processing ? 'Fitting…' : 'Refit'}
             </button>
           </div>
+
+          {activeProduct && (
+            <div className="paper-box overflow-hidden" data-testid="tryon-debug-panel">
+              <button
+                type="button"
+                onClick={() => setDiagnosticsOpen((o) => !o)}
+                aria-expanded={diagnosticsOpen}
+                className="w-full px-4 py-3 flex items-center justify-between gap-2 bg-transparent border-0 cursor-pointer text-left hover:bg-[var(--color-surface-subtle)] transition-colors"
+              >
+                <span className="text-xs font-medium ink-muted">Fit Diagnostics &amp; Calibration</span>
+                {diagnosticsOpen ? (
+                  <ChevronUp size={15} strokeWidth={1.5} className="ink-muted" />
+                ) : (
+                  <ChevronDown size={15} strokeWidth={1.5} className="ink-muted" />
+                )}
+              </button>
+
+              {diagnosticsOpen && (
+                <div className="px-4 pb-4 pt-2 border-t hairline-rule space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="flex items-center gap-1.5 text-xs ink-soft cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={showLandmarks}
+                        onChange={(e) => setShowLandmarks(e.target.checked)}
+                      />
+                      <span>Show landmarks</span>
+                    </label>
+                    {(activeProduct.tryOnType === 'ring' || activeProduct.tryOnType === 'necklace') && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          clearSavedPieceConfig(activeProduct);
+                          setPieceConfig(getProductTryOnConfig(activeProduct));
+                          setCopiedConfig(false);
+                          toast.success('Reset piece calibration to default');
+                        }}
+                        className="text-xs underline ink-brass bg-transparent border-0 cursor-pointer"
+                      >
+                        Reset to Default
+                      </button>
+                    )}
+                  </div>
+
+                  {activeProduct.tryOnType === 'ring' && (
+                    <div className="grid sm:grid-cols-2 gap-3">
+                      <label className="block text-xs">
+                        <div className="flex justify-between mb-1">
+                          <span className="ink-soft">seatT</span>
+                          <span className="font-medium">{Number(pieceConfig.seatT ?? DEFAULT_RING_CONFIG.seatT).toFixed(3)}</span>
+                        </div>
+                        <input
+                          type="range"
+                          min="0.15"
+                          max="0.85"
+                          step="0.005"
+                          value={pieceConfig.seatT ?? DEFAULT_RING_CONFIG.seatT}
+                          onChange={(e) => {
+                            const next = { ...pieceConfig, seatT: Number(e.target.value) };
+                            setPieceConfig(next);
+                            savePieceConfig(activeProduct, next);
+                          }}
+                          className="w-full accent-[var(--color-primary)]"
+                        />
+                      </label>
+
+                      <label className="block text-xs">
+                        <div className="flex justify-between mb-1">
+                          <span className="ink-soft">anchorY</span>
+                          <span className="font-medium">{Number(pieceConfig.anchorY ?? DEFAULT_RING_CONFIG.anchorY).toFixed(2)}</span>
+                        </div>
+                        <input
+                          type="range"
+                          min="0.10"
+                          max="0.90"
+                          step="0.01"
+                          value={pieceConfig.anchorY ?? DEFAULT_RING_CONFIG.anchorY}
+                          onChange={(e) => {
+                            const next = { ...pieceConfig, anchorY: Number(e.target.value) };
+                            setPieceConfig(next);
+                            savePieceConfig(activeProduct, next);
+                          }}
+                          className="w-full accent-[var(--color-primary)]"
+                        />
+                      </label>
+
+                      <label className="block text-xs">
+                        <div className="flex justify-between mb-1">
+                          <span className="ink-soft">widthMul</span>
+                          <span className="font-medium">{Number(pieceConfig.widthMul ?? DEFAULT_RING_CONFIG.widthMul).toFixed(2)}</span>
+                        </div>
+                        <input
+                          type="range"
+                          min="0.50"
+                          max="1.80"
+                          step="0.02"
+                          value={pieceConfig.widthMul ?? DEFAULT_RING_CONFIG.widthMul}
+                          onChange={(e) => {
+                            const next = { ...pieceConfig, widthMul: Number(e.target.value) };
+                            setPieceConfig(next);
+                            savePieceConfig(activeProduct, next);
+                          }}
+                          className="w-full accent-[var(--color-primary)]"
+                        />
+                      </label>
+
+                      <label className="block text-xs">
+                        <div className="flex justify-between mb-1">
+                          <span className="ink-soft">rotationOffsetDeg</span>
+                          <span className="font-medium">{pieceConfig.rotationOffsetDeg ?? DEFAULT_RING_CONFIG.rotationOffsetDeg}°</span>
+                        </div>
+                        <input
+                          type="range"
+                          min="-180"
+                          max="180"
+                          step="1"
+                          value={pieceConfig.rotationOffsetDeg ?? DEFAULT_RING_CONFIG.rotationOffsetDeg}
+                          onChange={(e) => {
+                            const next = { ...pieceConfig, rotationOffsetDeg: Number(e.target.value) };
+                            setPieceConfig(next);
+                            savePieceConfig(activeProduct, next);
+                          }}
+                          className="w-full accent-[var(--color-primary)]"
+                        />
+                      </label>
+                    </div>
+                  )}
+
+                  {activeProduct.tryOnType === 'necklace' && (
+                    <div className="grid sm:grid-cols-2 gap-3">
+                      <label className="block text-xs">
+                        <div className="flex justify-between mb-1">
+                          <span className="ink-soft">anchorY</span>
+                          <span className="font-medium">{Number(pieceConfig.anchorY ?? DEFAULT_NECKLACE_CONFIG.anchorY).toFixed(2)}</span>
+                        </div>
+                        <input
+                          type="range"
+                          min="0.05"
+                          max="0.80"
+                          step="0.01"
+                          value={pieceConfig.anchorY ?? DEFAULT_NECKLACE_CONFIG.anchorY}
+                          onChange={(e) => {
+                            const next = { ...pieceConfig, anchorY: Number(e.target.value) };
+                            setPieceConfig(next);
+                            savePieceConfig(activeProduct, next);
+                          }}
+                          className="w-full accent-[var(--color-primary)]"
+                        />
+                      </label>
+
+                      <label className="block text-xs">
+                        <div className="flex justify-between mb-1">
+                          <span className="ink-soft">widthMul</span>
+                          <span className="font-medium">{Number(pieceConfig.widthMul ?? DEFAULT_NECKLACE_CONFIG.widthMul).toFixed(2)}</span>
+                        </div>
+                        <input
+                          type="range"
+                          min="0.50"
+                          max="1.80"
+                          step="0.02"
+                          value={pieceConfig.widthMul ?? DEFAULT_NECKLACE_CONFIG.widthMul}
+                          onChange={(e) => {
+                            const next = { ...pieceConfig, widthMul: Number(e.target.value) };
+                            setPieceConfig(next);
+                            savePieceConfig(activeProduct, next);
+                          }}
+                          className="w-full accent-[var(--color-primary)]"
+                        />
+                      </label>
+                    </div>
+                  )}
+
+                  {(activeProduct.tryOnType === 'ring' || activeProduct.tryOnType === 'necklace') && (() => {
+                    const payload =
+                      activeProduct.tryOnType === 'ring'
+                        ? {
+                            anchorY: Number((pieceConfig.anchorY ?? DEFAULT_RING_CONFIG.anchorY).toFixed(2)),
+                            widthMul: Number((pieceConfig.widthMul ?? DEFAULT_RING_CONFIG.widthMul).toFixed(2)),
+                            rotationOffsetDeg: Math.round(pieceConfig.rotationOffsetDeg ?? DEFAULT_RING_CONFIG.rotationOffsetDeg),
+                            seatT: Number((pieceConfig.seatT ?? DEFAULT_RING_CONFIG.seatT).toFixed(3)),
+                          }
+                        : {
+                            anchorY: Number((pieceConfig.anchorY ?? DEFAULT_NECKLACE_CONFIG.anchorY).toFixed(2)),
+                            widthMul: Number((pieceConfig.widthMul ?? DEFAULT_NECKLACE_CONFIG.widthMul).toFixed(2)),
+                          };
+                    const jsonStr = JSON.stringify(payload);
+                    const copyJson = async () => {
+                      try {
+                        if (navigator.clipboard?.writeText) {
+                          await navigator.clipboard.writeText(jsonStr);
+                        }
+                        setCopiedConfig(true);
+                        toast.success('Copied config JSON!');
+                      } catch {
+                        setCopiedConfig(true);
+                        toast.success('Config JSON ready below');
+                      }
+                    };
+                    return (
+                      <div className="pt-2 border-t hairline-rule flex flex-wrap items-center justify-between gap-2">
+                        <code className="text-[11px] ink-muted break-all">{jsonStr}</code>
+                        <button type="button" onClick={copyJson} className="btn-secondary text-xs px-3 py-1.5">
+                          {copiedConfig ? 'Copied!' : 'Copy config JSON'}
+                        </button>
+                      </div>
+                    );
+                  })()}
+
+                  <div className="pt-2 border-t hairline-rule space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs ink-soft">Placement &amp; Landmark Telemetry</span>
+                      <button
+                        type="button"
+                        data-testid="copy-debug-report-btn"
+                        onClick={async () => {
+                          const snap = debugSnapshotRef.current || {};
+                          const activeCanvas = cameraOpen ? liveCanvasRef.current : canvasRef.current;
+                          const resolution = snap.resolution || (
+                            activeCanvas?.width && activeCanvas?.height
+                              ? { width: activeCanvas.width, height: activeCanvas.height }
+                              : null
+                          );
+                          const report = {
+                            product: activeProduct
+                              ? {
+                                  id: activeProduct._id || activeProduct.id || null,
+                                  name: activeProduct.name || '',
+                                  category:
+                                    typeof activeProduct.category === 'object'
+                                      ? activeProduct.category?.name || activeProduct.category?.slug || activeProduct.tryOnType || ''
+                                      : activeProduct.category || activeProduct.tryOnType || '',
+                                }
+                              : null,
+                            image: snap.image || null,
+                            resolution,
+                            ...(snap.ring ? { ring: snap.ring } : {}),
+                            ...(snap.necklace ? { necklace: snap.necklace } : {}),
+                            tryOnConfig: pieceConfig,
+                            sliders: {
+                              offsetX: adjust.offsetX,
+                              offsetY: adjust.offsetY,
+                              scale: adjust.scale,
+                              rotation: adjust.rotationDeg,
+                            },
+                            timestamp: new Date().toISOString(),
+                          };
+                          const formatted = JSON.stringify(report, null, 2);
+                          setDebugReportJson(formatted);
+                          try {
+                            if (navigator.clipboard?.writeText) {
+                              await navigator.clipboard.writeText(formatted);
+                            }
+                            setCopiedDebugReport(true);
+                            toast.success('Copied Debug Report!');
+                          } catch {
+                            setCopiedDebugReport(true);
+                            toast.success('Debug Report ready below');
+                          }
+                        }}
+                        className="btn-secondary text-xs px-3 py-1.5"
+                      >
+                        {copiedDebugReport ? 'Copied Debug Report!' : 'Copy Debug Report'}
+                      </button>
+                    </div>
+                    {debugReportJson && (
+                      <pre
+                        data-testid="tryon-debug-report"
+                        className="text-[11px] leading-relaxed p-3 rounded-[var(--radius)] bg-[var(--color-surface-alt)] border hairline-rule overflow-x-auto max-h-56 overflow-y-auto whitespace-pre"
+                      >
+                        {debugReportJson}
+                      </pre>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </Page>

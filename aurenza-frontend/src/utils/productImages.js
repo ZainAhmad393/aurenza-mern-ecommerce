@@ -83,13 +83,22 @@ export function getProductImageSrc(product, index = 0) {
     normalizeImage(images[index]) ||
     normalizeImage(product?.image) ||
     normalizeImage(product?.imageUrl);
-  if (candidate) return candidate;
 
   const category =
     typeof product?.category === 'object'
       ? `${product.category?.name || ''} ${product.category?.slug || ''}`
       : String(product?.category || '');
   const description = `${product?.name || ''} ${product?.slug || ''} ${category}`.toLowerCase();
+
+  // Fix legacy test items (e.g. "Ring Artificial" or mismatched generic placeholder images on rings)
+  if (
+    candidate &&
+    /\bring\b/i.test(description) &&
+    /solstice|necklace|bangle|earring|placeholder|sample/i.test(candidate)
+  ) {
+    return STORE_IMAGES.rings;
+  }
+  if (candidate) return candidate;
 
   if (/emerald|solitaire|ring/.test(description)) return STORE_IMAGES.rings;
   if (/pearl[ -]?drop|baroque pearl/.test(description)) return STORE_IMAGES.pearlDrop;
@@ -107,8 +116,14 @@ export function getProductGalleryImages(product) {
   const images = (Array.isArray(product?.images) ? product.images : [])
     .map(normalizeImage)
     .filter(Boolean);
-  if (images.length) return images;
-  return [getProductImageSrc(product)];
+  const primary = getProductImageSrc(product);
+  const secondary = getSecondaryHoverImage(product);
+  if (images.length > 1) return images;
+  if (images.length === 1) {
+    if (primary !== images[0]) return [primary, secondary].filter(Boolean);
+    return secondary && secondary !== primary ? [primary, secondary] : [primary];
+  }
+  return secondary && secondary !== primary ? [primary, secondary] : [primary];
 }
 
 export function getSecondaryHoverImage(product) {

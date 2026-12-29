@@ -26,17 +26,19 @@ test('buildAdminDashboardModel uses live API revenue, orders, and status breakdo
 
   const revKpi = model.kpis.find((k) => k.id === 'revenue');
   const aovKpi = model.kpis.find((k) => k.id === 'aov');
+  const pendingKpi = model.kpis.find((k) => k.id === 'pending');
   assert.equal(revKpi.value, 150000);
-  assert.equal(revKpi.isSample, false);
+  assert.equal(revKpi.href, '/admin/orders');
   assert.equal(aovKpi.value, 15000);
-  assert.equal(aovKpi.isSample, false);
-  assert.equal(model.timeSeriesIsSample, false);
-  assert.equal(model.statusIsSample, false);
-  assert.equal(model.topProductsIsSample, false);
+  assert.equal(pendingKpi.value, 2);
+  assert.equal(pendingKpi.href, '/admin/orders?orderStatus=pending');
+  assert.equal(model.hasTimeSeries, true);
+  assert.equal(model.hasStatusData, true);
+  assert.equal(model.hasTopProducts, true);
   assert.equal(model.lowStockList.length, 1);
 });
 
-test('buildAdminDashboardModel flags sample charts cleanly when database records are empty', () => {
+test('buildAdminDashboardModel returns honest empty arrays and zero metrics when DB is empty', () => {
   const model = buildAdminDashboardModel({
     dashboardStats: { totalRevenue: 0, totalOrders: 0, totalCustomers: 0, statusBreakdown: {} },
     products: [{ _id: 'p2', name: 'Empty Stock Cuff', stock: 0, price: 9000 }],
@@ -44,11 +46,17 @@ test('buildAdminDashboardModel flags sample charts cleanly when database records
     now: new Date('2026-12-08T00:00:00Z'),
   });
 
-  assert.equal(model.timeSeries.length, 7);
-  assert.equal(model.timeSeriesIsSample, true);
-  assert.equal(model.categoryIsSample, true);
-  assert.equal(model.statusIsSample, true);
-  assert.equal(model.hasSampleMetrics, true);
+  const revKpi = model.kpis.find((k) => k.id === 'revenue');
+  const aovKpi = model.kpis.find((k) => k.id === 'aov');
+  assert.equal(revKpi.value, 0);
+  assert.equal(aovKpi.value, 0);
+  assert.equal(model.hasTimeSeries, false);
+  assert.equal(model.timeSeries.length, 0);
+  assert.equal(model.hasCategorySales, false);
+  assert.equal(model.categorySales.length, 0);
+  assert.equal(model.hasTopProducts, false);
+  assert.equal(model.topProducts.length, 0);
+  assert.equal(model.hasStatusData, false);
   assert.equal(model.outOfStockList.length, 1);
   assert.equal(model.outOfStockList[0].name, 'Empty Stock Cuff');
 });

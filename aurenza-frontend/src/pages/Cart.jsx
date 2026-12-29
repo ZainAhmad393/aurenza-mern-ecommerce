@@ -1,8 +1,9 @@
 import { Link } from 'react-router-dom';
-import { ArrowRight, Lock, Minus, Plus } from 'lucide-react';
+import { ArrowRight, Lock, Minus, Plus, Trash2 } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import { useCurrency } from '../context/CurrencyContext';
 import { useStoreConfig } from '../context/StoreConfigContext';
+import { sanitizeProductDisplayName } from '../utils/cataloguePlates';
 import { getProductImageSrc } from '../utils/productImages';
 import { computePkrOrderPricing } from '../utils/storeConfigHelpers';
 import { Page, PageHeader, EmptyState } from '../components/ui/Primitives';
@@ -23,9 +24,9 @@ const Cart = () => {
       <Page>
         <EmptyState
           title="Your shopping bag is empty"
-          text="Browse our numbered plates of earrings, necklaces, bangles, and occasion suites."
+          text="Explore our hand-finished earrings, necklaces, bangles, and bridal suites."
           to="/collections"
-          cta="Browse plates"
+          cta="Browse collection"
         />
       </Page>
     );
@@ -34,11 +35,12 @@ const Cart = () => {
   return (
     <Page narrow>
       <PageHeader
+        eyebrow="Shopping Bag"
         title={`Shopping Bag (${cartCount})`}
         text={
           remaining === 0
-            ? 'Your order qualifies for complimentary insured delivery across Pakistan.'
-            : `Add ${formatPrice(remaining)} more for complimentary nationwide delivery across Pakistan.`
+            ? 'Your order qualifies for free insured delivery across Pakistan.'
+            : `Add ${formatPrice(remaining)} more for free nationwide delivery across Pakistan.`
         }
       />
 
@@ -46,62 +48,68 @@ const Cart = () => {
         <div className="divide-y hairline-rule card-surface px-5">
           {items.map((item) => {
             const product = item.product || {};
+            const cleanName = sanitizeProductDisplayName(product.name);
             return (
-              <div key={item._id} className="flex items-center gap-4 py-5 hairline-rule">
+              <div key={item._id} className="flex flex-wrap sm:flex-nowrap items-center gap-4 py-5 hairline-rule">
                 <Link
                   to={`/product/${product.slug || ''}`}
-                  className="w-20 aspect-[4/5] shrink-0 overflow-hidden bag-drawer-thumb"
+                  className="w-[72px] h-[88px] shrink-0 overflow-hidden bag-drawer-thumb"
                 >
                   <img
                     src={getProductImageSrc(product)}
-                    alt={product.name}
+                    alt={cleanName}
+                    width="72"
+                    height="88"
                     className="w-full h-full object-cover"
                     loading="lazy"
                   />
                 </Link>
 
                 <div className="flex-1 min-w-0">
-                  <Link to={`/product/${product.slug || ''}`} className="font-display text-xl hover:underline block truncate">
-                    {product.name}
+                  <Link
+                    to={`/product/${product.slug || ''}`}
+                    className="font-display text-xl hover:underline block truncate"
+                  >
+                    {cleanName}
                   </Link>
                   {item.variantSku && (
-                    <p className="text-xs mt-0.5 ink-muted">
-                      Fit: {item.variantSku}
-                    </p>
+                    <p className="text-sm mt-0.5 ink-muted">Size: {item.variantSku}</p>
                   )}
-                  <p className="text-sm font-medium mt-1 ink-brass">
+                  <p className="text-sm font-semibold mt-1 text-[var(--color-primary-text)]">
                     {formatPrice(item.price)}
                   </p>
                 </div>
 
-                <div className="qty-stepper">
+                <div className="flex items-center gap-3 ml-auto">
+                  <div className="qty-stepper">
+                    <button
+                      type="button"
+                      onClick={() => updateItem(item._id, Math.max(1, item.quantity - 1))}
+                      aria-label="Decrease quantity"
+                      className="w-9 h-9 grid place-items-center"
+                    >
+                      <Minus size={14} strokeWidth={1.5} aria-hidden="true" />
+                    </button>
+                    <span className="w-8 text-center text-sm font-medium">{item.quantity}</span>
+                    <button
+                      type="button"
+                      onClick={() => updateItem(item._id, item.quantity + 1)}
+                      aria-label="Increase quantity"
+                      className="w-9 h-9 grid place-items-center"
+                    >
+                      <Plus size={14} strokeWidth={1.5} aria-hidden="true" />
+                    </button>
+                  </div>
+
                   <button
                     type="button"
-                    onClick={() => updateItem(item._id, Math.max(1, item.quantity - 1))}
-                    aria-label="Decrease quantity"
-                    className="w-8 h-8 grid place-items-center"
+                    onClick={() => removeItem(item._id)}
+                    aria-label={`Remove ${cleanName}`}
+                    className="w-10 h-10 rounded-full grid place-items-center text-[var(--color-ink-muted)] hover:text-[var(--color-danger)] hover:bg-[var(--color-surface-subtle)] bg-transparent border-0 cursor-pointer"
                   >
-                    <Minus size={13} strokeWidth={1.5} />
-                  </button>
-                  <span className="w-8 text-center text-sm">{item.quantity}</span>
-                  <button
-                    type="button"
-                    onClick={() => updateItem(item._id, item.quantity + 1)}
-                    aria-label="Increase quantity"
-                    className="w-8 h-8 grid place-items-center"
-                  >
-                    <Plus size={13} strokeWidth={1.5} />
+                    <Trash2 size={16} strokeWidth={1.5} aria-hidden="true" />
                   </button>
                 </div>
-
-                <button
-                  type="button"
-                  onClick={() => removeItem(item._id)}
-                  aria-label="Remove item"
-                  className="text-xs font-medium ink-oxblood hover:underline p-2 bg-transparent border-0 cursor-pointer"
-                >
-                  Remove
-                </button>
               </div>
             );
           })}
@@ -129,25 +137,25 @@ const Cart = () => {
           </div>
 
           <div className="flex justify-between items-baseline">
-            <span className="text-sm font-medium ink-soft">
-              Estimated Total
-            </span>
-            <span className="font-display text-3xl">
+            <span className="text-base font-medium ink-soft">Total</span>
+            <span className="font-display text-3xl text-[var(--color-primary-text)]">
               {formatPrice(estimatedTotal)}
             </span>
           </div>
 
           <Link to="/checkout" className="btn-primary w-full">
-            <Lock size={15} strokeWidth={1.5} />
-            Express Checkout
-            <ArrowRight size={15} strokeWidth={1.5} />
+            <Lock size={15} strokeWidth={1.5} aria-hidden="true" />
+            <span>Proceed to checkout</span>
+            <ArrowRight size={15} strokeWidth={1.5} aria-hidden="true" />
           </Link>
-          <p className="text-xs ink-muted text-center flex items-center justify-center gap-1.5">
-            <Lock size={12} strokeWidth={1.5} />
-            <span>No account required — pay via COD or Bank Transfer in PKR.</span>
+
+          <p className="text-sm ink-muted text-center flex items-center justify-center gap-1.5">
+            <Lock size={13} strokeWidth={1.5} aria-hidden="true" />
+            <span>Guest checkout supported · PKR COD &amp; Bank Transfer</span>
           </p>
+
           <Link to="/collections" className="btn-secondary w-full">
-            Continue Shopping
+            Continue shopping
           </Link>
         </aside>
       </div>

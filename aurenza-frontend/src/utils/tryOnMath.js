@@ -2,10 +2,11 @@
 // Decoupled from DOM & MediaPipe WASM so unit tests can run deterministically in Node.
 
 export const FINGER_LANDMARKS = {
-  index: { mcp: 5, pip: 6, widthRatio: 0.305 },
-  middle: { mcp: 9, pip: 10, widthRatio: 0.315 },
-  ring: { mcp: 13, pip: 14, widthRatio: 0.305 },
-  pinky: { mcp: 17, pip: 18, widthRatio: 0.270 },
+  thumb: { mcp: 2, pip: 3, widthRatio: 0.34, label: 'Thumb', mcpLabel: '2 MCP', pipLabel: '3 IP' },
+  index: { mcp: 5, pip: 6, widthRatio: 0.305, label: 'Index', mcpLabel: '5 MCP', pipLabel: '6 PIP' },
+  middle: { mcp: 9, pip: 10, widthRatio: 0.315, label: 'Middle', mcpLabel: '9 MCP', pipLabel: '10 PIP' },
+  ring: { mcp: 13, pip: 14, widthRatio: 0.30, label: 'Ring', mcpLabel: '13 MCP', pipLabel: '14 PIP' },
+  pinky: { mcp: 17, pip: 18, widthRatio: 0.27, label: 'Pinky', mcpLabel: '17 MCP', pipLabel: '18 PIP' },
 };
 
 export const DEFAULT_RING_CONFIG = {
@@ -58,7 +59,7 @@ export function clampRotationRad(rad, maxAbsRad = Math.PI * 0.45) {
 export function smoothLandmarks(prev, next, alpha = 0.3) {
   if (!Array.isArray(next) || next.length === 0) return next;
   if (!Array.isArray(prev) || prev.length !== next.length) {
-    return next.map((p) => ({ x: p.x, y: p.y, z: p.z || 0 }));
+    return next.map((p) => ({ x: p.x, y: p.y, z: p.z || 0, ...(p.visibility != null ? { visibility: p.visibility } : {}) }));
   }
   const a = Math.max(0.05, Math.min(1, Number(alpha) || 0.3));
   const inv = 1 - a;
@@ -66,11 +67,76 @@ export function smoothLandmarks(prev, next, alpha = 0.3) {
     x: prev[i].x * inv + p.x * a,
     y: prev[i].y * inv + p.y * a,
     z: (prev[i].z || 0) * inv + (p.z || 0) * a,
+    ...(p.visibility != null ? { visibility: p.visibility } : {}),
   }));
 }
 
 /**
- * Compute anatomically calibrated earring placements (earlobe below cheek/tragus, rotated by head roll)
+ * Velocity-adaptive landmark smoother: keeps hands/faces rock steady when still
+ * while snapping responsively when moving or rotating quickly.
+ */
+export function smoothLandmarksAdaptive(prev, next, minAlpha = 0.18, maxAlpha = 0.65, speedScale = 18) {
+  if (!Array.isArray(next) || next.length === 0) return next;
+  if (!Array.isArray(prev) || prev.length !== next.length) {
+    return smoothLandmarks(prev, next, maxAlpha);
+  }
+  let sumDisp = 0;
+  for (let i = 0; i < next.length; i++) {
+    sumDisp += Math.hypot(next[i].x - prev[i].x, next[i].y - prev[i].y);
+  }
+  const meanDisp = sumDisp / next.length;
+  const t = Math.max(0, Math.min(1, meanDisp * speedScale));
+  const alpha = minAlpha + (maxAlpha - minAlpha) * t;
+  return smoothLandmarks(prev, next, alpha);
+}
+
+/**
+ * Estimates palm vs back-of-hand orientation, hand roll, and foreshortening factor
+ * from MediaPipe 21 hand landmarks.
+ */
+export function estimateHandOrientation(handLandmarks, { mirrored = false } = {}) {
+  if (!Array.isArray(handLandmarks) || handLandmarks.length < 21) {
+    return { facing: 'unknown', rollDeg: 0, foreshorten: 1, confidence: 0 };
+  }
+  const wrist = handLandmarks[0];
+  const indexMcp = handLandmarks[5];
+  const middleMcp = handLandmarks[9];
+  const pinkyMcp = handLandmarks[17];
+
+  const v1x = indexMcp.x - wrist.x;
+  const v1y = indexMcp.y - wrist.y;
+  const v2x = pinkyMcp.x - wrist.x;
+  const v2y = pinkyMcp.y - wrist.y;
+  const crossZ = v1x * v2y - v1y * v2x;
+  const palmLen = Math.max(1e-4, Math.hypot(middleMcp.x - wrist.x, middleMcp.y - wrist.y));
+  const knuckleLen = Math.max(1e-4, Math.hypot(pinkyMcp.x - indexMcp.x, pinkyMcp.y - indexMcp.y));
+  const normCross = (mirrored ? -crossZ : crossZ) / (palmLen * knuckleLen);
+
+  // Thumb relative position distinguishes left vs right when combined with cross product;
+  // near-zero normCross indicates the hand is viewed edge-on.
+  const absCross = Math.abs(normCross);
+  let facing = 'back';
+  if (absCross < 0.22) {
+    facing = 'side';
+  } else {
+    const thumbX = handLandmarks[4]?.x ?? indexMcp.x;
+    const isThumbRight = thumbX > pinkyMcp.x;
+    const rawSign = isThumbRight ? -normCross : normCross;
+    facing = rawSign > 0 ? 'palm' : 'back';
+  }
+
+  const ratio = knuckleLen / palmLen;
+  // Healthy open palm ratio is roughly 0.55–0.90; lower indicates strong tilt away/side.
+  const foreshorten = Math.max(0.75, Math.min(1.0, ratio / 0.58));
+  const rollDeg = Math.round(((Math.atan2(middleMcp.y - wrist.y, middleMcp.x - wrist.x) + Math.PI / 2) * 180) / Math.PI);
+  const confidence = Math.max(0.2, Math.min(1, 0.35 + absCross * 0.65));
+
+  return { facing, rollDeg, foreshorten: Number(foreshorten.toFixed(3)), confidence: Number(confidence.toFixed(2)) };
+}
+
+/**
+ * Compute anatomically calibrated earring placements (snug on earlobe contour, rotated by head roll,
+ * with subtle head-yaw perspective scaling so turned faces look realistic).
  */
 export function computeEarringPlacements(landmarks, w, h, options = {}) {
   if (!Array.isArray(landmarks) || landmarks.length < 460) return null;
@@ -93,19 +159,23 @@ export function computeEarringPlacements(landmarks, w, h, options = {}) {
   const leftVisible = yawRatio > 0.22;
   const rightVisible = yawRatio < 0.78;
 
+  // Subtle perspective narrowing when head turns slightly left/right
+  const leftYawScale = Math.max(0.76, Math.min(1.06, 0.8 + (yawRatio - 0.22) * 0.65));
+  const rightYawScale = Math.max(0.76, Math.min(1.06, 0.8 + (0.78 - yawRatio) * 0.65));
+
   const downX = -Math.sin(roll);
   const downY = Math.cos(roll);
   const outX = Math.cos(roll);
   const outY = Math.sin(roll);
 
-  const pieceWidth = faceWidth * 0.155 * scale;
+  const baseWidth = faceWidth * 0.132 * scale;
 
-  // Keep lateral anchor tight on the outer tragus/earlobe contour rather than pulling inward toward the jaw
-  const leftLobeX = leftTragus.x * 0.76 + leftJawLobe.x * 0.24 - outX * faceWidth * 0.032 + downX * faceWidth * 0.048;
-  const leftLobeY = leftTragus.y * 0.76 + leftJawLobe.y * 0.24 - outY * faceWidth * 0.032 + downY * faceWidth * 0.048;
+  // Hug the lower tragus/earlobe contour closely so studs and drops do not float onto cheeks/neck
+  const leftLobeX = leftTragus.x * 0.84 + leftJawLobe.x * 0.16 - outX * faceWidth * 0.014 + downX * faceWidth * 0.022;
+  const leftLobeY = leftTragus.y * 0.84 + leftJawLobe.y * 0.16 - outY * faceWidth * 0.014 + downY * faceWidth * 0.022;
 
-  const rightLobeX = rightTragus.x * 0.76 + rightJawLobe.x * 0.24 + outX * faceWidth * 0.032 + downX * faceWidth * 0.048;
-  const rightLobeY = rightTragus.y * 0.76 + rightJawLobe.y * 0.24 + outY * faceWidth * 0.032 + downY * faceWidth * 0.048;
+  const rightLobeX = rightTragus.x * 0.84 + rightJawLobe.x * 0.16 + outX * faceWidth * 0.014 + downX * faceWidth * 0.022;
+  const rightLobeY = rightTragus.y * 0.84 + rightJawLobe.y * 0.16 + outY * faceWidth * 0.014 + downY * faceWidth * 0.022;
 
   const placements = [];
   if ((earSide === 'both' || earSide === 'left') && leftVisible) {
@@ -113,9 +183,9 @@ export function computeEarringPlacements(landmarks, w, h, options = {}) {
       side: 'left',
       x: leftLobeX + offsetX,
       y: leftLobeY + offsetY,
-      width: pieceWidth,
+      width: baseWidth * leftYawScale,
       rotation: roll + extraRad,
-      anchorYRatio: 0.10,
+      anchorYRatio: 0.08,
       flipX: false,
     });
   }
@@ -124,14 +194,14 @@ export function computeEarringPlacements(landmarks, w, h, options = {}) {
       side: 'right',
       x: rightLobeX + offsetX,
       y: rightLobeY + offsetY,
-      width: pieceWidth,
+      width: baseWidth * rightYawScale,
       rotation: roll + extraRad,
-      anchorYRatio: 0.10,
+      anchorYRatio: 0.08,
       flipX: true,
     });
   }
 
-  return { faceWidth, roll, placements };
+  return { faceWidth, roll, yawRatio: Number(yawRatio.toFixed(3)), placements };
 }
 
 /**
@@ -380,19 +450,39 @@ export function computeRingPlacement(handLandmarks, w, h, fingerKey = 'ring', op
       rawKnuckleSpan >= segmentLength * 0.4
   );
   const knuckleSpan = knuckleReliable ? rawKnuckleSpan : segmentLength / 0.66;
-  const baseFingerWidth = knuckleReliable ? rawKnuckleSpan * 0.30 : segmentLength * 0.45;
+  const specRatio = Number.isFinite(spec.widthRatio) ? spec.widthRatio : 0.30;
+  const anatomicalWidth = knuckleReliable ? rawKnuckleSpan * specRatio : segmentLength * 0.45;
+
+  // Apply canvas-measured skin edge span when available, clamped to [1.0x, 1.48x] of the anatomical
+  // estimate so natural cylindrical skin shading can never shrink a ring narrower than the finger
+  // while background noise cannot blow up the ring size.
+  const hasMeasuredSpan = Number.isFinite(measuredSpanPx) && measuredSpanPx > 8;
+  const clampedMeasured = hasMeasuredSpan
+    ? Math.max(anatomicalWidth, Math.min(anatomicalWidth * 1.48, measuredSpanPx))
+    : anatomicalWidth;
+  const baseFingerWidth = hasMeasuredSpan
+    ? anatomicalWidth * 0.25 + clampedMeasured * 0.75
+    : anatomicalWidth;
 
   const avgZ = ((mcpRaw?.z || 0) + (pipRaw?.z || 0)) * 0.5;
   const depthScale = Math.max(0.8, Math.min(1.35, 1 - avgZ * 1.4));
+  const orientation = estimateHandOrientation(handLandmarks);
   const ringWidth = baseFingerWidth * widthMul * depthScale * scale;
   const finalX = seatX + offsetX;
   const finalY = seatY + offsetY;
 
   return {
     fingerKey,
+    fingerLabel: spec.label || fingerKey,
+    mcpIndex: spec.mcp,
+    pipIndex: spec.pip,
+    mcpLabel: spec.mcpLabel || `${spec.mcp} MCP`,
+    pipLabel: spec.pipLabel || `${spec.pip} PIP`,
     knuckleSpan,
     fingerAngle,
     fingerWidthPx: baseFingerWidth * widthMul * scale,
+    measuredSpanUsed: hasMeasuredSpan ? Number(clampedMeasured.toFixed(2)) : null,
+    orientation,
     x: finalX,
     y: finalY,
     width: ringWidth,
@@ -401,14 +491,21 @@ export function computeRingPlacement(handLandmarks, w, h, fingerKey = 'ring', op
     debug: {
       p5: indexMcp,
       p17: pinkyMcp,
+      pMcp: mcp,
+      pPip: pip,
       p13: mcp,
       p14: pip,
       ring13: ptToPx(handLandmarks[13], w, h),
       ring14: ptToPx(handLandmarks[14], w, h),
+      mcpLabel: spec.mcpLabel || `${spec.mcp} MCP`,
+      pipLabel: spec.pipLabel || `${spec.pip} PIP`,
       segmentLength,
       depthScale,
+      anatomicalWidth,
+      measuredSpanPx: hasMeasuredSpan ? Number(measuredSpanPx.toFixed(2)) : null,
       baseWidth: baseFingerWidth,
       knuckleReliable,
+      orientation,
       seat: { x: seatX, y: seatY },
       anchor: { x: finalX, y: finalY },
     },
@@ -465,6 +562,10 @@ export function getStudioFallbackLandmarks(presetId) {
     // Matches tryon-hand-pose.jpg: wrist top-right, thumb on right, pinky on left
     const lm = Array.from({ length: 21 }, () => ({ x: 0.5, y: 0.5 }));
     lm[0] = { x: 0.62, y: 0.38 }; // wrist crease
+    lm[1] = { x: 0.63, y: 0.46 }; // thumb CMC
+    lm[2] = { x: 0.64, y: 0.54 }; // thumb MCP
+    lm[3] = { x: 0.62, y: 0.63 }; // thumb IP
+    lm[4] = { x: 0.59, y: 0.70 }; // thumb TIP
     lm[5] = { x: 0.55, y: 0.59 }; // index MCP (right side near thumb)
     lm[6] = { x: 0.47, y: 0.70 }; // index PIP
     lm[9] = { x: 0.48, y: 0.55 }; // middle MCP

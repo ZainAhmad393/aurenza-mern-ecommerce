@@ -16,6 +16,7 @@ import {
   Menu,
   Moon,
   Package,
+  Palette,
   Plus,
   Settings,
   Shield,
@@ -41,6 +42,7 @@ const PRIMARY_NAV = [
   { to: '/admin/operations?tab=coupons', label: 'Coupons', icon: Tag, matchTab: 'coupons' },
   { to: '/admin/operations?tab=reviews', label: 'Reviews', icon: Star, matchTab: 'reviews' },
   { to: '/admin/hero', label: 'Banners', icon: Image },
+  { to: '/admin/design', label: 'Design Studio', icon: Palette },
   { to: '/admin/operations?tab=settings', label: 'Studio Controls', icon: Settings, matchTab: 'settings' },
 ];
 
@@ -58,6 +60,7 @@ const ROUTE_TITLES = {
   '/admin/orders': 'Order Fulfillment',
   '/admin/customers': 'Customers, Offers & Subscribers',
   '/admin/hero': 'Homepage Banners & Hero',
+  '/admin/design': 'Design Studio',
   '/admin/categories': 'Collection Categories',
   '/admin/inventory': 'Inventory & Adjustments',
   '/admin/operations': 'Store Operations',
@@ -277,7 +280,7 @@ const AdminLayout = () => {
         <div className="flex items-center justify-between gap-2 mb-7">
           {!collapsed && (
             <Link to="/admin/dashboard" className="min-w-0">
-              <p className="font-display text-xl tracking-wide text-[var(--color-bg)] truncate">
+              <p className="font-display text-xl tracking-wide text-[var(--color-on-primary)] truncate">
                 AURENZA
               </p>
               <span className="text-xs text-[var(--color-accent-on-dark)] block mt-0.5">
@@ -410,7 +413,7 @@ const AdminLayout = () => {
                         <button
                           type="button"
                           onClick={handleMarkAllRead}
-                          className="text-xs underline text-[var(--color-primary)] bg-transparent border-0 cursor-pointer"
+                          className="text-xs underline text-[var(--color-primary-text)] bg-transparent border-0 cursor-pointer"
                         >
                           Mark all read
                         </button>
@@ -453,7 +456,7 @@ const AdminLayout = () => {
                       <Link
                         to="/admin/operations?tab=notifications"
                         onClick={() => setNotifOpen(false)}
-                        className="text-xs font-semibold text-[var(--color-primary)] hover:underline inline-flex items-center gap-1"
+                        className="text-xs font-semibold text-[var(--color-primary-text)] hover:underline inline-flex items-center gap-1"
                       >
                         <span>Open Notification Log</span>
                         <ArrowRight size={13} strokeWidth={1.5} aria-hidden="true" />

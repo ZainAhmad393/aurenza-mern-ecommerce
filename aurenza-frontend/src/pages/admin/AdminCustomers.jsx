@@ -146,7 +146,7 @@ export default function AdminCustomers() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="font-display text-2xl inline-flex items-center gap-2">
-              <Mail size={20} strokeWidth={1.5} className="text-[var(--color-primary)]" aria-hidden="true" />
+              <Mail size={20} strokeWidth={1.5} className="text-[var(--color-primary-text)]" aria-hidden="true" />
               <span>Offer Campaign &amp; Client Notification Composer</span>
             </p>
             <p className="text-xs ink-muted mt-0.5">
@@ -255,7 +255,7 @@ export default function AdminCustomers() {
             <p className="text-xs text-[var(--color-accent-text)] font-semibold">
               {broadcast.offerBadge || 'Private Atelier Offer'}
             </p>
-            <h3 className="font-display text-2xl text-[var(--color-primary)]">
+            <h3 className="font-display text-2xl text-[var(--color-primary-text)]">
               {broadcast.headline || broadcast.subject || 'AURENZA Private Offer'}
             </h3>
             <p className="text-sm text-[var(--color-ink)] whitespace-pre-line">
@@ -289,7 +289,7 @@ export default function AdminCustomers() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="font-display text-2xl inline-flex items-center gap-2">
-              <Mail size={20} strokeWidth={1.5} className="text-[var(--color-primary)]" aria-hidden="true" />
+              <Mail size={20} strokeWidth={1.5} className="text-[var(--color-primary-text)]" aria-hidden="true" />
               <span>Aura Circle Newsletter Subscribers ({subscriberTotal})</span>
             </h2>
             <p className="text-xs ink-muted mt-0.5">

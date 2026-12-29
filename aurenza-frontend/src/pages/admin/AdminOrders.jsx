@@ -211,7 +211,7 @@ export default function AdminOrders() {
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4 no-print">
         <div>
           <h1 className="text-3xl font-display inline-flex items-center gap-2.5">
-            <Package size={24} strokeWidth={1.5} className="text-[var(--color-primary)]" aria-hidden="true" />
+            <Package size={24} strokeWidth={1.5} className="text-[var(--color-primary-text)]" aria-hidden="true" />
             <span>Orders</span>
           </h1>
           <p className="mt-1 text-sm ink-muted">

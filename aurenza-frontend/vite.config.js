@@ -114,11 +114,14 @@ export default defineConfig({
     },
   },
   build: {
+    target: 'es2020',
+    cssCodeSplit: true,
     rollupOptions: {
       output: {
         manualChunks: {
           'vendor-react': ['react', 'react-dom', 'react-router-dom'],
           'vendor-motion': ['framer-motion'],
+          'vendor-icons': ['lucide-react'],
           'vendor-recharts': ['recharts'],
           'vendor-vision': ['@mediapipe/tasks-vision'],
         },

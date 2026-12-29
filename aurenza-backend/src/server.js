@@ -106,18 +106,81 @@ if (fs.existsSync(frontendDist)) {
     return res.sendFile(path.join(frontendDist, 'index.html'));
   };
 
+  const STATIC_MIME_TYPES = {
+    '.js': 'application/javascript; charset=utf-8',
+    '.mjs': 'application/javascript; charset=utf-8',
+    '.css': 'text/css; charset=utf-8',
+    '.svg': 'image/svg+xml; charset=utf-8',
+    '.json': 'application/json; charset=utf-8',
+    '.txt': 'text/plain; charset=utf-8',
+    '.xml': 'application/xml; charset=utf-8',
+  };
+  const gzipAssetCache = new Map();
+
+  const applyStaticCacheHeaders = (res, filePath) => {
+    if (/\.html$/i.test(filePath)) {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+      res.setHeader('Pragma', 'no-cache');
+      res.setHeader('Expires', '0');
+    } else if (/[\\/]assets[\\/].*-[A-Za-z0-9_-]{6,}\.(?:js|css)$/i.test(filePath)) {
+      res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
+    } else if (/[\\/](?:assets|virtual-tryon)[\\/].*\.(?:webp|jpg|jpeg|png|svg|woff2?)$/i.test(filePath)) {
+      res.setHeader('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
+    }
+  };
+
+  app.use((req, res, next) => {
+    if (req.method !== 'GET' || req.path.startsWith('/api')) return next();
+    const accept = String(req.headers['accept-encoding'] || '');
+    if (!/\bgzip\b/i.test(accept)) return next();
+
+    const ext = path.extname(req.path).toLowerCase();
+    const contentType = STATIC_MIME_TYPES[ext];
+    if (!contentType) return next();
+
+    const relPath = decodeURIComponent(req.path).replace(/^\/+/, '');
+    const resolved = path.resolve(frontendDist, relPath);
+    if (!resolved.startsWith(frontendDist + path.sep)) return next();
+
+    let stat;
+    try {
+      stat = fs.statSync(resolved);
+    } catch {
+      return next();
+    }
+    if (!stat.isFile() || stat.size < 1024 || stat.size > 4 * 1024 * 1024) return next();
+
+    const cacheKey = `${resolved}:${stat.mtimeMs}:${stat.size}`;
+    let entry = gzipAssetCache.get(cacheKey);
+    if (!entry) {
+      try {
+        const raw = fs.readFileSync(resolved);
+        const gz = zlib.gzipSync(raw, { level: zlib.constants.Z_BEST_SPEED });
+        entry = { gz, etag: `W/"${stat.size.toString(16)}-${Math.floor(stat.mtimeMs).toString(16)}-gz"` };
+        if (gzipAssetCache.size > 120) gzipAssetCache.clear();
+        gzipAssetCache.set(cacheKey, entry);
+      } catch {
+        return next();
+      }
+    }
+
+    applyStaticCacheHeaders(res, resolved);
+    res.setHeader('Vary', 'Accept-Encoding');
+    res.setHeader('ETag', entry.etag);
+    if (req.headers['if-none-match'] === entry.etag) {
+      return res.status(304).end();
+    }
+    res.setHeader('Content-Encoding', 'gzip');
+    res.setHeader('Content-Type', contentType);
+    return res.send(entry.gz);
+  });
+
   app.use(
     express.static(frontendDist, {
       etag: true,
       index: false,
       setHeaders: (res, filePath) => {
-        if (/\.html$/i.test(filePath)) {
-          res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-          res.setHeader('Pragma', 'no-cache');
-          res.setHeader('Expires', '0');
-        } else if (/[\\/]assets[\\/].*\.(js|css|webp|jpg|jpeg|png|svg|woff2?)$/i.test(filePath)) {
-          res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
-        }
+        applyStaticCacheHeaders(res, filePath);
       },
     })
   );

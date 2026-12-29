@@ -10,6 +10,8 @@ import {
   computeBraceletPlacement,
   getStudioFallbackLandmarks,
   smoothLandmarks,
+  smoothLandmarksAdaptive,
+  estimateHandOrientation,
   smoothNecklaceTransition,
   getProductTryOnConfig,
   DEFAULT_RING_CONFIG,
@@ -260,8 +262,8 @@ export function detectLimbSpanOnCanvas(imageData, w, h, placement, kind = 'ring'
   const cy = placement.y;
   const kSpan = Math.max(24, Number(placement.knuckleSpan || 140));
 
-  const maxHalf = kind === 'ring' ? kSpan * 0.34 : kSpan * 0.72;
-  const minHalf = kind === 'ring' ? kSpan * 0.08 : kSpan * 0.25;
+  const maxHalf = kind === 'ring' ? kSpan * 0.46 : kSpan * 0.72;
+  const minHalf = kind === 'ring' ? kSpan * 0.14 : kSpan * 0.25;
 
   const sampleLabAt = (d) => {
     const px = Math.round(cx + nx * d);
@@ -307,7 +309,7 @@ export function detectLimbSpanOnCanvas(imageData, w, h, placement, kind = 'ring'
         const stepJump = Math.sqrt(
           labChromaWeightedDistSq(lab[0], lab[1], lab[2], prevLab[0], prevLab[1], prevLab[2], 0.9, 1.3)
         );
-        if (diffFromCenter > 22.5 || (stepJump > 10.5 && diffFromCenter > 13.0)) {
+        if (diffFromCenter > 28.5 || (stepJump > 14.0 && diffFromCenter > 16.5)) {
           hit = d;
           break;
         }
@@ -322,8 +324,8 @@ export function detectLimbSpanOnCanvas(imageData, w, h, placement, kind = 'ring'
   const rawSpan = posEdge + negEdge;
   const centerShift = (posEdge - negEdge) * 0.5;
 
-  const minAllowed = kind === 'ring' ? kSpan * 0.20 : kSpan * 0.80;
-  const maxAllowed = kind === 'ring' ? kSpan * 0.32 : kSpan * 1.10;
+  const minAllowed = kind === 'ring' ? kSpan * 0.28 : kSpan * 0.80;
+  const maxAllowed = kind === 'ring' ? kSpan * 0.44 : kSpan * 1.12;
   const clampedSpan = Math.max(minAllowed, Math.min(maxAllowed, rawSpan));
   const clampedShift = Math.max(-kSpan * 0.08, Math.min(kSpan * 0.08, centerShift));
 
@@ -938,8 +940,11 @@ export function drawFittedPiece(ctx, cutoutCanvas, placement, type, opacity = 1)
   if (placement.flipX) ctx.scale(-1, 1);
 
   if (type === 'ring') {
-    const shaded = buildCylindricalShadedCutout(cutoutCanvas, 0.24, true);
-    drawCylindricalWrapped(ctx, shaded, drawW, drawH, anchorY, 0.14);
+    // Only soften the lower rear hoop when the ring cutout is a tall circular hoop view;
+    // keep horizontal band cutouts crisp edge-to-edge.
+    const isFullHoop = aspect > 0.56;
+    const shaded = buildCylindricalShadedCutout(cutoutCanvas, 0.26, isFullHoop);
+    drawCylindricalWrapped(ctx, shaded, drawW, drawH, anchorY, 0.15);
   } else if (type === 'bracelet') {
     const shaded = buildCylindricalShadedCutout(cutoutCanvas, 0.34, false);
     drawCylindricalWrapped(ctx, shaded, drawW * 0.94, drawH * 0.94, anchorY, 0.12);
@@ -1004,21 +1009,38 @@ export function drawDebugLandmarks(ctx, placement, type) {
 
   const dbg = placement.debug || {};
   if (type === 'ring') {
-    const p13 = dbg.ring13 || dbg.p13;
-    const p14 = dbg.ring14 || dbg.p14;
-    if (p13 && p14) {
+    const pMcp = dbg.pMcp || dbg.p13 || dbg.ring13;
+    const pPip = dbg.pPip || dbg.p14 || dbg.ring14;
+    const mcpLabel = dbg.mcpLabel || placement.mcpLabel || '13 MCP';
+    const pipLabel = dbg.pipLabel || placement.pipLabel || '14 PIP';
+
+    if (dbg.p5 && dbg.p17) {
+      ctx.save();
+      ctx.setLineDash([5, 5]);
+      ctx.strokeStyle = 'rgba(250, 204, 21, 0.72)';
+      ctx.lineWidth = 1.75;
+      ctx.beginPath();
+      ctx.moveTo(dbg.p5.x, dbg.p5.y);
+      ctx.lineTo(dbg.p17.x, dbg.p17.y);
+      ctx.stroke();
+      ctx.restore();
+      drawDot(dbg.p5, '#facc15', '5 idx', 0.75);
+      drawDot(dbg.p17, '#facc15', '17 pnk', 0.75);
+    }
+
+    if (pMcp && pPip) {
       ctx.save();
       ctx.setLineDash([4, 4]);
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.9)';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(p13.x, p13.y);
-      ctx.lineTo(p14.x, p14.y);
+      ctx.moveTo(pMcp.x, pMcp.y);
+      ctx.lineTo(pPip.x, pPip.y);
       ctx.stroke();
       ctx.restore();
     }
-    drawDot(p13, '#38bdf8', '13 MCP');
-    drawDot(p14, '#38bdf8', '14 PIP');
+    drawDot(pMcp, '#38bdf8', mcpLabel);
+    drawDot(pPip, '#38bdf8', pipLabel);
     const ringW = Number(placement.width || 0);
     if (ringW > 0) {
       const cx = dbg.anchor?.x ?? placement.x;
@@ -1041,7 +1063,7 @@ export function drawDebugLandmarks(ctx, placement, type) {
       ctx.stroke();
       ctx.restore();
     }
-    drawDot(dbg.seat, '#fde047', 'seat', 1.35);
+    drawDot(dbg.seat, '#fde047', 'seat', 1.3);
     drawDot(dbg.anchor || { x: placement.x, y: placement.y }, '#ff2e63', 'anchor', 0.85);
   } else if (type === 'necklace') {
     if (dbg.pose11 && dbg.pose12) {
@@ -1070,6 +1092,8 @@ export {
   computeRingPlacement,
   computeBraceletPlacement,
   smoothLandmarks,
+  smoothLandmarksAdaptive,
+  estimateHandOrientation,
   smoothNecklaceTransition,
   getProductTryOnConfig,
   DEFAULT_RING_CONFIG,

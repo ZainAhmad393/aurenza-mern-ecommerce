@@ -3,6 +3,134 @@ const StoreContent = require('../models/StoreContent');
 const { isDbReady } = require('./offlineCatalog');
 const { isSafeUrl } = require('./securityHelpers');
 
+const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+
+const ALLOWED_DISPLAY_FONTS = [
+  'Playfair Display',
+  'Cormorant Garamond',
+  'Cinzel',
+  'Lora',
+  'Outfit',
+  'Georgia',
+];
+
+const ALLOWED_BODY_FONTS = [
+  'Jost',
+  'DM Sans',
+  'Plus Jakarta Sans',
+  'Manrope',
+  'Outfit',
+  'system-ui',
+];
+
+const ALLOWED_HEADER_STYLES = ['glass', 'solid', 'bordered'];
+const ALLOWED_SECTION_PADDING = ['compact', 'balanced', 'spacious'];
+const ALLOWED_SHADOWS = ['none', 'soft', 'deep'];
+const ALLOWED_HEADING_WEIGHTS = [400, 500, 600, 700];
+
+const DEFAULT_DESIGN_CONFIG = {
+  presetId: 'midnight-blue-charcoal',
+  colorBg: '#12161C',
+  colorSurface: '#1A2029',
+  colorSurfaceSubtle: '#0E1B2E',
+  colorPrimary: '#14365D',
+  colorPrimaryHover: '#1D4F87',
+  colorPrimaryText: '#8BB8F0',
+  colorOnPrimary: '#F2F5F9',
+  colorAccent: '#4A8FE7',
+  colorAccentText: '#8BB8F0',
+  colorAccentOnDark: '#9CC4F4',
+  colorInk: '#F2F5F9',
+  colorInkSecondary: '#C8D3E0',
+  colorInkMuted: '#93A4B8',
+  colorBorder: '#283342',
+  colorBorderStrong: '#3C4D63',
+  colorSuccess: '#5CB892',
+  colorDanger: '#E06C65',
+
+  headerBg: '#12161C',
+  headerText: '#F2F5F9',
+  headerWordmarkColor: '#8BB8F0',
+  headerAnnouncementBg: '#14365D',
+  headerAnnouncementText: '#9CC4F4',
+  headerHeight: 72,
+  headerStyle: 'glass',
+
+  footerBg: '#14365D',
+  footerText: '#F2F5F9',
+  footerAccent: '#9CC4F4',
+
+  fontDisplay: 'Playfair Display',
+  fontSans: 'Jost',
+  baseFontSize: 16,
+  headingScale: 1,
+  headingWeight: 500,
+
+  containerMaxWidth: 1280,
+  sectionPaddingY: 'spacious',
+  radiusCard: 12,
+  radiusButton: 999,
+  radiusImage: 16,
+  productGridCols: 4,
+  shadowStrength: 'soft',
+};
+
+function clampDesignNum(value, min, max, fallback) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, n));
+}
+
+function validDesignHex(value, fallback) {
+  const s = typeof value === 'string' ? value.trim().toUpperCase() : '';
+  return HEX_COLOR_RE.test(s) ? s : fallback;
+}
+
+function sanitizeDesignConfig(raw = {}) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ...DEFAULT_DESIGN_CONFIG };
+  }
+  const out = { ...DEFAULT_DESIGN_CONFIG };
+
+  for (const [key, defVal] of Object.entries(DEFAULT_DESIGN_CONFIG)) {
+    if (typeof defVal === 'string' && HEX_COLOR_RE.test(defVal) && raw[key] !== undefined) {
+      out[key] = validDesignHex(raw[key], defVal);
+    }
+  }
+
+  if (typeof raw.presetId === 'string' && raw.presetId.trim()) {
+    out.presetId = raw.presetId.trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) || DEFAULT_DESIGN_CONFIG.presetId;
+  }
+
+  if (ALLOWED_DISPLAY_FONTS.includes(raw.fontDisplay)) out.fontDisplay = raw.fontDisplay;
+  if (ALLOWED_BODY_FONTS.includes(raw.fontSans)) out.fontSans = raw.fontSans;
+  if (ALLOWED_HEADER_STYLES.includes(raw.headerStyle)) out.headerStyle = raw.headerStyle;
+  if (ALLOWED_SECTION_PADDING.includes(raw.sectionPaddingY)) out.sectionPaddingY = raw.sectionPaddingY;
+  if (ALLOWED_SHADOWS.includes(raw.shadowStrength)) out.shadowStrength = raw.shadowStrength;
+
+  if (raw.headerHeight !== undefined) out.headerHeight = Math.round(clampDesignNum(raw.headerHeight, 60, 96, 72));
+  if (raw.baseFontSize !== undefined) out.baseFontSize = Math.round(clampDesignNum(raw.baseFontSize, 14, 18, 16));
+  if (raw.headingScale !== undefined) out.headingScale = Number(clampDesignNum(raw.headingScale, 0.85, 1.25, 1).toFixed(2));
+  if (raw.headingWeight !== undefined) {
+    const w = Math.round(Number(raw.headingWeight));
+    out.headingWeight = ALLOWED_HEADING_WEIGHTS.includes(w) ? w : 500;
+  }
+  if (raw.containerMaxWidth !== undefined) {
+    out.containerMaxWidth = Math.round(clampDesignNum(raw.containerMaxWidth, 1080, 1560, 1280));
+  }
+  if (raw.radiusCard !== undefined) out.radiusCard = Math.round(clampDesignNum(raw.radiusCard, 0, 24, 12));
+  if (raw.radiusImage !== undefined) out.radiusImage = Math.round(clampDesignNum(raw.radiusImage, 0, 28, 16));
+  if (raw.radiusButton !== undefined) {
+    const b = Math.round(Number(raw.radiusButton));
+    out.radiusButton = [0, 8, 12, 999].includes(b) ? b : Math.round(clampDesignNum(b, 0, 999, 999));
+  }
+  if (raw.productGridCols !== undefined) {
+    out.productGridCols = Number(raw.productGridCols) === 3 ? 3 : 4;
+  }
+
+  return out;
+}
+
 const DEFAULT_STORE_CONFIG = {
   announcementActive: false,
   announcementTitle: 'Lahore Atelier Dispatch',
@@ -46,6 +174,7 @@ const DEFAULT_STORE_CONFIG = {
   bankHblIban: '',
   bankInstructions:
     'Bank transfers remain pending until an authorized administrator verifies receipt. Never share banking passwords or PINs.',
+  designConfig: { ...DEFAULT_DESIGN_CONFIG },
 };
 
 const offlineConfigOverrides = {};
@@ -137,6 +266,10 @@ function sanitizeStoreConfigPatch(raw = {}) {
     if (filtered.length > 0) clean.marqueeItems = filtered;
   }
 
+  if (normalizedInput.designConfig !== undefined) {
+    clean.designConfig = sanitizeDesignConfig(normalizedInput.designConfig);
+  }
+
   return clean;
 }
 
@@ -163,6 +296,8 @@ async function getStoreConfig({ includePrivate = false } = {}) {
       // fall back to merged defaults + overrides
     }
   }
+
+  merged.designConfig = sanitizeDesignConfig(merged.designConfig);
 
   if (!includePrivate) {
     const { adminAlertEmail, ...publicView } = merged;
@@ -243,8 +378,10 @@ function getPublicBankDetailsFromConfig(cfg) {
 }
 
 module.exports = {
+  DEFAULT_DESIGN_CONFIG,
   DEFAULT_STORE_CONFIG,
   LEGACY_KEY_MAP,
+  sanitizeDesignConfig,
   sanitizeStoreConfigPatch,
   getStoreConfig,
   saveStoreConfigPatch,

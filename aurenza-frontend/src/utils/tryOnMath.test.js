@@ -5,9 +5,11 @@ import {
   computeNecklacePlacement,
   computeRingPlacement,
   computeBraceletPlacement,
+  estimateHandOrientation,
   getStudioFallbackLandmarks,
   isBorderBackgroundPixel,
   smoothLandmarks,
+  smoothLandmarksAdaptive,
   rgbToLab,
   labChromaWeightedDistSq,
 } from './tryOnMath.js';
@@ -26,6 +28,7 @@ test('computeEarringPlacements positions earrings below cheek at earlobe level a
   assert.ok(right.y > 516);
   assert.ok(left.x < 340);
   assert.ok(right.x > 660);
+  assert.ok(left.width < 48 && right.width < 48);
 });
 
 test('computeEarringPlacements respects earSide toggle and side-profile yaw occlusion', () => {
@@ -125,6 +128,38 @@ test('computeBraceletPlacement positions cuff cleanly on bare wrist forearm perp
   assert.ok(Math.abs(bMeasured.width - 240 * 0.98) < 0.1);
 });
 
+test('computeRingPlacement supports thumb landmarks and blends measuredSpanPx within anatomical bounds', () => {
+  const { landmarks } = getStudioFallbackLandmarks('studio-hand');
+  const thumbRes = computeRingPlacement(landmarks, 1000, 1000, 'thumb');
+  assert.ok(thumbRes);
+  assert.equal(thumbRes.mcpIndex, 2);
+  assert.equal(thumbRes.pipIndex, 3);
+  assert.equal(thumbRes.mcpLabel, '2 MCP');
+  assert.equal(thumbRes.pipLabel, '3 IP');
+
+  const ringBase = computeRingPlacement(landmarks, 1000, 1000, 'ring');
+  const ringMeasured = computeRingPlacement(landmarks, 1000, 1000, 'ring', { measuredSpanPx: ringBase.width * 1.3 });
+  assert.ok(ringMeasured.width > ringBase.width * 1.15);
+  assert.ok(ringMeasured.measuredSpanUsed > 0);
+
+  // Wild skin detection outlier is clamped to avoid giant rings
+  const ringOutlier = computeRingPlacement(landmarks, 1000, 1000, 'ring', { measuredSpanPx: 900 });
+  assert.ok(ringOutlier.width < ringBase.width * 1.45);
+
+  // Shading-triggered narrow span must never shrink ring below anatomical finger width
+  const ringShaded = computeRingPlacement(landmarks, 1000, 1000, 'ring', { measuredSpanPx: ringBase.width * 0.55 });
+  assert.ok(Math.abs(ringShaded.width - ringBase.width) < 0.01);
+});
+
+test('estimateHandOrientation classifies hand facing and confidence cleanly', () => {
+  const { landmarks } = getStudioFallbackLandmarks('studio-hand');
+  const orient = estimateHandOrientation(landmarks);
+  assert.ok(['palm', 'back', 'side'].includes(orient.facing));
+  assert.ok(orient.confidence >= 0.2 && orient.confidence <= 1);
+  assert.ok(orient.foreshorten >= 0.75 && orient.foreshorten <= 1);
+  assert.equal(estimateHandOrientation([]).facing, 'unknown');
+});
+
 test('smoothLandmarks blends landmark coordinates smoothly toward target without NaN', () => {
   const a = [{ x: 0, y: 0, z: 0 }, { x: 1, y: 1, z: 0 }];
   const b = [{ x: 1, y: 0, z: 0.2 }, { x: 0, y: 1, z: 0.4 }];
@@ -133,6 +168,14 @@ test('smoothLandmarks blends landmark coordinates smoothly toward target without
   assert.ok(Math.abs(smoothed[0].x - 0.5) < 0.001);
   assert.ok(Math.abs(smoothed[1].x - 0.5) < 0.001);
   assert.ok(Math.abs(smoothed[0].z - 0.1) < 0.001);
+
+  const tinyMove = [{ x: 0.002, y: 0, z: 0 }, { x: 1.002, y: 1, z: 0 }];
+  const fastMove = [{ x: 0.25, y: 0, z: 0 }, { x: 0.75, y: 1, z: 0 }];
+  const slowSmoothed = smoothLandmarksAdaptive(a, tinyMove, 0.18, 0.65, 18);
+  const fastSmoothed = smoothLandmarksAdaptive(a, fastMove, 0.18, 0.65, 18);
+  const slowGain = slowSmoothed[0].x / 0.002;
+  const fastGain = fastSmoothed[0].x / 0.25;
+  assert.ok(fastGain > slowGain);
 });
 
 test('isBorderBackgroundPixel matches cream/white backdrop pixels within tolerance and rejects deep emerald/gold', () => {

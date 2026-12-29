@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState, useCallback } from 'react';
 import toast from 'react-hot-toast';
 import api from '../api/axios';
 import { cachedFetch, invalidateApiCache } from '../utils/apiCache';
@@ -47,39 +47,40 @@ export const AuthProvider = ({ children }) => {
     loadUser();
   }, [loadUser]);
 
-  const login = async (email, password) => {
+  const login = useCallback(async (email, password) => {
     const { data } = await api.post('/auth/login', { email, password });
     invalidateApiCache('auth:');
     setUser(data);
     return data;
-  };
+  }, []);
 
-  const register = async (payload) => {
+  const register = useCallback(async (payload) => {
     const { data } = await api.post('/auth/register', payload);
     invalidateApiCache('auth:');
     setUser(data);
     return data;
-  };
+  }, []);
 
-  const bootstrapAdmin = async (payload) => {
+  const bootstrapAdmin = useCallback(async (payload) => {
     const { data } = await api.post('/auth/admin-bootstrap', payload);
     invalidateApiCache('auth:');
     setUser(data);
     return data;
-  };
+  }, []);
 
-  const logout = async () => {
+  const logout = useCallback(async () => {
     try {
       await api.post('/auth/logout');
     } finally {
       invalidateApiCache('auth:');
       setUser(null);
     }
-  };
+  }, []);
 
-  const wishlistIds = user
-    ? (user.wishlistIds || []).map(String)
-    : guestWishlist;
+  const wishlistIds = useMemo(
+    () => (user ? (user.wishlistIds || []).map(String) : guestWishlist),
+    [user, guestWishlist]
+  );
 
   const isWished = useCallback(
     (productId) => wishlistIds.includes(String(productId)),
@@ -131,25 +132,25 @@ export const AuthProvider = ({ children }) => {
     [user, guestWishlist]
   );
 
-  return (
-    <AuthContext.Provider
-      value={{
-        user,
-        loading,
-        login,
-        register,
-        bootstrapAdmin,
-        logout,
-        refreshUser: loadUser,
-        wishlistIds,
-        isWished,
-        toggleWishlist,
-        isAdmin: user?.role === 'admin' || user?.role === 'staff',
-      }}
-    >
-      {children}
-    </AuthContext.Provider>
+  const isAdmin = user?.role === 'admin' || user?.role === 'staff';
+  const value = useMemo(
+    () => ({
+      user,
+      loading,
+      login,
+      register,
+      bootstrapAdmin,
+      logout,
+      refreshUser: loadUser,
+      wishlistIds,
+      isWished,
+      toggleWishlist,
+      isAdmin,
+    }),
+    [user, loading, login, register, bootstrapAdmin, logout, loadUser, wishlistIds, isWished, toggleWishlist, isAdmin]
   );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };
 
 export const useAuth = () => useContext(AuthContext);

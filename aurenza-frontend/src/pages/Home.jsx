@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { motion, useScroll, useTransform } from 'framer-motion';
+import { motion } from 'framer-motion';
 import {
   ArrowRight,
+  Banknote,
   Check,
   Copy,
   Eye,
@@ -12,13 +13,15 @@ import {
   ScanFace,
   ShoppingBag,
   Star,
+  Truck,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 import api from '../api/axios';
 import ProductCard from '../components/ProductCard';
-import QuickViewModal from '../components/QuickViewModal';
 import { BlurImage, ProductGridSkeleton } from '../components/ui/Primitives';
+
+const QuickViewModal = lazy(() => import('../components/QuickViewModal'));
 import { useCart } from '../context/CartContext';
 import { useCurrency } from '../context/CurrencyContext';
 import { useStoreConfig } from '../context/StoreConfigContext';
@@ -28,10 +31,10 @@ import {
   filterProductsByIndex,
   getProductCategoryKey,
   getPlateSpecimen,
+  sanitizeProductDisplayName,
 } from '../utils/cataloguePlates';
 import {
   GIFT_BUDGETS,
-  GIFT_METALS,
   GIFT_OCCASIONS,
   findGiftMatches,
 } from '../utils/giftFinder';
@@ -42,38 +45,39 @@ import { VIEWPORT_ONCE, folioFadeUp, getStaggerDelay } from '../utils/motionPres
 
 const HERO_PLATE_IMAGE = '/assets/aurenza-hero-necklace-pearls.webp';
 
+const TRUST_ICONS = [Truck, Gem, RotateCcw, Banknote];
+
+const DEFAULT_TRUST_ITEMS = [
+  'Free insured delivery above Rs. 8,000',
+  '18k & 22k gold-dipped brass',
+  '7-day studio exchange',
+  'Cash on Delivery & Bank Transfer',
+];
+
 const CATEGORY_TILES = [
   {
     key: 'necklaces',
     title: 'Necklaces & Haars',
-    note: '18k medallions & hand-knotted pearl drops',
-    src: '/assets/jewellery_solstice_pendant_1796451477988.jpg',
+    src: '/assets/category-necklaces-pendant.webp',
     to: '/collections?category=necklaces',
-    slot: 'az-uneven-tile--tall',
   },
   {
     key: 'earrings',
     title: 'Earrings & Jhumkas',
-    note: 'Freshwater baroque pearls & filigree domes',
-    src: '/assets/jewellery_pearl_earrings_1796451479609.jpg',
+    src: '/assets/category-earrings-gold-pearl.webp',
     to: '/collections?category=earrings',
-    slot: '',
   },
   {
     key: 'rings',
     title: 'Solitaire Rings',
-    note: 'Emerald-cut solitaires & stackable bands',
     src: '/assets/jewellery_emerald_ring_1796451480433.jpg',
     to: '/collections?category=rings',
-    slot: '',
   },
   {
     key: 'bracelets',
     title: 'Bangles & Cuffs',
-    note: 'Fluted 22k brushed cuffs in 2.4 & 2.6',
-    src: '/assets/jewellery_golden_bangles_1796451478836.jpg',
+    src: '/assets/category-bracelets-gold-bangles.webp',
     to: '/collections?category=bracelets',
-    slot: 'az-uneven-tile--wide',
   },
 ];
 
@@ -85,7 +89,7 @@ const CUSTOMER_REVIEWS = [
     rating: 5,
     productName: 'Solstice Medallion Pendant',
     productSlug: 'solstice-pendant-necklace',
-    body: 'Wore the 18-inch Solstice chain straight through an outdoor Eid lunch and dinner. The brushed finish matches real 22k bangles effortlessly.',
+    body: 'Wore the 18-inch Solstice chain straight through an outdoor Eid lunch and dinner. The brushed finish pairs naturally with real 22k bangles.',
   },
   {
     id: 'rev-2',
@@ -94,7 +98,7 @@ const CUSTOMER_REVIEWS = [
     rating: 5,
     productName: 'Nizam Kundan & Emerald Suite',
     productSlug: 'celebration-heritage-set',
-    body: 'Usually polki sets dig into the collarbone after an hour. The silk-cord ties and hinged links stayed flat until midnight, and the cedar box arrived immaculate.',
+    body: 'Most polki collars pull at the neckline after an hour. The silk-cord ties and hinged links stayed flat until midnight, and the cedar box arrived immaculate.',
   },
   {
     id: 'rev-3',
@@ -103,7 +107,7 @@ const CUSTOMER_REVIEWS = [
     rating: 5,
     productName: 'Molten Baroque Pearl Drops',
     productSlug: 'pearl-drop-earrings',
-    body: 'Ordered via Cash on Delivery in Karachi without needing to register an account—received in two days with matched baroque pearls.',
+    body: 'Ordered with Cash on Delivery in Karachi without creating an account—delivered in two days with matched freshwater pearls.',
   },
 ];
 
@@ -124,7 +128,7 @@ const GALLERY_SHOTS = [
   },
   {
     id: 'gal-2',
-    src: '/assets/jewellery_bridal_kundan_set_1796451479940.jpg',
+    src: '/assets/category-jewellery-sets-celebration.webp',
     caption: 'Nizam Polki Kundan & Emerald',
     to: '/product/celebration-heritage-set',
   },
@@ -148,8 +152,8 @@ const GALLERY_SHOTS = [
   },
   {
     id: 'gal-6',
-    src: '/assets/tryon_editorial_portrait_1796451479392.jpg',
-    caption: 'Try On Your Silhouette',
+    src: '/assets/tryon-feature-banner.webp',
+    caption: 'Virtual Try-On Studio',
     to: '/try-on',
   },
 ];
@@ -169,7 +173,6 @@ const Home = () => {
   const { addToCart } = useCart();
   const { config } = useStoreConfig();
   const initialProducts = getCachedSync('products:all');
-  const initialContent = getCachedSync('content:public');
 
   const [products, setProducts] = useState(() =>
     initialProducts ? orderFeaturedFirst(normalizeApiList(initialProducts)) : []
@@ -177,38 +180,19 @@ const Home = () => {
   const [status, setStatus] = useState(() => (initialProducts ? 'ready' : 'loading'));
   const [attempt, setAttempt] = useState(0);
   const [activeIndex, setActiveIndex] = useState('all');
-  const [storeContent, setStoreContent] = useState(() =>
-    initialContent ? normalizeApiList(initialContent) : []
-  );
 
   const [giftOccasion, setGiftOccasion] = useState('all');
   const [giftBudget, setGiftBudget] = useState('any');
-  const [giftMetal, setGiftMetal] = useState('any');
+  const [showGiftPreview, setShowGiftPreview] = useState(false);
   const [quickViewTarget, setQuickViewTarget] = useState(null);
+  const [quickViewMounted, setQuickViewMounted] = useState(false);
 
-  const spotlightRef = useRef(null);
-  const { scrollYProgress: spotlightProgress } = useScroll({
-    target: spotlightRef,
-    offset: ['start end', 'end start'],
-  });
-  const spotlightImageY = useTransform(spotlightProgress, [0, 1], [-18, 18]);
+  useEffect(() => {
+    if (quickViewTarget) setQuickViewMounted(true);
+  }, [quickViewTarget]);
 
   useEffect(() => {
     document.title = 'AURENZA — Modern Jewellery Atelier (PKR)';
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-    cachedFetch('content:public', () => api.get('/content').then((r) => r.data))
-      .then((data) => {
-        if (active) setStoreContent(normalizeApiList(data));
-      })
-      .catch(() => {
-        if (active) setStoreContent([]);
-      });
-    return () => {
-      active = false;
-    };
   }, []);
 
   useEffect(() => {
@@ -225,7 +209,7 @@ const Home = () => {
       try {
         const data = await cachedFetch(
           'products:all',
-          () => api.get('/products').then((r) => r.data),
+          () => api.get('/products?limit=100').then((r) => r.data),
           { force: attempt > 0 }
         );
         if (!active) return;
@@ -233,7 +217,7 @@ const Home = () => {
         setStatus('ready');
       } catch (err) {
         if (!active) return;
-        console.error('Unable to load catalogue plates:', err);
+        console.error('Unable to load catalogue pieces:', err);
         if (!getCachedSync('products:all')) setStatus('error');
       }
     };
@@ -257,9 +241,7 @@ const Home = () => {
 
   const visiblePlates = useMemo(() => {
     const filtered = filterProductsByIndex(products, activeIndex);
-    if (filtered.length >= 8) return filtered.slice(0, 8);
-    if (filtered.length >= 4) return filtered.slice(0, 4);
-    return filtered;
+    return filtered.slice(0, 8);
   }, [products, activeIndex]);
 
   const heroFeatured = useMemo(() => {
@@ -291,38 +273,38 @@ const Home = () => {
       findGiftMatches(products, {
         occasion: giftOccasion,
         budget: giftBudget,
-        metal: giftMetal,
+        metal: 'any',
       }),
-    [products, giftOccasion, giftBudget, giftMetal]
+    [products, giftOccasion, giftBudget]
   );
 
-  const heroTitleSegments = useMemo(
-    () => parseHeroTitleSegments(config.heroTitle),
-    [config.heroTitle]
-  );
+  const giftCollectionsHref = useMemo(() => {
+    const params = new URLSearchParams();
+    if (giftOccasion !== 'all') params.set('occasion', giftOccasion);
+    if (giftBudget !== 'any') params.set('budget', giftBudget);
+    const qs = params.toString();
+    return qs ? `/collections?${qs}` : '/collections';
+  }, [giftOccasion, giftBudget]);
+
+  const heroTitleSegments = useMemo(() => {
+    const segs = parseHeroTitleSegments(config.heroTitle);
+    let lastItalicIdx = -1;
+    segs.forEach((s, i) => {
+      if (s.italic) lastItalicIdx = i;
+    });
+    return segs.map((s, i) => ({
+      ...s,
+      italic: s.italic && i === lastItalicIdx,
+    }));
+  }, [config.heroTitle]);
 
   const trustHighlights = useMemo(
     () =>
       Array.isArray(config.marqueeItems) && config.marqueeItems.length > 0
         ? config.marqueeItems.slice(0, 4)
-        : [],
+        : DEFAULT_TRUST_ITEMS,
     [config.marqueeItems]
   );
-
-  const legacyAnnouncement = useMemo(
-    () => storeContent.find((c) => c.key === 'homepage-announcement' && c.isPublished && c.body),
-    [storeContent]
-  );
-
-  const activeAnnouncement = useMemo(() => {
-    if (config.announcementActive && config.announcementText) {
-      return { title: config.announcementTitle, body: config.announcementText };
-    }
-    if (legacyAnnouncement) {
-      return { title: legacyAnnouncement.title, body: legacyAnnouncement.body };
-    }
-    return null;
-  }, [config.announcementActive, config.announcementTitle, config.announcementText, legacyAnnouncement]);
 
   const copyOfferCode = () => {
     if (!config.activeOfferCode) return;
@@ -332,25 +314,17 @@ const Home = () => {
 
   return (
     <main id="main" className="catalogue-main">
-      {activeAnnouncement && (
-        <div className="catalogue-announcement">
-          {activeAnnouncement.title && (
-            <strong className="mr-2 text-[var(--color-bg)]">
-              {activeAnnouncement.title} ·
-            </strong>
-          )}
-          <span>{activeAnnouncement.body}</span>
-        </div>
-      )}
-
-      {/* 1. HERO */}
+      {/* 1. HERO CAMPAIGN */}
       <section className="atelier-hero" aria-label="AURENZA Studio Campaign">
         <img
           src={HERO_PLATE_IMAGE}
           alt="Hand-knotted baroque pearl necklace and 18k medallion worn against silk"
           className="atelier-hero-bg"
+          width="1000"
+          height="765"
+          loading="eager"
           fetchpriority="high"
-          decoding="async"
+          decoding="sync"
         />
         <div className="atelier-hero-overlay" aria-hidden="true" />
 
@@ -363,7 +337,7 @@ const Home = () => {
               animate="visible"
               custom={0.04}
             >
-              {config.heroEyebrow}
+              {config.heroEyebrow || 'Lahore Studio · Hand-Finished Brass & Pearls'}
             </motion.p>
 
             <motion.h1
@@ -385,23 +359,24 @@ const Home = () => {
               animate="visible"
               custom={0.18}
             >
-              {config.heroSubtitle}
+              {config.heroSubtitle ||
+                'Architectural 18k and 22k gold-dipped jewellery crafted for modern Pakistani wardrobes and priced cleanly in PKR.'}
             </motion.p>
 
             <motion.div
-              className="flex flex-wrap items-center gap-5"
+              className="flex flex-wrap items-center gap-4"
               variants={folioFadeUp}
               initial="hidden"
               animate="visible"
               custom={0.24}
             >
               <a href="#curated-collection" className="btn-gold">
-                <span>{config.heroPrimaryCtaText}</span>
+                <span>{config.heroPrimaryCtaText || 'Shop Collection'}</span>
                 <ArrowRight size={16} strokeWidth={1.5} aria-hidden="true" />
               </a>
-              <Link to="/try-on" className="atelier-hero-link">
+              <Link to="/try-on" className="btn-secondary btn-secondary-on-green">
                 <ScanFace size={16} strokeWidth={1.5} aria-hidden="true" />
-                <span>{config.heroSecondaryCtaText}</span>
+                <span>{config.heroSecondaryCtaText || 'Virtual Try-On'}</span>
               </Link>
             </motion.div>
           </div>
@@ -417,22 +392,22 @@ const Home = () => {
                 <Link to={`/product/${heroFeatured.slug}`} className="atelier-hero-card-thumb">
                   <img
                     src={getProductImageSrc(heroFeatured)}
-                    alt={heroFeatured.name}
+                    alt={sanitizeProductDisplayName(heroFeatured.name)}
                     width="96"
                     height="120"
                   />
                 </Link>
                 <div className="min-w-0 flex-1">
-                  <p className="text-xs text-[var(--color-accent-on-dark)]">
-                    Featured Piece
+                  <p className="text-sm text-[var(--color-accent-on-dark)]">
+                    Featured piece
                   </p>
                   <Link
                     to={`/product/${heroFeatured.slug}`}
-                    className="font-display text-xl text-[var(--color-bg)] hover:text-[var(--color-accent-on-dark)] transition-colors block truncate mt-0.5"
+                    className="font-display text-xl text-[var(--color-on-primary)] hover:text-[var(--color-accent-on-dark)] transition-colors block truncate mt-0.5"
                   >
-                    {heroFeatured.name}
+                    {sanitizeProductDisplayName(heroFeatured.name)}
                   </Link>
-                  <p className="text-sm font-semibold text-[var(--color-accent-on-dark)] mt-1">
+                  <p className="font-display text-lg font-medium text-[var(--color-accent-on-dark)] mt-1">
                     {formatPrice(heroFeatured.price)}
                   </p>
                   <div className="flex flex-wrap gap-2 mt-3">
@@ -462,32 +437,27 @@ const Home = () => {
         </div>
       </section>
 
-      {/* CALM TRUST STRIP */}
-      {trustHighlights.length > 0 && (
-        <div className="atelier-trust-bar" aria-label="Atelier service guarantees">
-          <div className="atelier-trust-inner">
-            {trustHighlights.map((item, idx) => (
-              <span key={idx} className="inline-flex items-center gap-2">
-                <Check size={14} strokeWidth={1.5} className="text-[var(--color-primary)] shrink-0" aria-hidden="true" />
+      {/* 2. 4-ITEM TRUST ROW */}
+      <div className="atelier-trust-bar" aria-label="Atelier service guarantees">
+        <div className="atelier-trust-inner">
+          {trustHighlights.map((item, idx) => {
+            const Icon = TRUST_ICONS[idx % TRUST_ICONS.length];
+            return (
+              <span key={idx} className="inline-flex items-center gap-2.5 leading-snug [text-wrap:balance]">
+                <Icon size={16} strokeWidth={1.5} className="text-[var(--color-primary-text)] shrink-0" aria-hidden="true" />
                 <span>{item}</span>
               </span>
-            ))}
-          </div>
+            );
+          })}
         </div>
-      )}
+      </div>
 
-      {/* ADMIN-CONTROLLED ACTIVE PROMO OFFER STRIP */}
+      {/* Optional concise studio offer strip if configured */}
       {config.activeOfferBanner && (
-        <motion.section
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4 }}
-          aria-label="Active atelier offer"
-          className="atelier-offer-strip"
-        >
-          <div className="az-container py-3.5 flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm font-medium flex items-center gap-2">
-              <Gift size={16} strokeWidth={1.5} className="text-[var(--color-primary)]" aria-hidden="true" />
+        <div className="bg-[var(--color-surface)] border-b border-[var(--color-border)]">
+          <div className="az-container py-3 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm font-medium flex items-center gap-2 text-[var(--color-ink)]">
+              <Gift size={16} strokeWidth={1.5} className="text-[var(--color-primary-text)] shrink-0" aria-hidden="true" />
               <span>{config.activeOfferBanner}</span>
             </p>
             <div className="flex items-center gap-3">
@@ -495,296 +465,324 @@ const Home = () => {
                 <button
                   type="button"
                   onClick={copyOfferCode}
-                  className="chip py-1.5 px-3.5 min-h-[34px] text-xs font-semibold"
+                  className="chip min-h-[40px] py-1.5 px-3.5 text-sm font-semibold"
                   title="Copy discount code"
                 >
-                  <Copy size={13} strokeWidth={1.5} aria-hidden="true" />
+                  <Copy size={14} strokeWidth={1.5} aria-hidden="true" />
                   <span>Code: {config.activeOfferCode}</span>
                 </button>
               )}
-              <Link to="/collections" className="catalogue-hero-link text-xs">
-                <span>Shop Offer</span>
+              <Link to="/collections" className="catalogue-hero-link">
+                <span>Shop offer</span>
                 <ArrowRight size={14} strokeWidth={1.5} aria-hidden="true" />
               </Link>
             </div>
           </div>
-        </motion.section>
+        </div>
       )}
 
-      {/* 2. EDITORIAL CATEGORY GRID */}
-      <section className="catalogue-wrap" aria-labelledby="categories-heading">
-        <div className="catalogue-section-head">
-          <div>
-            <h2 id="categories-heading">
-              Explore by silhouette &amp; metal
-            </h2>
-            <p className="catalogue-section-note">
-              Everyday gold medallions, weight-balanced jhumkas, and ceremonial polki suites priced in PKR.
-            </p>
+      {/* 3. SHOP BY CATEGORY (IVORY) */}
+      <section className="az-section az-section--ivory" aria-labelledby="categories-heading">
+        <div className="az-container">
+          <div className="catalogue-section-head">
+            <div>
+              <h2 id="categories-heading">Shop by Category</h2>
+              <p className="catalogue-section-note">
+                Quiet everyday silhouettes and occasion pieces balanced for all-day wear.
+              </p>
+            </div>
+            <Link to="/collections" className="catalogue-hero-link">
+              <span>View all collections</span>
+              <ArrowRight size={15} strokeWidth={1.5} aria-hidden="true" />
+            </Link>
           </div>
-          <Link to="/combos" className="catalogue-hero-link">
-            <span>Bridal &amp; Ceremony Suites</span>
-            <ArrowRight size={15} strokeWidth={1.5} aria-hidden="true" />
-          </Link>
-        </div>
 
-        <div className="az-uneven-grid">
-          {CATEGORY_TILES.map((cat, idx) => (
-            <motion.div
-              key={cat.key}
-              variants={folioFadeUp}
-              initial="hidden"
-              whileInView="visible"
-              viewport={VIEWPORT_ONCE}
-              custom={getStaggerDelay(idx, 0.06, 0.24)}
-              className={cat.slot}
-            >
-              <Link to={cat.to} className="az-uneven-tile group h-full w-full">
-                <BlurImage
-                  src={cat.src}
-                  alt={cat.title}
-                  width="560"
-                  height="640"
-                  loading="lazy"
-                  decoding="async"
-                />
-                <div className="az-uneven-tile-scrim" aria-hidden="true" />
-                <div className="az-uneven-tile-meta">
-                  <div>
-                    <h3 className="font-display text-2xl text-[var(--color-bg)] leading-tight">
-                      {cat.title}
-                    </h3>
-                    <p className="text-xs text-[rgba(250,248,244,0.88)] mt-1">
-                      {cat.note}
-                    </p>
-                  </div>
-                </div>
-              </Link>
-            </motion.div>
-          ))}
-        </div>
-      </section>
-
-      {/* 3. CURATED COLLECTION GRID (4-COLUMN) */}
-      <section
-        id="curated-collection"
-        className="catalogue-wrap pt-2 scroll-mt-20"
-        aria-labelledby="plates-heading"
-      >
-        <div className="catalogue-section-head">
-          <div>
-            <h2 id="plates-heading">
-              Hand-finished works in stock
-            </h2>
-            <p className="catalogue-section-note">
-              Hover any piece for alternate angles, quick view specs, or virtual try-on.
-            </p>
-          </div>
-          <Link to="/build-your-bundle" className="catalogue-hero-link">
-            <Gift size={15} strokeWidth={1.5} aria-hidden="true" />
-            <span>Build Custom Gift Box</span>
-            <ArrowRight size={15} strokeWidth={1.5} aria-hidden="true" />
-          </Link>
-        </div>
-
-        <div
-          className="flex flex-wrap gap-2 mb-8"
-          role="group"
-          aria-label="Filter collection by category"
-        >
-          {INDEX_CATEGORIES.map((item) => {
-            const isActive = activeIndex === item.key;
-            return (
-              <button
-                key={item.key}
-                type="button"
-                className={`chip ${isActive ? 'is-selected' : ''}`}
-                aria-pressed={isActive}
-                onClick={() => setActiveIndex(item.key)}
+          <div className="az-category-grid">
+            {CATEGORY_TILES.map((cat, idx) => (
+              <motion.div
+                key={cat.key}
+                variants={folioFadeUp}
+                initial="hidden"
+                whileInView="visible"
+                viewport={VIEWPORT_ONCE}
+                custom={getStaggerDelay(idx, 0.05, 0.2)}
               >
-                <span>{item.key === 'all' ? 'All Works' : item.label}</span>
-                <span className="opacity-70">({countsByIndex[item.key] ?? 0})</span>
-              </button>
-            );
-          })}
-        </div>
-
-        {status === 'loading' && (
-          <ProductGridSkeleton count={4} cols="grid-cols-1 sm:grid-cols-2 lg:grid-cols-4" />
-        )}
-
-        {status === 'error' && (
-          <div className="py-14 px-6 paper-box text-center" role="alert">
-            <p className="mb-4 ink-soft">
-              The catalogue is taking a moment to respond.
-            </p>
-            <button type="button" className="btn-secondary" onClick={retry}>
-              <RotateCcw size={15} strokeWidth={1.5} aria-hidden="true" />
-              <span>Reload Collection</span>
-            </button>
-          </div>
-        )}
-
-        {status === 'ready' && visiblePlates.length > 0 && (
-          <div className="az-product-grid">
-            {visiblePlates.map((product, index) => (
-              <ProductCard
-                key={product?._id || product?.id || `plate-${index}`}
-                product={product}
-                index={index}
-              />
+                <Link to={cat.to} className="az-category-card group">
+                  <div className="az-category-media">
+                    <BlurImage
+                      src={cat.src}
+                      alt={cat.title}
+                      width="560"
+                      height="700"
+                      loading="lazy"
+                      decoding="async"
+                    />
+                  </div>
+                  <div className="p-4 flex items-center justify-between gap-2 bg-[var(--color-surface)]">
+                    <div className="min-w-0">
+                      <h3 className="font-display text-xl text-[var(--color-ink)] leading-snug truncate">
+                        {cat.title}
+                      </h3>
+                      <p className="text-sm ink-muted mt-0.5">
+                        {countsByIndex[cat.key] || 0}{' '}
+                        {(countsByIndex[cat.key] || 0) === 1 ? 'piece' : 'pieces'}
+                      </p>
+                    </div>
+                    <ArrowRight
+                      size={16}
+                      strokeWidth={1.5}
+                      className="text-[var(--color-primary-text)] shrink-0 transition-transform group-hover:translate-x-0.5"
+                      aria-hidden="true"
+                    />
+                  </div>
+                </Link>
+              </motion.div>
             ))}
           </div>
-        )}
-
-        {status === 'ready' && visiblePlates.length === 0 && (
-          <div className="py-12 px-6 paper-box text-center">
-            <p className="font-display text-3xl mb-2">No pieces listed under this category yet.</p>
-            <p className="text-sm mb-5 ink-soft">
-              Return to all pieces or explore bridal ceremony suites.
-            </p>
-            <button type="button" className="btn-primary" onClick={() => setActiveIndex('all')}>
-              Show All Works
-            </button>
-          </div>
-        )}
+        </div>
       </section>
 
-      {/* 4. SIGNATURE PIECE SPOTLIGHT WITH PARALLAX */}
+      {/* 4. FEATURED COLLECTION — SINGLE PRODUCT GRID ON HOME (WARM BLUSH) */}
       <section
-        ref={spotlightRef}
+        id="curated-collection"
+        className="az-section az-section--blush scroll-mt-20"
+        aria-labelledby="featured-heading"
+      >
+        <div className="az-container">
+          <div className="catalogue-section-head">
+            <div>
+              <p className="az-eyebrow-dark mb-2">Lahore Studio Batch</p>
+              <h2 id="featured-heading">Featured Collection</h2>
+              <p className="catalogue-section-note">
+                Ready for dispatch across Pakistan with Cash on Delivery and Bank Transfer.
+              </p>
+            </div>
+            <Link to="/collections" className="catalogue-hero-link">
+              <span>View all</span>
+              <ArrowRight size={15} strokeWidth={1.5} aria-hidden="true" />
+            </Link>
+          </div>
+
+          <div
+            className="flex gap-2 overflow-x-auto no-scrollbar sm:flex-wrap mb-8 pb-1"
+            role="group"
+            aria-label="Filter featured collection by category"
+          >
+            {INDEX_CATEGORIES.map((item) => {
+              const isActive = activeIndex === item.key;
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  className={`chip ${isActive ? 'is-selected' : ''}`}
+                  aria-pressed={isActive}
+                  onClick={() => setActiveIndex(item.key)}
+                >
+                  <span>{item.label}</span>
+                  <span className="opacity-75">({countsByIndex[item.key] ?? 0})</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {status === 'loading' && (
+            <ProductGridSkeleton count={4} cols="az-product-grid" />
+          )}
+
+          {status === 'error' && (
+            <div className="py-12 px-6 paper-box text-center" role="alert">
+              <p className="mb-4 ink-soft">
+                The catalogue is taking a moment to respond.
+              </p>
+              <button type="button" className="btn-secondary" onClick={retry}>
+                <RotateCcw size={15} strokeWidth={1.5} aria-hidden="true" />
+                <span>Reload collection</span>
+              </button>
+            </div>
+          )}
+
+          {status === 'ready' && visiblePlates.length > 0 && (
+            <div className="az-mobile-scroll-row">
+              {visiblePlates.map((product, index) => (
+                <ProductCard
+                  key={product?._id || product?.id || `piece-${index}`}
+                  product={product}
+                  index={index}
+                />
+              ))}
+            </div>
+          )}
+
+          {status === 'ready' && visiblePlates.length === 0 && (
+            <div className="py-12 px-6 paper-box text-center">
+              <p className="font-display text-2xl mb-2">No pieces in this category right now.</p>
+              <p className="text-sm mb-5 ink-soft">
+                Return to all pieces or explore our full atelier catalogue.
+              </p>
+              <button type="button" className="btn-primary" onClick={() => setActiveIndex('all')}>
+                Show all pieces
+              </button>
+            </div>
+          )}
+
+          {status === 'ready' && products.length > 8 && (
+            <div className="mt-10 text-center">
+              <Link to="/collections" className="btn-secondary">
+                <span>Browse all {products.length} pieces</span>
+                <ArrowRight size={15} strokeWidth={1.5} aria-hidden="true" />
+              </Link>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* 5. SIGNATURE SPOTLIGHT (DEEP EMERALD, ASYMMETRIC 2-COL, IMAGE FIRST ON MOBILE) */}
+      <section
         id="signature-spotlight"
-        className="az-spotlight-band"
+        className="az-section az-section--emerald relative"
         aria-labelledby="spotlight-heading"
       >
         <div className="az-spotlight-inner">
           <div className="az-spotlight-media">
             <motion.img
-              style={{ y: spotlightImageY }}
+              variants={folioFadeUp}
+              initial="hidden"
+              whileInView="visible"
+              viewport={VIEWPORT_ONCE}
               src={
                 signaturePiece
                   ? getProductImageSrc(signaturePiece)
-                  : '/assets/jewellery_bridal_kundan_set_1796451479940.jpg'
+                  : '/assets/category-jewellery-sets-celebration.webp'
               }
-              alt={signaturePiece?.name || 'Signature Polki Kundan & Emerald Suite'}
+              alt={
+                signaturePiece
+                  ? sanitizeProductDisplayName(signaturePiece.name)
+                  : 'Nizam Kundan & Emerald Suite'
+              }
               width="680"
-              height="780"
+              height="850"
               loading="lazy"
-              className="scale-105"
+              decoding="async"
             />
           </div>
 
           <div>
             <p className="az-eyebrow mb-3">
-              {config.spotlightEyebrow}
+              {config.spotlightEyebrow || 'Signature Study'}
             </p>
 
-            <h2 id="spotlight-heading" className="font-display text-4xl md:text-5xl text-[var(--color-bg)] leading-tight">
-              {signaturePiece?.name || 'Nizam Kundan & Emerald Suite'}
+            <h2 id="spotlight-heading" className="text-[var(--color-on-primary)]">
+              {signaturePiece
+                ? sanitizeProductDisplayName(signaturePiece.name)
+                : 'Nizam Kundan & Emerald Suite'}
             </h2>
 
-            <p className="mt-4 text-[rgba(250,248,244,0.88)] leading-relaxed max-w-xl">
+            <p className="mt-4 text-[rgba(251,248,243,0.9)] leading-relaxed max-w-xl">
               {signaturePiece?.description ||
-                'Hand-set uncut polki kundan stones nested in 24k foil bezels with emerald drops and a pivoting silk-tassel collar engineered to sit flat along the collarbone.'}
+                'Hand-set uncut polki kundan stones nested in 24k foil bezels with emerald drops and a pivoting collar engineered to sit flat.'}
             </p>
 
-            <dl className="grid grid-cols-3 gap-4 my-7 py-5 border-y hairline-rule-light">
+            <dl className="grid grid-cols-1 sm:grid-cols-3 gap-4 my-8 py-5 border-y hairline-rule-light">
               <div>
-                <dt className="text-xs font-medium text-[var(--color-accent-on-dark)]">Alloy &amp; Stones</dt>
-                <dd className="text-sm mt-1">{signatureSpecimen?.metal || '22k Antique Polish & Polki'}</dd>
+                <dt className="text-sm text-[var(--color-accent-on-dark)]">Material</dt>
+                <dd className="text-sm mt-1 text-[var(--color-on-primary)]">
+                  {signatureSpecimen?.metal || '22k antique polish & polki'}
+                </dd>
               </div>
               <div>
-                <dt className="text-xs font-medium text-[var(--color-accent-on-dark)]">Bench Weight</dt>
-                <dd className="text-sm mt-1">{signatureSpecimen?.weight || '64.0 g balanced'}</dd>
+                <dt className="text-sm text-[var(--color-accent-on-dark)]">Weight</dt>
+                <dd className="text-sm mt-1 text-[var(--color-on-primary)]">
+                  {signatureSpecimen?.weight || '64.0 g'}
+                </dd>
               </div>
               <div>
-                <dt className="text-xs font-medium text-[var(--color-accent-on-dark)]">PKR Price</dt>
-                <dd className="text-base font-semibold text-[var(--color-accent-on-dark)] mt-1">
+                <dt className="text-sm text-[var(--color-accent-on-dark)]">Price</dt>
+                <dd className="font-display text-xl font-medium text-[var(--color-accent-on-dark)] mt-0.5">
                   {formatPrice(signaturePiece?.price || 22500)}
                 </dd>
               </div>
             </dl>
 
             <div className="flex flex-wrap items-center gap-4">
-              {signaturePiece && (
-                <button
-                  type="button"
-                  onClick={() => setQuickViewTarget(signaturePiece)}
-                  className="btn-gold"
-                >
-                  <Eye size={16} strokeWidth={1.5} aria-hidden="true" />
-                  <span>Inspect Signature Piece</span>
-                </button>
+              {signaturePiece ? (
+                <Link to={`/product/${signaturePiece.slug}`} className="btn-gold">
+                  <span>View piece</span>
+                  <ArrowRight size={16} strokeWidth={1.5} aria-hidden="true" />
+                </Link>
+              ) : (
+                <Link to="/collections" className="btn-gold">
+                  <span>View piece</span>
+                  <ArrowRight size={16} strokeWidth={1.5} aria-hidden="true" />
+                </Link>
               )}
-              <Link to="/try-on" className="btn-secondary btn-secondary-on-green">
+              <Link
+                to={signaturePiece ? `/try-on?productId=${signaturePiece._id}` : '/try-on'}
+                className="btn-secondary btn-secondary-on-green"
+              >
                 <ScanFace size={16} strokeWidth={1.5} aria-hidden="true" />
-                <span>Virtual Try-On</span>
+                <span>Try virtually</span>
               </Link>
             </div>
           </div>
         </div>
       </section>
 
-      {/* 5. GIFT FINDER STUDIO */}
+      {/* 6. COMPACT GIFT & OCCASION FINDER BAR (IVORY) */}
       <section
         id="gift-finder"
-        className="az-gift-finder-band scroll-mt-20"
+        className="az-section az-section--ivory scroll-mt-20"
         aria-labelledby="gift-finder-heading"
       >
         <div className="az-container">
-          <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
+          <div className="catalogue-section-head">
             <div>
-              <h2 id="gift-finder-heading" className="font-display text-3xl md:text-4xl">
-                Match by occasion, budget &amp; finish
-              </h2>
+              <h2 id="gift-finder-heading">Gift &amp; Occasion Finder</h2>
               <p className="catalogue-section-note">
-                Choose the ceremony, PKR gift allocation, and gold tone for curated matches.
+                Select an occasion and PKR budget to open tailored pieces in Collections.
               </p>
             </div>
-            {(giftOccasion !== 'all' || giftBudget !== 'any' || giftMetal !== 'any') && (
-              <button
-                type="button"
-                onClick={() => {
-                  setGiftOccasion('all');
-                  setGiftBudget('any');
-                  setGiftMetal('any');
-                }}
-                className="btn-secondary"
-              >
-                Reset Finder
-              </button>
-            )}
+            <Link to="/build-your-bundle" className="catalogue-hero-link">
+              <Gift size={15} strokeWidth={1.5} aria-hidden="true" />
+              <span>Build a gift box</span>
+              <ArrowRight size={15} strokeWidth={1.5} aria-hidden="true" />
+            </Link>
           </div>
 
-          <div className="paper-box p-6 md:p-8 mb-8 space-y-6">
+          <div className="paper-box p-6 md:p-8 space-y-6">
             <div>
-              <p className="text-xs font-semibold ink-muted mb-3">1. Choose Occasion</p>
-              <div className="flex flex-wrap gap-2" role="group" aria-label="Gift occasion">
+              <p className="text-sm font-medium ink-muted mb-3">Occasion</p>
+              <div className="flex gap-2 overflow-x-auto no-scrollbar sm:flex-wrap pb-1" role="group" aria-label="Gift occasion">
                 {GIFT_OCCASIONS.map((occ) => (
                   <button
                     key={occ.id}
                     type="button"
                     aria-pressed={giftOccasion === occ.id}
                     className={`chip ${giftOccasion === occ.id ? 'is-selected' : ''}`}
-                    onClick={() => setGiftOccasion(occ.id)}
+                    onClick={() => {
+                      setGiftOccasion(occ.id);
+                      setShowGiftPreview(true);
+                    }}
                   >
-                    <span>{occ.label}</span>
+                    {occ.label}
                   </button>
                 ))}
               </div>
             </div>
 
-            <div className="grid md:grid-cols-2 gap-6 pt-4 border-t hairline-rule">
-              <div>
-                <p className="text-xs font-semibold ink-muted mb-3">2. Budget Range (PKR Only)</p>
-                <div className="flex flex-wrap gap-2" role="group" aria-label="Gift budget">
+            <div className="pt-4 border-t hairline-rule flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium ink-muted mb-3">Budget (PKR)</p>
+                <div className="flex gap-2 overflow-x-auto no-scrollbar sm:flex-wrap pb-1" role="group" aria-label="Gift budget">
                   {GIFT_BUDGETS.map((b) => (
                     <button
                       key={b.id}
                       type="button"
                       aria-pressed={giftBudget === b.id}
                       className={`chip ${giftBudget === b.id ? 'is-selected' : ''}`}
-                      onClick={() => setGiftBudget(b.id)}
+                      onClick={() => {
+                        setGiftBudget(b.id);
+                        setShowGiftPreview(true);
+                      }}
                     >
                       {b.label}
                     </button>
@@ -792,189 +790,203 @@ const Home = () => {
                 </div>
               </div>
 
-              <div>
-                <p className="text-xs font-semibold ink-muted mb-3">3. Metal &amp; Stone Finish</p>
-                <div className="flex flex-wrap gap-2" role="group" aria-label="Metal finish">
-                  {GIFT_METALS.map((m) => (
-                    <button
-                      key={m.id}
-                      type="button"
-                      aria-pressed={giftMetal === m.id}
-                      className={`chip ${giftMetal === m.id ? 'is-selected' : ''}`}
-                      onClick={() => setGiftMetal(m.id)}
-                    >
-                      {m.label}
-                    </button>
+              <div className="flex flex-wrap items-center gap-3 shrink-0">
+                <Link to={giftCollectionsHref} className="btn-primary">
+                  <span>View matching pieces</span>
+                  <ArrowRight size={16} strokeWidth={1.5} aria-hidden="true" />
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => setShowGiftPreview((prev) => !prev)}
+                  className="btn-secondary"
+                >
+                  {showGiftPreview ? 'Hide preview' : 'Preview here'}
+                </button>
+              </div>
+            </div>
+
+            {showGiftPreview && giftMatches.items.length > 0 && (
+              <div className="pt-6 border-t hairline-rule space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-sm ink-soft" aria-live="polite">
+                    {giftMatches.isFallback
+                      ? `Showing ${giftMatches.items.length} closest studio picks`
+                      : `${giftMatches.exactCount} matching ${giftMatches.exactCount === 1 ? 'piece' : 'pieces'} in PKR`}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setGiftOccasion('all');
+                      setGiftBudget('any');
+                      setShowGiftPreview(false);
+                    }}
+                    className="btn-text text-sm"
+                  >
+                    Reset selection
+                  </button>
+                </div>
+
+                <div className="az-mobile-scroll-row">
+                  {giftMatches.items.slice(0, 4).map((product, index) => (
+                    <ProductCard
+                      key={product._id || `gift-${index}`}
+                      product={product}
+                      index={index}
+                    />
                   ))}
                 </div>
               </div>
-            </div>
+            )}
           </div>
-
-          <div className="flex items-center justify-between gap-4 mb-5">
-            <p className="text-sm ink-soft" aria-live="polite">
-              {giftMatches.isFallback
-                ? `Showing ${giftMatches.items.length} closest studio recommendations:`
-                : `Matched ${giftMatches.exactCount} ${giftMatches.exactCount === 1 ? 'piece' : 'pieces'} in PKR:`}
-            </p>
-            <Link to="/combos" className="catalogue-hero-link">
-              <Gem size={14} strokeWidth={1.5} aria-hidden="true" />
-              <span>Explore Bridal Suites</span>
-              <ArrowRight size={14} strokeWidth={1.5} aria-hidden="true" />
-            </Link>
-          </div>
-
-          {giftMatches.items.length > 0 ? (
-            <div className="az-product-grid">
-              {giftMatches.items.map((product, index) => (
-                <ProductCard
-                  key={product._id || `gift-${index}`}
-                  product={product}
-                  index={index}
-                />
-              ))}
-            </div>
-          ) : (
-            <div className="paper-box p-8 text-center text-sm ink-muted">
-              Loading studio recommendations...
-            </div>
-          )}
         </div>
       </section>
 
-      {/* 6. REVIEWS + RATING SUMMARY */}
-      <section className="catalogue-wrap" aria-labelledby="reviews-heading">
-        <div className="catalogue-section-head">
-          <div>
-            <h2 id="reviews-heading">
-              Loved across Lahore, Karachi &amp; Islamabad
-            </h2>
+      {/* 7. CUSTOMER REVIEWS (WARM BLUSH) */}
+      <section className="az-section az-section--blush az-defer-paint" aria-labelledby="reviews-heading">
+        <div className="az-container">
+          <div className="catalogue-section-head">
+            <div>
+              <h2 id="reviews-heading">
+                Loved across Lahore, Karachi &amp; Islamabad
+              </h2>
+            </div>
+            <Link to="/collections" className="catalogue-hero-link">
+              <span>Shop verified favourites</span>
+              <ArrowRight size={15} strokeWidth={1.5} aria-hidden="true" />
+            </Link>
           </div>
-          <Link to="/collections" className="catalogue-hero-link">
-            <span>View Full Catalogue</span>
-            <ArrowRight size={15} strokeWidth={1.5} aria-hidden="true" />
-          </Link>
-        </div>
 
-        <div className="grid lg:grid-cols-[0.9fr_2fr] gap-6 items-start">
-          <div className="paper-box p-6 space-y-4">
-            <div className="flex items-baseline gap-3">
-              <span className="font-display text-5xl text-[var(--color-primary)]">4.9</span>
-              <div>
-                <div className="flex items-center gap-0.5 text-[var(--color-accent-text)]" aria-label="4.9 out of 5 stars">
-                  {Array.from({ length: 5 }).map((_, i) => (
-                    <Star key={i} size={15} strokeWidth={1.5} fill="currentColor" aria-hidden="true" />
-                  ))}
+          <div className="grid lg:grid-cols-[0.85fr_2.15fr] gap-6 items-start">
+            <div className="paper-box p-6 space-y-4">
+              <div className="flex items-baseline gap-3">
+                <span className="font-display text-5xl text-[var(--color-primary-text)]">4.9</span>
+                <div>
+                  <div className="flex items-center gap-0.5 text-[var(--color-accent-text)]" aria-label="4.9 out of 5 stars">
+                    {Array.from({ length: 5 }).map((_, i) => (
+                      <Star key={i} size={15} strokeWidth={1.5} fill="currentColor" aria-hidden="true" />
+                    ))}
+                  </div>
+                  <p className="text-sm ink-muted mt-1">184 verified studio orders</p>
                 </div>
-                <p className="text-xs ink-muted mt-1">Based on 184 verified studio orders</p>
+              </div>
+              <div className="space-y-2.5 pt-3 border-t hairline-rule">
+                {RATING_BREAKDOWN.map((row) => (
+                  <div key={row.stars} className="flex items-center gap-3 text-sm">
+                    <span className="w-9 ink-muted inline-flex items-center gap-1">
+                      {row.stars}
+                      <Star size={12} strokeWidth={1.5} fill="currentColor" aria-hidden="true" />
+                    </span>
+                    <div className="flex-1 h-2 rounded-full bg-[var(--color-surface-subtle)] overflow-hidden">
+                      <div
+                        className="h-full bg-[var(--color-primary)]"
+                        style={{ width: `${row.pct}%` }}
+                      />
+                    </div>
+                    <span className="w-10 text-right ink-muted">{row.pct}%</span>
+                  </div>
+                ))}
               </div>
             </div>
-            <div className="space-y-2 pt-2 border-t hairline-rule">
-              {RATING_BREAKDOWN.map((row) => (
-                <div key={row.stars} className="flex items-center gap-2.5 text-xs">
-                  <span className="w-8 ink-muted inline-flex items-center gap-0.5">{row.stars} <Star size={11} strokeWidth={1.5} fill="currentColor" aria-hidden="true" /></span>
-                  <div className="flex-1 h-2 rounded-[var(--radius)] bg-[var(--color-surface-subtle)] overflow-hidden">
-                    <div
-                      className="h-full bg-[var(--color-primary)]"
-                      style={{ width: `${row.pct}%` }}
-                    />
+
+            <div className="az-reviews-track no-scrollbar">
+              {CUSTOMER_REVIEWS.map((rev) => (
+                <motion.article
+                  key={rev.id}
+                  variants={folioFadeUp}
+                  initial="hidden"
+                  whileInView="visible"
+                  viewport={VIEWPORT_ONCE}
+                  className="az-review-card flex flex-col justify-between"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2 mb-3">
+                      <div className="flex items-center gap-0.5 text-[var(--color-accent-text)]" aria-label={`${rev.rating} out of 5 stars`}>
+                        {Array.from({ length: rev.rating }).map((_, i) => (
+                          <Star key={i} size={14} strokeWidth={1.5} fill="currentColor" aria-hidden="true" />
+                        ))}
+                      </div>
+                      <span className="az-badge az-badge--primary text-xs py-0.5 px-2.5">
+                        <Check size={12} strokeWidth={1.5} aria-hidden="true" />
+                        <span>Verified</span>
+                      </span>
+                    </div>
+                    <p className="text-sm ink-soft leading-relaxed">“{rev.body}”</p>
                   </div>
-                  <span className="w-8 text-right ink-muted">{row.pct}%</span>
-                </div>
+
+                  <div className="mt-5 pt-4 border-t hairline-rule flex items-center justify-between gap-3 text-sm">
+                    <div>
+                      <p className="font-semibold text-[var(--color-ink)]">{rev.author}</p>
+                      <p className="ink-muted">{rev.city}</p>
+                    </div>
+                    <Link
+                      to={`/product/${rev.productSlug}`}
+                      className="underline text-[var(--color-primary-text)] hover:text-[var(--color-accent-text)] text-right truncate max-w-[160px]"
+                    >
+                      {rev.productName}
+                    </Link>
+                  </div>
+                </motion.article>
               ))}
             </div>
           </div>
+        </div>
+      </section>
 
-          <div className="grid md:grid-cols-3 gap-5">
-            {CUSTOMER_REVIEWS.map((rev) => (
-              <motion.article
-                key={rev.id}
+      {/* 8. LOOKBOOK (IVORY, 3 COLS DESKTOP / 2 COLS MOBILE) */}
+      <section className="az-section az-section--ivory az-defer-paint" aria-labelledby="gallery-heading">
+        <div className="az-container">
+          <div className="catalogue-section-head">
+            <div>
+              <h2 id="gallery-heading">Lookbook</h2>
+              <p className="catalogue-section-note">
+                Worn portraits from our Gulberg studio and seasonal wedding commissions.
+              </p>
+            </div>
+            <Link to="/lookbook" className="catalogue-hero-link">
+              <span>Explore full lookbook</span>
+              <ArrowRight size={15} strokeWidth={1.5} aria-hidden="true" />
+            </Link>
+          </div>
+
+          <div className="az-lookbook-grid">
+            {GALLERY_SHOTS.map((shot, idx) => (
+              <motion.div
+                key={shot.id}
                 variants={folioFadeUp}
                 initial="hidden"
                 whileInView="visible"
                 viewport={VIEWPORT_ONCE}
-                className="az-review-card flex flex-col justify-between"
+                custom={getStaggerDelay(idx, 0.04, 0.2)}
               >
-                <div>
-                  <div className="flex items-center justify-between gap-2 mb-3">
-                    <div className="flex items-center gap-0.5 text-[var(--color-accent-text)]" aria-label={`${rev.rating} out of 5 stars`}>
-                      {Array.from({ length: rev.rating }).map((_, i) => (
-                        <Star key={i} size={14} strokeWidth={1.5} fill="currentColor" aria-hidden="true" />
-                      ))}
-                    </div>
-                    <span className="az-badge az-badge--primary text-[11px] py-0.5 px-2">
-                      <Check size={12} strokeWidth={1.5} aria-hidden="true" />
-                      <span>Verified</span>
-                    </span>
+                <Link to={shot.to} className="az-gallery-tile group">
+                  <BlurImage
+                    src={shot.src}
+                    alt={shot.caption}
+                    width="420"
+                    height="525"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                  <div className="az-gallery-caption">
+                    <span>{shot.caption}</span>
                   </div>
-                  <p className="text-sm ink-soft leading-relaxed">“{rev.body}”</p>
-                </div>
-                <div className="mt-5 pt-4 border-t hairline-rule flex items-center justify-between gap-2 text-xs">
-                  <div>
-                    <p className="font-semibold text-[var(--color-ink)]">{rev.author}</p>
-                    <p className="ink-muted">{rev.city}</p>
-                  </div>
-                  <Link
-                    to={`/product/${rev.productSlug}`}
-                    className="underline text-[var(--color-primary)] hover:text-[var(--color-accent-text)] text-right"
-                  >
-                    {rev.productName}
-                  </Link>
-                </div>
-              </motion.article>
+                </Link>
+              </motion.div>
             ))}
           </div>
         </div>
       </section>
 
-      {/* 7. EDITORIAL GALLERY */}
-      <section className="catalogue-wrap pt-2" aria-labelledby="gallery-heading">
-        <div className="catalogue-section-head">
-          <div>
-            <h2 id="gallery-heading">
-              Studio styling &amp; gallery
-            </h2>
-          </div>
-          <Link to="/lookbook" className="catalogue-hero-link">
-            <span>Open 3D Lookbook</span>
-            <ArrowRight size={15} strokeWidth={1.5} aria-hidden="true" />
-          </Link>
-        </div>
-
-        <div className="az-gallery-grid">
-          {GALLERY_SHOTS.map((shot, idx) => (
-            <motion.div
-              key={shot.id}
-              variants={folioFadeUp}
-              initial="hidden"
-              whileInView="visible"
-              viewport={VIEWPORT_ONCE}
-              custom={getStaggerDelay(idx, 0.04, 0.24)}
-            >
-              <Link to={shot.to} className="az-gallery-tile group">
-                <BlurImage
-                  src={shot.src}
-                  alt={shot.caption}
-                  width="360"
-                  height="420"
-                  loading="lazy"
-                  decoding="async"
-                />
-                <div className="az-gallery-caption">
-                  <span>{shot.caption}</span>
-                </div>
-              </Link>
-            </motion.div>
-          ))}
-        </div>
-      </section>
-
-      <QuickViewModal
-        product={quickViewTarget}
-        specimen={quickViewTarget ? getPlateSpecimen(quickViewTarget, 0) : null}
-        open={Boolean(quickViewTarget)}
-        onClose={() => setQuickViewTarget(null)}
-      />
+      {quickViewMounted && (
+        <Suspense fallback={null}>
+          <QuickViewModal
+            product={quickViewTarget}
+            specimen={quickViewTarget ? getPlateSpecimen(quickViewTarget, 0) : null}
+            open={Boolean(quickViewTarget)}
+            onClose={() => setQuickViewTarget(null)}
+          />
+        </Suspense>
+      )}
     </main>
   );
 };

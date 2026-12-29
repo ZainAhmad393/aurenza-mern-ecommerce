@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import api from '../api/axios';
 import { useAuth } from './AuthContext';
@@ -46,10 +46,10 @@ export const CartProvider = ({ children }) => {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [giftOptions, setGiftOptionsState] = useState(readGiftOptions);
 
-  const openDrawer = () => setDrawerOpen(true);
-  const closeDrawer = () => setDrawerOpen(false);
+  const openDrawer = useCallback(() => setDrawerOpen(true), []);
+  const closeDrawer = useCallback(() => setDrawerOpen(false), []);
 
-  const setGiftOptions = (updater) => {
+  const setGiftOptions = useCallback((updater) => {
     setGiftOptionsState((prev) => {
       const next = typeof updater === 'function' ? updater(prev) : { ...prev, ...updater };
       const sanitized = {
@@ -64,18 +64,18 @@ export const CartProvider = ({ children }) => {
       }
       return sanitized;
     });
-  };
+  }, []);
 
-  const resetGiftOptions = () => {
+  const resetGiftOptions = useCallback(() => {
     setGiftOptionsState(DEFAULT_GIFT_OPTIONS);
     try {
       localStorage.removeItem(GIFT_OPTIONS_KEY);
     } catch {
       // ignore
     }
-  };
+  }, []);
 
-  const fetchServerCart = async () => {
+  const fetchServerCart = useCallback(async () => {
     setLoading(true);
     try {
       const { data } = await api.get('/cart');
@@ -85,21 +85,13 @@ export const CartProvider = ({ children }) => {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  const loadGuestCart = () => {
+  const loadGuestCart = useCallback(() => {
     setCart({ items: readGuestCart() });
-  };
+  }, []);
 
-  useEffect(() => {
-    if (user && !['admin', 'staff'].includes(user.role)) {
-      mergeGuestCartIntoServer();
-    } else {
-      loadGuestCart();
-    }
-  }, [user]);
-
-  const mergeGuestCartIntoServer = async () => {
+  const mergeGuestCartIntoServer = useCallback(async () => {
     const guestItems = readGuestCart();
     if (guestItems.length > 0) {
       try {
@@ -118,9 +110,17 @@ export const CartProvider = ({ children }) => {
       }
     }
     fetchServerCart();
-  };
+  }, [fetchServerCart]);
 
-  const addToCart = async (product, quantity = 1, variantSku, { openBag = true, silent = false } = {}) => {
+  useEffect(() => {
+    if (user && !['admin', 'staff'].includes(user.role)) {
+      mergeGuestCartIntoServer();
+    } else {
+      loadGuestCart();
+    }
+  }, [user, mergeGuestCartIntoServer, loadGuestCart]);
+
+  const addToCart = useCallback(async (product, quantity = 1, variantSku, { openBag = true, silent = false } = {}) => {
     const productId = typeof product === 'string' ? product : product._id;
 
     if (user) {
@@ -178,9 +178,9 @@ export const CartProvider = ({ children }) => {
     setCart({ items });
     if (!silent) toast.success('Added to your bag');
     if (openBag) setDrawerOpen(true);
-  };
+  }, [user]);
 
-  const updateItem = async (itemId, quantity) => {
+  const updateItem = useCallback(async (itemId, quantity) => {
     if (user) {
       try {
         const { data } = await api.put(`/cart/${itemId}`, { quantity });
@@ -205,9 +205,9 @@ export const CartProvider = ({ children }) => {
     const items = current.map((i) => (i._id === itemId ? { ...i, quantity } : i));
     writeGuestCart(items);
     setCart({ items });
-  };
+  }, [user]);
 
-  const removeItem = async (itemId) => {
+  const removeItem = useCallback(async (itemId) => {
     if (user) {
       try {
         const { data } = await api.delete(`/cart/${itemId}`);
@@ -222,44 +222,69 @@ export const CartProvider = ({ children }) => {
     writeGuestCart(items);
     setCart({ items });
     toast.success('Removed from bag');
-  };
+  }, [user]);
 
-  const clearGuestCart = () => {
+  const clearGuestCart = useCallback(() => {
     writeGuestCart([]);
     setCart({ items: [] });
-  };
+  }, []);
 
   const cedarBoxFee = Number(config?.cedarBoxFee ?? CEDAR_BOX_FEE);
-  const cartCount = cart.items?.reduce((sum, i) => sum + i.quantity, 0) || 0;
-  const cartTotal = cart.items?.reduce((sum, i) => sum + i.quantity * i.price, 0) || 0;
+  const cartCount = useMemo(
+    () => cart.items?.reduce((sum, i) => sum + i.quantity, 0) || 0,
+    [cart.items]
+  );
+  const cartTotal = useMemo(
+    () => cart.items?.reduce((sum, i) => sum + i.quantity * i.price, 0) || 0,
+    [cart.items]
+  );
   const packagingFee = cartCount > 0 && giftOptions.packaging === 'cedar_box' ? cedarBoxFee : 0;
 
-  return (
-    <CartContext.Provider
-      value={{
-        cart,
-        loading,
-        drawerOpen,
-        openDrawer,
-        closeDrawer,
-        addToCart,
-        updateItem,
-        removeItem,
-        clearGuestCart,
-        fetchCart: user ? fetchServerCart : loadGuestCart,
-        cartCount,
-        cartTotal,
-        packagingFee,
-        cedarBoxFee,
-        giftOptions,
-        setGiftOptions,
-        resetGiftOptions,
-        isGuestCart: !user,
-      }}
-    >
-      {children}
-    </CartContext.Provider>
+  const value = useMemo(
+    () => ({
+      cart,
+      loading,
+      drawerOpen,
+      openDrawer,
+      closeDrawer,
+      addToCart,
+      updateItem,
+      removeItem,
+      clearGuestCart,
+      fetchCart: user ? fetchServerCart : loadGuestCart,
+      cartCount,
+      cartTotal,
+      packagingFee,
+      cedarBoxFee,
+      giftOptions,
+      setGiftOptions,
+      resetGiftOptions,
+      isGuestCart: !user,
+    }),
+    [
+      cart,
+      loading,
+      drawerOpen,
+      openDrawer,
+      closeDrawer,
+      addToCart,
+      updateItem,
+      removeItem,
+      clearGuestCart,
+      user,
+      fetchServerCart,
+      loadGuestCart,
+      cartCount,
+      cartTotal,
+      packagingFee,
+      cedarBoxFee,
+      giftOptions,
+      setGiftOptions,
+      resetGiftOptions,
+    ]
   );
+
+  return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 };
 
 export const useCart = () => useContext(CartContext);

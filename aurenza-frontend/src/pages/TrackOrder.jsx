@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Check, Clock, Copy, Gift, MessageCircle, Package, Sparkles, Truck } from 'lucide-react';
+import { Check, Clock, Copy, Gift, MessageCircle, Package, Truck } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../api/axios';
 import { useCurrency } from '../context/CurrencyContext';
@@ -230,10 +230,10 @@ export default function TrackOrder() {
                     : 'I need help tracking my order, confirming a pending order, or reporting an issue.',
                 })
               }
-              className="inline-flex items-center gap-1.5 text-xs underline text-[var(--color-primary)] bg-transparent border-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 text-sm underline text-[var(--color-primary-text)] bg-transparent border-0 cursor-pointer"
             >
-              <Sparkles size={13} strokeWidth={1.5} />
-              Ask Auri for help
+              <MessageCircle size={15} strokeWidth={1.5} aria-hidden="true" />
+              Chat with us for help
             </button>
           </div>
 
@@ -284,7 +284,7 @@ export default function TrackOrder() {
             </div>
             <div className="text-right">
               <span className="text-xs ink-muted">Total (PKR)</span>
-              <p className="text-2xl font-display text-[var(--color-primary)]">
+              <p className="text-2xl font-display text-[var(--color-primary-text)]">
                 {formatPrice(order.totalPrice)}
               </p>
             </div>
@@ -293,7 +293,7 @@ export default function TrackOrder() {
           {order.orderStatus === 'pending' && (
             <div className="p-4 rounded-[var(--radius)] bg-[var(--color-surface-alt)] border border-[var(--color-accent)] flex flex-wrap items-center justify-between gap-4">
               <div className="space-y-1">
-                <p className="font-display text-lg text-[var(--color-primary)]">Action Required: Confirm Your Order</p>
+                <p className="font-display text-lg text-[var(--color-primary-text)]">Action Required: Confirm Your Order</p>
                 <p className="text-xs ink-soft leading-relaxed max-w-xl">
                   We have sent a <strong>Confirm My Order</strong> button to your email. You can also confirm right now via our concierge WhatsApp, or wait for manual confirmation by our team.
                 </p>

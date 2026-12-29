@@ -3,20 +3,14 @@ import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
   AlertTriangle,
-  ArrowDownRight,
   ArrowRight,
-  ArrowUpRight,
   Banknote,
   BarChart3,
-  ClipboardList,
+  Clock,
   Download,
-  Mail,
   Package,
   Plus,
   RefreshCw,
-  Settings,
-  ShoppingCart,
-  Tag,
   TrendingUp,
   Users,
 } from 'lucide-react';
@@ -37,14 +31,15 @@ import {
 import api from '../../api/axios';
 import { buildAdminDashboardModel } from '../../utils/adminAnalytics';
 
-const CHART_COLORS = ['#0F3D33', '#C4A259', '#4A4945', '#181816', '#8C2D2D'];
+const CHART_COLORS = ['#4A8FE7', '#1D4F87', '#8BB8F0', '#64748B', '#E06C65'];
 
 const KPI_ICONS = {
   revenue: Banknote,
   orders: Package,
+  pending: Clock,
   customers: Users,
-  conversion: ShoppingCart,
   aov: TrendingUp,
+  lowStock: AlertTriangle,
 };
 
 const STATUS_BADGE = {
@@ -65,14 +60,14 @@ function AnimatedCounter({ value, format }) {
     const reduced =
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if (reduced) {
+    if (reduced || target === 0) {
       setDisplay(target);
       return undefined;
     }
 
     let frame;
     const start = performance.now();
-    const duration = 620;
+    const duration = 520;
     const initial = 0;
 
     const tick = (now) => {
@@ -99,23 +94,21 @@ function AnimatedCounter({ value, format }) {
   return <>{Math.round(display).toLocaleString('en-PK')}</>;
 }
 
-const ChartHeader = ({ title, subtitle, isSample, rightSlot }) => (
+const ChartHeader = ({ title, subtitle, rightSlot }) => (
   <div className="flex flex-wrap items-start justify-between gap-2 mb-4">
     <div>
-      <div className="flex items-center gap-2">
-        <h2 className="font-display text-xl">{title}</h2>
-        {isSample && (
-          <span
-            className="text-xs font-medium px-2.5 py-0.5 rounded-[var(--radius)] border border-[var(--color-accent)] text-[var(--color-accent-text)] bg-[var(--color-surface-subtle)]"
-            title="Live database records are empty for this series; showing sample figures"
-          >
-            Sample
-          </span>
-        )}
-      </div>
+      <h2 className="font-display text-xl">{title}</h2>
       {subtitle && <p className="text-xs ink-muted mt-0.5">{subtitle}</p>}
     </div>
     {rightSlot}
+  </div>
+);
+
+const ChartEmptyState = ({ message }) => (
+  <div className="h-full w-full min-h-[190px] rounded-[var(--radius)] border border-dashed border-[var(--color-border)] bg-[var(--color-surface-subtle)]/60 flex flex-col items-center justify-center px-6 text-center">
+    <BarChart3 size={20} strokeWidth={1.5} className="ink-muted mb-2" aria-hidden="true" />
+    <p className="text-sm font-medium text-[var(--color-ink)]">No data yet</p>
+    <p className="text-xs ink-muted mt-1 max-w-[260px]">{message}</p>
   </div>
 );
 
@@ -254,29 +247,6 @@ const AdminDashboard = () => {
     }
   };
 
-  const handleExportInventoryCSV = () => {
-    const list = products || [];
-    if (!list.length) return toast.error('No inventory records loaded yet.');
-    const headers = ['sku', 'name', 'category', 'pricePKR', 'stock', 'status'];
-    const rows = list.map((p) => [
-      p.sku || '',
-      p.name || '',
-      typeof p.category === 'object' ? p.category?.name || '' : p.category || '',
-      Number(p.price || 0),
-      Number(p.stock || 0),
-      p.isActive !== false ? 'active' : 'inactive',
-    ]);
-    const csv = [headers.join(','), ...rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(','))].join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'aurenza-inventory.csv';
-    link.click();
-    URL.revokeObjectURL(url);
-    toast.success('Inventory CSV exported.');
-  };
-
   const saveDrawerDispatch = async (e) => {
     e.preventDefault();
     if (!drawerOrder?._id) return;
@@ -345,25 +315,9 @@ const AdminDashboard = () => {
             <Plus size={15} strokeWidth={1.5} aria-hidden="true" />
             <span>Add Product</span>
           </Link>
-          <Link to="/admin/operations?tab=settings" className="btn-secondary py-2 px-4 min-h-[40px]">
-            <Settings size={15} strokeWidth={1.5} aria-hidden="true" />
-            <span>Studio Controls</span>
-          </Link>
-          <Link to="/admin/operations?tab=emails" className="btn-secondary py-2 px-4 min-h-[40px]">
-            <Mail size={15} strokeWidth={1.5} aria-hidden="true" />
-            <span>Email Outbox</span>
-          </Link>
-          <Link to="/admin/operations?tab=coupons" className="btn-secondary py-2 px-4 min-h-[40px]">
-            <Tag size={15} strokeWidth={1.5} aria-hidden="true" />
-            <span>Create Coupon</span>
-          </Link>
           <button type="button" onClick={handleExportCSV} className="btn-secondary py-2 px-4 min-h-[40px]">
             <Download size={15} strokeWidth={1.5} aria-hidden="true" />
             <span>Export Orders CSV</span>
-          </button>
-          <button type="button" onClick={handleExportInventoryCSV} className="btn-secondary py-2 px-4 min-h-[40px]">
-            <ClipboardList size={15} strokeWidth={1.5} aria-hidden="true" />
-            <span>Export Inventory</span>
           </button>
           <button type="button" onClick={loadAll} className="btn-secondary py-2 px-4 min-h-[40px]">
             <RefreshCw size={15} strokeWidth={1.5} aria-hidden="true" />
@@ -372,41 +326,38 @@ const AdminDashboard = () => {
         </div>
       </div>
 
-      {/* 5 Animated KPI Stat Cards */}
-      <section aria-label="Key store metrics" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
+      {/* 6 Clickable KPI Stat Cards */}
+      <section aria-label="Key store metrics" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {model.kpis.map((kpi) => {
           const KpiIcon = KPI_ICONS[kpi.icon] || Banknote;
           return (
-            <div key={kpi.id} className="paper-box p-5 flex flex-col justify-between">
+            <Link
+              key={kpi.id}
+              to={kpi.href}
+              className="paper-box p-5 flex flex-col justify-between transition-colors hover:border-[var(--color-primary)] group no-underline"
+            >
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <span
-                    className="w-9 h-9 rounded-[var(--radius)] bg-[var(--color-surface-subtle)] border border-[var(--color-border)] flex items-center justify-center text-[var(--color-primary)] shrink-0"
+                    className="w-9 h-9 rounded-[var(--radius)] bg-[var(--color-surface-subtle)] border border-[var(--color-border)] flex items-center justify-center text-[var(--color-primary-text)] shrink-0 group-hover:bg-[var(--color-primary)] group-hover:text-[var(--color-on-primary)] transition-colors"
                     aria-hidden="true"
                   >
                     <KpiIcon size={17} strokeWidth={1.5} />
                   </span>
                   <p className="text-xs font-medium ink-muted truncate">{kpi.label}</p>
                 </div>
-                <span className={`text-xs font-semibold shrink-0 inline-flex items-center gap-0.5 ${kpi.trendUp ? 'admin-accent-text' : 'ink-oxblood'}`}>
-                  {kpi.trendUp ? <ArrowUpRight size={13} strokeWidth={1.5} aria-hidden="true" /> : <ArrowDownRight size={13} strokeWidth={1.5} aria-hidden="true" />}
-                  <span>{kpi.trend}</span>
+                <span className="text-xs font-medium ink-soft shrink-0 inline-flex items-center gap-1">
+                  <span>{kpi.badge}</span>
+                  <ArrowRight size={12} strokeWidth={1.5} className="opacity-50 group-hover:translate-x-0.5 transition-transform" aria-hidden="true" />
                 </span>
               </div>
               <div className="mt-3">
-                <p className="text-2xl font-display font-semibold">
+                <p className="text-2xl font-display font-semibold text-[var(--color-ink)]">
                   <AnimatedCounter value={kpi.value} format={kpi.format} />
                 </p>
-                <div className="flex items-center justify-between gap-2 mt-1">
-                  <p className="text-xs ink-muted">{kpi.note}</p>
-                  {kpi.isSample && (
-                    <span className="text-[11px] font-medium text-[var(--color-accent-text)]">
-                      Sample
-                    </span>
-                  )}
-                </div>
+                <p className="text-xs ink-muted mt-1">{kpi.note}</p>
               </div>
-            </div>
+            </Link>
           );
         })}
       </section>
@@ -417,42 +368,50 @@ const AdminDashboard = () => {
           <ChartHeader
             title="Revenue Trend (PKR)"
             subtitle="Paid studio orders over the selected timeframe"
-            isSample={model.timeSeriesIsSample}
             rightSlot={
               <div className="flex gap-1.5" role="group" aria-label="Revenue timeframe">
-                {[7, 30, 90].map((d) => (
+                {[
+                  { value: 1, label: 'Today' },
+                  { value: 7, label: '7d' },
+                  { value: 30, label: '30d' },
+                  { value: 90, label: '90d' },
+                ].map((opt) => (
                   <button
-                    key={d}
+                    key={opt.value}
                     type="button"
-                    onClick={() => setRangeDays(d)}
-                    aria-pressed={rangeDays === d}
-                    className={`chip px-3 py-1 min-h-[32px] ${rangeDays === d ? 'is-selected' : ''}`}
+                    onClick={() => setRangeDays(opt.value)}
+                    aria-pressed={rangeDays === opt.value}
+                    className={`chip px-3 py-1 min-h-[32px] ${rangeDays === opt.value ? 'is-selected' : ''}`}
                   >
-                    {d}d
+                    {opt.label}
                   </button>
                 ))}
               </div>
             }
           />
           <div className="h-[260px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={model.timeSeries} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="azRevGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#0F3D33" stopOpacity={0.35} />
-                    <stop offset="95%" stopColor="#0F3D33" stopOpacity={0.02} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(24,24,22,0.08)" />
-                <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#63615B' }} />
-                <YAxis tick={{ fontSize: 11, fill: '#63615B' }} width={58} />
-                <Tooltip
-                  formatter={(v) => [`Rs. ${Number(v).toLocaleString('en-PK')}`, 'Revenue']}
-                  contentStyle={{ borderRadius: '12px', border: '1px solid #E4E0D6', background: '#FFFFFF', color: '#181816' }}
-                />
-                <Area type="monotone" dataKey="revenue" stroke="#0F3D33" strokeWidth={2.5} fill="url(#azRevGrad)" />
-              </AreaChart>
-            </ResponsiveContainer>
+            {model.hasTimeSeries ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={model.timeSeries} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="azRevGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#4A8FE7" stopOpacity={0.38} />
+                      <stop offset="95%" stopColor="#4A8FE7" stopOpacity={0.02} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(156,196,244,0.12)" />
+                  <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#93A4B8' }} />
+                  <YAxis tick={{ fontSize: 11, fill: '#93A4B8' }} width={58} />
+                  <Tooltip
+                    formatter={(v) => [`Rs. ${Number(v).toLocaleString('en-PK')}`, 'Revenue']}
+                    contentStyle={{ borderRadius: '12px', border: '1px solid #283342', background: '#1A2029', color: '#F2F5F9' }}
+                  />
+                  <Area type="monotone" dataKey="revenue" stroke="#4A8FE7" strokeWidth={2.5} fill="url(#azRevGrad)" />
+                </AreaChart>
+              </ResponsiveContainer>
+            ) : (
+              <ChartEmptyState message="Revenue curves appear automatically once live customer orders are recorded in this period." />
+            )}
           </div>
         </section>
 
@@ -460,21 +419,24 @@ const AdminDashboard = () => {
           <ChartHeader
             title="Orders by Day"
             subtitle="Daily parcel count across checkout methods"
-            isSample={model.timeSeriesIsSample}
           />
           <div className="h-[260px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={model.timeSeries} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(24,24,22,0.08)" />
-                <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#63615B' }} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#63615B' }} />
-                <Tooltip
-                  formatter={(v) => [`${v} orders`, 'Parcels']}
-                  contentStyle={{ borderRadius: '12px', border: '1px solid #E4E0D6', background: '#FFFFFF', color: '#181816' }}
-                />
-                <Bar dataKey="orders" fill="#C4A259" radius={[6, 6, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
+            {model.hasTimeSeries ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={model.timeSeries} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(156,196,244,0.12)" />
+                  <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#93A4B8' }} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#93A4B8' }} />
+                  <Tooltip
+                    formatter={(v) => [`${v} orders`, 'Parcels']}
+                    contentStyle={{ borderRadius: '12px', border: '1px solid #283342', background: '#1A2029', color: '#F2F5F9' }}
+                  />
+                  <Bar dataKey="orders" fill="#8BB8F0" radius={[6, 6, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            ) : (
+              <ChartEmptyState message="Daily order volume will populate here as checkout orders arrive." />
+            )}
           </div>
         </section>
       </div>
@@ -485,68 +447,78 @@ const AdminDashboard = () => {
           <ChartHeader
             title="Sales by Category"
             subtitle="Revenue share across collections"
-            isSample={model.categoryIsSample}
           />
-          <div className="h-[220px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={model.categorySales}
-                  dataKey="revenue"
-                  nameKey="name"
-                  cx="50%"
-                  cy="50%"
-                  innerRadius={52}
-                  outerRadius={82}
-                  paddingAngle={3}
-                >
-                  {model.categorySales.map((entry, idx) => (
-                    <Cell key={entry.name} fill={CHART_COLORS[idx % CHART_COLORS.length]} />
-                  ))}
-                </Pie>
-                <Tooltip
-                  formatter={(v) => [`Rs. ${Number(v).toLocaleString('en-PK')}`, 'Revenue']}
-                  contentStyle={{ borderRadius: '12px', border: '1px solid #E4E0D6', background: '#FFFFFF', color: '#181816' }}
-                />
-              </PieChart>
-            </ResponsiveContainer>
-          </div>
-          <div className="flex flex-wrap gap-2 mt-2">
-            {model.categorySales.map((cat, idx) => (
-              <span key={cat.name} className="inline-flex items-center gap-1.5 text-xs ink-soft">
-                <span
-                  className="w-2.5 h-2.5 rounded-[var(--radius)] inline-block"
-                  style={{ backgroundColor: CHART_COLORS[idx % CHART_COLORS.length] }}
-                />
-                {cat.name}
-              </span>
-            ))}
-          </div>
+          {model.hasCategorySales ? (
+            <>
+              <div className="h-[220px] w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={model.categorySales}
+                      dataKey="revenue"
+                      nameKey="name"
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={52}
+                      outerRadius={82}
+                      paddingAngle={3}
+                    >
+                      {model.categorySales.map((entry, idx) => (
+                        <Cell key={entry.name} fill={CHART_COLORS[idx % CHART_COLORS.length]} />
+                      ))}
+                    </Pie>
+                    <Tooltip
+                      formatter={(v) => [`Rs. ${Number(v).toLocaleString('en-PK')}`, 'Revenue']}
+                      contentStyle={{ borderRadius: '12px', border: '1px solid #283342', background: '#1A2029', color: '#F2F5F9' }}
+                    />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+              <div className="flex flex-wrap gap-2 mt-2">
+                {model.categorySales.map((cat, idx) => (
+                  <span key={cat.name} className="inline-flex items-center gap-1.5 text-xs ink-soft">
+                    <span
+                      className="w-2.5 h-2.5 rounded-[var(--radius)] inline-block"
+                      style={{ backgroundColor: CHART_COLORS[idx % CHART_COLORS.length] }}
+                    />
+                    {cat.name}
+                  </span>
+                ))}
+              </div>
+            </>
+          ) : (
+            <div className="h-[240px]">
+              <ChartEmptyState message="Category revenue breakdown requires completed order line items." />
+            </div>
+          )}
         </section>
 
         <section className="paper-box p-6">
           <ChartHeader
             title="Top 5 Selling Pieces"
             subtitle="Units ordered across the storefront"
-            isSample={model.topProductsIsSample}
           />
           <div className="h-[250px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={model.topProducts}
-                layout="vertical"
-                margin={{ top: 4, right: 16, left: 6, bottom: 4 }}
-              >
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(24,24,22,0.08)" />
-                <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11, fill: '#63615B' }} />
-                <YAxis type="category" dataKey="name" width={118} tick={{ fontSize: 11, fill: '#63615B' }} />
-                <Tooltip
-                  formatter={(v) => [`${v} units`, 'Sold']}
-                  contentStyle={{ borderRadius: '12px', border: '1px solid #E4E0D6', background: '#FFFFFF', color: '#181816' }}
-                />
-                <Bar dataKey="units" fill="#0F3D33" radius={[0, 6, 6, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
+            {model.hasTopProducts ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={model.topProducts}
+                  layout="vertical"
+                  margin={{ top: 4, right: 16, left: 6, bottom: 4 }}
+                >
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(156,196,244,0.12)" />
+                  <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11, fill: '#93A4B8' }} />
+                  <YAxis type="category" dataKey="name" width={118} tick={{ fontSize: 11, fill: '#93A4B8' }} />
+                  <Tooltip
+                    formatter={(v) => [`${v} units`, 'Sold']}
+                    contentStyle={{ borderRadius: '12px', border: '1px solid #283342', background: '#1A2029', color: '#F2F5F9' }}
+                  />
+                  <Bar dataKey="units" fill="#4A8FE7" radius={[0, 6, 6, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            ) : (
+              <ChartEmptyState message="Best-selling jewellery pieces appear once orders are placed." />
+            )}
           </div>
         </section>
 
@@ -554,25 +526,28 @@ const AdminDashboard = () => {
           <ChartHeader
             title="Order Status Breakdown"
             subtitle="Current fulfillment stage distribution"
-            isSample={model.statusIsSample}
           />
           <div className="h-[250px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={model.statusSeries} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(24,24,22,0.08)" />
-                <XAxis dataKey="status" tick={{ fontSize: 10.5, fill: '#63615B' }} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#63615B' }} />
-                <Tooltip
-                  formatter={(v) => [`${v} orders`, 'Count']}
-                  contentStyle={{ borderRadius: '12px', border: '1px solid #E4E0D6', background: '#FFFFFF', color: '#181816' }}
-                />
-                <Bar dataKey="count" radius={[6, 6, 0, 0]}>
-                  {model.statusSeries.map((entry, idx) => (
-                    <Cell key={entry.key} fill={CHART_COLORS[idx % CHART_COLORS.length]} />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
+            {model.hasStatusData ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={model.statusSeries} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(156,196,244,0.12)" />
+                  <XAxis dataKey="status" tick={{ fontSize: 10.5, fill: '#93A4B8' }} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#93A4B8' }} />
+                  <Tooltip
+                    formatter={(v) => [`${v} orders`, 'Count']}
+                    contentStyle={{ borderRadius: '12px', border: '1px solid #283342', background: '#1A2029', color: '#F2F5F9' }}
+                  />
+                  <Bar dataKey="count" radius={[6, 6, 0, 0]}>
+                    {model.statusSeries.map((entry, idx) => (
+                      <Cell key={entry.key} fill={CHART_COLORS[idx % CHART_COLORS.length]} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            ) : (
+              <ChartEmptyState message="Order status counts display live pipeline stages once orders exist." />
+            )}
           </div>
         </section>
       </div>
@@ -585,7 +560,7 @@ const AdminDashboard = () => {
               <AlertTriangle size={18} strokeWidth={1.5} className="text-[var(--color-accent-text)]" aria-hidden="true" />
               <span>Low Stock Alerts (≤ 5)</span>
             </h2>
-            <Link to="/admin/inventory" className="text-xs underline text-[var(--color-primary)] inline-flex items-center gap-1">
+            <Link to="/admin/inventory" className="text-xs underline text-[var(--color-primary-text)] inline-flex items-center gap-1">
               <span>Adjust stock</span>
               <ArrowRight size={13} strokeWidth={1.5} aria-hidden="true" />
             </Link>
@@ -613,7 +588,7 @@ const AdminDashboard = () => {
               <Package size={18} strokeWidth={1.5} className="text-[var(--color-danger)]" aria-hidden="true" />
               <span>Out-of-Stock Pieces</span>
             </h2>
-            <Link to="/admin/products" className="text-xs underline text-[var(--color-primary)] inline-flex items-center gap-1">
+            <Link to="/admin/products" className="text-xs underline text-[var(--color-primary-text)] inline-flex items-center gap-1">
               <span>Manage catalogue</span>
               <ArrowRight size={13} strokeWidth={1.5} aria-hidden="true" />
             </Link>
@@ -641,7 +616,7 @@ const AdminDashboard = () => {
         <div className="flex flex-wrap items-center justify-between gap-4 mb-5">
           <div>
             <h2 className="font-display text-2xl inline-flex items-center gap-2">
-              <Package size={20} strokeWidth={1.5} className="text-[var(--color-primary)]" aria-hidden="true" />
+              <Package size={20} strokeWidth={1.5} className="text-[var(--color-primary-text)]" aria-hidden="true" />
               <span>Recent Orders</span>
             </h2>
             <p className="text-xs ink-muted mt-0.5">
