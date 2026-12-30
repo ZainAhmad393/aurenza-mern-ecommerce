@@ -41,7 +41,7 @@ A full-stack MERN e-commerce storefront and operations platform for **AURENZA** 
 - **Server**: Express `^4.19.2`, Morgan `^1.10.0`, CORS `^2.8.5`, `express-async-handler ^1.2.0`
 - **Database**: Mongoose `^8.5.0` (MongoDB) with in-memory offline fallback when `MONGODB_URI` is unset/unreachable
 - **Auth & Security**: `bcryptjs ^2.4.3`, `jsonwebtoken ^9.0.2`, custom CSRF origin guard, sanitizer, and rate limiter
-- **Media & Email**: Multer `^2.4.0`, Cloudinary `^2.11.0`, `multer-storage-cloudinary ^4.0.0`, Nodemailer `^6.9.14`
+- **Media & Email**: Multer `^2.4.0` (memory storage), Cloudinary `^2.11.0` (`uploader.upload_stream`), Nodemailer `^6.9.14`
 - **AI**: `@google/genai ^3.9.0` (`gemini-4-hydrogen`); `@anthropic-ai/sdk ^0.27.0` is still listed in `package.json`
 - **Utilities & Dev**: `dotenv ^16.6.1`, `uuid ^11.1.1`, `nodemon ^3.1.4`, `mongodb-memory-server ^10.1.4`
 

@@ -11,16 +11,38 @@ const generateCutoutUrl = (imageUrl) => {
   return imageUrl.replace('/upload/', '/upload/e_background_removal,f_png/');
 };
 
+const CLOUDINARY_UPLOAD_OPTIONS = {
+  folder: 'aurenza/products',
+  allowed_formats: ['jpg', 'jpeg', 'png', 'webp'],
+  transformation: [{ width: 1600, height: 1600, crop: 'limit', quality: 'auto' }],
+};
+
+const uploadBufferToCloudinary = (buffer) =>
+  new Promise((resolve, reject) => {
+    const stream = cloudinary.uploader.upload_stream(CLOUDINARY_UPLOAD_OPTIONS, (err, result) => {
+      if (err) return reject(err);
+      return resolve(result);
+    });
+    stream.end(buffer);
+  });
+
 // @desc Upload one or more images to Cloudinary (used by Admin Products form)
-// multer + multer-storage-cloudinary has already uploaded the files by the time
-// this handler runs - req.files contains the Cloudinary result for each file.
 const uploadImages = asyncHandler(async (req, res) => {
   if (!req.files || req.files.length === 0) {
     res.status(400);
     throw new Error('No files uploaded');
   }
 
-  const urls = req.files.map((f) => f.path); // f.path = Cloudinary secure_url
+  const results = await Promise.all(
+    req.files.map((file) => {
+      if (!file?.buffer) {
+        throw new Error('Invalid uploaded file payload.');
+      }
+      return uploadBufferToCloudinary(file.buffer);
+    })
+  );
+
+  const urls = results.map((result) => result.secure_url);
   res.status(201).json({ urls });
 });
 
